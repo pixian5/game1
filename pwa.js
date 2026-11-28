@@ -17,13 +17,25 @@
   let probePromise = null;
   let pendingReport = null;
   let lastReportAt = 0;
+  // v0.9.18：带上设备摘要（屏幕尺寸@像素比,语言,是否触屏），线上报错才好复现。
+  // 不上报 IP、时区、机型串——够定位就够，别把识别信息堆上来。
+  const deviceTag = () => {
+    try {
+      const s = window.screen || {};
+      const dpr = Math.min(4, Math.round((window.devicePixelRatio || 1) * 10) / 10);
+      const lang = String(navigator.language || '').slice(0, 12);
+      const touch = (navigator.maxTouchPoints || 0) > 0 ? '1' : '0';
+      return `${s.width || 0}x${s.height || 0}@${dpr},${lang},${touch}`;
+    } catch(_) { return ''; }
+  };
   const send = msg => {
     const now = Date.now();
     if(now - lastReportAt < 30000) return;
     lastReportAt = now;
     try {
       const v = document.querySelector('meta[name="version"]')?.content || '';
-      navigator.sendBeacon(`/api/collect-error?e=${encodeURIComponent(String(msg).slice(0, 300))}&v=${encodeURIComponent(v)}`);
+      const d = deviceTag();
+      navigator.sendBeacon(`/api/collect-error?e=${encodeURIComponent(String(msg).slice(0, 300))}&v=${encodeURIComponent(v)}&d=${encodeURIComponent(d)}`);
     } catch(_) {}
   };
   const probe = () => {

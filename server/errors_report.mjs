@@ -48,7 +48,8 @@ const NO_PUSH = argv.includes('--no-push');   // 保存环比状态但不推送�
 const STATE_FILE = path.resolve(argOf('--state', path.join(path.dirname(FILE), 'errors-report-state.json')));
 
 // 一行格式：`2026-11-28T13:47:27.858Z v=v0.9.15 e=xxx ua=curl/7.81.0`（e 里可能有空格）
-const LINE_RE = /^(\d{4}-\d{2}-\d{2}T[\d:.]+Z)\s+(?:dup=(\d+)\s+)?v=([^\s]*)\s+e=(.*?)\s+ua=(.*)$/;
+// 行格式（v0.9.18）：`时间 [dup=N] [d=390x844@3,zh-CN,1] v=... e=... ua=...`
+const LINE_RE = /^(\d{4}-\d{2}-\d{2}T[\d:.]+Z)\s+(?:dup=(\d+)\s+)?(?:d=([^ ]*)\s+)?v=([^\s]*)\s+e=(.*?)\s+ua=(.*)$/;
 
 function readLines(file){
   if(!fs.existsSync(file)) return [];
@@ -63,8 +64,8 @@ function collect(file, sinceMs){
     if(!m) continue;
     const at = Date.parse(m[1]);
     if(!Number.isFinite(at) || at < sinceMs) continue;
-    // m[2] 是上一个窗口被压掉的次数：用于还原「实际发生了多少次」
-    rows.push({ at, dup: Number(m[2] || 0), version: m[3], error: m[4].slice(0, 200), ua: m[5].slice(0, 80) });
+    // m[2] 是上一个窗口被压掉的次数（用于还原实际发生次数），m[3] 是设备摘要
+    rows.push({ at, dup: Number(m[2] || 0), dev: m[3] || '', version: m[4], error: m[5].slice(0, 200), ua: m[6].slice(0, 80) });
   }
   return rows;
 }
@@ -81,9 +82,10 @@ rows.sort((a, b) => a.at - b.at);
 const groups = new Map();   // 错误摘要 → { count, versions:Set, lastAt }
 for(const r of rows){
   const key = r.error;
-  const g = groups.get(key) || { count: 0, dup: 0, versions: new Set(), lastAt: 0 };
+  const g = groups.get(key) || { count: 0, dup: 0, versions: new Set(), lastAt: 0, dev: '' };
   g.count += 1;
   g.dup += r.dup;
+  if(r.dev) g.dev = r.dev;          // 保留最近一次的设备摘要，便于按尺寸复现
   g.versions.add(r.version || '?');
   g.lastAt = Math.max(g.lastAt, r.at);
   groups.set(key, g);
@@ -95,24 +97,41 @@ function fmtTime(ms){
   return new Date(ms + 8 * 3600_000).toISOString().replace('T', ' ').slice(0, 16);
 }
 
-/* ===== v0.9.17：环比 =====
+/* ===== v0.9.17/v0.9.18：环比 =====
  * 只报「今天有多少条」意义有限：同一个老错误每天都出现，数字一样，看不出变化。
- * 这里把上一次日报的统计存成状态文件（600），下次对比：总数差多少、哪些错误是新的。
+ * v0.9.17 只留「上一次」；但手检、重跑会把参照点拉近，变成自己跟自己比。
+ * v0.9.18 改为保留最近 14 次快照，对比对象选「savedAt 最接近现在 - HOURS」的那条（容差 ±35%），
+ * 也就是真正的「昨天同一时段」；找不到就明说没有可比数据，不硬凑。
  */
 function loadState(){
-  try { return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch(_) { return null; }
+  try {
+    const raw = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
+    if(Array.isArray(raw)) return raw;
+    if(raw && Array.isArray(raw.entries)) return raw.entries;
+    if(raw && Number.isFinite(raw.savedAt)) return [raw];   // 兼容 v0.9.17 的单对象结构
+  } catch(_) {}
+  return [];
 }
 function saveState(payload){
   try { fs.writeFileSync(STATE_FILE, JSON.stringify(payload, null, 1), { mode: 0o600 }); } catch(_) {}
 }
 
-const prev = loadState();
+const nowMs = Date.now();
+const entries = loadState();
+const TARGET = nowMs - HOURS * 3600_000;
+const TOL = Math.max(HOURS * 3600_000 * 0.35, 3600_000);
+// 严格排除「十分钟内」的快照：那是手检/重跑产生的，不能当参照物
+const prev = entries
+  .filter(e => Number.isFinite(e.savedAt) && Number.isFinite(e.total) && e.groups &&
+               Math.abs(e.savedAt - TARGET) <= TOL && nowMs - e.savedAt > 10 * 60_000)
+  .sort((a, b) => Math.abs(a.savedAt - TARGET) - Math.abs(b.savedAt - TARGET))[0] || null;
+
 let deltaText = '';
 let freshText = '';
-if(prev && prev.groups && typeof prev.total === 'number'){
+if(prev){
   const diff = rows.length - prev.total;
   const fresh = ranked.filter(([err]) => !prev.groups[err]).slice(0, 5);
-  deltaText = `（较上次 ${diff >= 0 ? '+' : ''}${diff} 条${fresh.length ? `，新增 ${fresh.length} 类` : ''}）`;
+  deltaText = `（较昨日同时段 ${diff >= 0 ? '+' : ''}${diff} 条${fresh.length ? `，新增 ${fresh.length} 类` : ''}）`;
   if(fresh.length) freshText = '\n新增：' + fresh.map(([err, g]) => `${err}(${g.count}次)`).join('；');
 }
 
@@ -126,7 +145,8 @@ const detail = ranked.map(([err, g], i) => {
   // 日志行数 != 实际发生次数：被去重压掉的部分记在 dup 里
   const total = g.count + g.dup;
   const times = g.dup > 0 ? `${total}次/${g.count}行` : `${g.count}次`;
-  return `${i + 1}. (${times}, v=${vs}, 最后 ${fmtTime(g.lastAt)}) ${err}`;
+  const dev = g.dev ? ` [${g.dev}]` : '';
+  return `${i + 1}. (${times}, v=${vs}, 最后 ${fmtTime(g.lastAt)})${dev} ${err}`;
 }).join('\n');
 
 console.log(header);
@@ -135,12 +155,13 @@ if(freshText) console.log(freshText.trim());
 
 // 非 dry 才推进状态：手检（--dry）不应该污染下一次的真实环比
 if(!DRY){
-  saveState({
-    savedAt: Date.now(),
+  entries.push({
+    savedAt: nowMs,
     hours: HOURS,
     total: rows.length,
     groups: Object.fromEntries([...groups.entries()].map(([k, v]) => [k, v.count])),
   });
+  saveState(entries.slice(-14));   // 只留最近 14 次，够覆盖两周的「昨天同段」
 }
 
 if(!DRY && !NO_PUSH && rows.length){

@@ -50,7 +50,9 @@ const child = spawn(process.execPath, ['--no-warnings', 'server/index.mjs'], {
     // v0.9.16：把轮转阈值降到 2KB，测试里才不用真写 1MB
     NH_ERROR_LOG_MAX: '2048',
     // v0.9.17：去重窗口缩短到 1.2 秒，测试不用等一分钟就能验证 dup 计数
-    NH_ERROR_DEDUP_MS: '1200' },
+    NH_ERROR_DEDUP_MS: '1200',
+    // v0.9.18：强制落盘间隔缩短到 0.6 秒，验证「刷屏中间也能看到进度」
+    NH_ERROR_FLUSH_MS: '600' },
   stdio: ['ignore', 'pipe', 'pipe']
 });
 let log = '';
@@ -253,6 +255,30 @@ try {
     ok('旧档保留了轮转前的内容', oldText.includes('boom @app.js:12'));
   }
 
+  console.log('== 设备摘要与刷屏落点（v0.9.18）==');
+  {
+    const logPath = path.join(TMP, 'errors.log');
+    const linesOf = () => fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8').split('\n').filter(Boolean) : [];
+    // 设备字段：命中行要带 d=WxH@DPR,lang,touch
+    const devBefore = linesOf().length;
+    await fetch(`${BASE}/api/collect-error?e=dev-check&v=v0.9.18&d=${encodeURIComponent('390x844@3,ja-JP,1')}`, { method: 'POST' });
+    const devLines = linesOf();
+    eq('带设备的上报落一行', devLines.length - devBefore, 1);
+    ok('日志行含设备摘要', (devLines[devLines.length - 1] || '').includes(' d=390x844@3,ja-JP,1 '), devLines[devLines.length - 1]);
+
+    // 刷屏落点：窗口内持续上报，超过强制落盘间隔就要写中间快照（带 dup=累计）
+    const flood = 'e=flood-check&v=v0.9.18';
+    const floodOf = () => linesOf().filter(l => l.includes('e=flood-check'));
+    await fetch(`${BASE}/api/collect-error?${flood}`, { method: 'POST' });
+    await fetch(`${BASE}/api/collect-error?${flood}`, { method: 'POST' });
+    await fetch(`${BASE}/api/collect-error?${flood}`, { method: 'POST' });
+    await new Promise(r => setTimeout(r, 700));
+    await fetch(`${BASE}/api/collect-error?${flood}`, { method: 'POST' });
+    const floodLines = floodOf();
+    eq('刷屏过程中落两行', floodLines.length, 2);
+    ok('第二行是中间快照且带 dup=3', floodLines[1] && floodLines[1].includes('dup=3 '), floodLines[1]);
+  }
+
   console.log('== 错误日报聚合（v0.9.16）==');
   {
     const reportLog = path.join(TMP, 'report-errors.log');
@@ -289,12 +315,24 @@ try {
     });
     const first = run();
     ok('首次日报正常退出', first.status === 0, String(first.status));
-    ok('首次没有环比（没有上一次状态）', !String(first.stdout).includes('较上次'), String(first.stdout).slice(0, 120));
+    ok('首次没有环比（没有历史快照）', !String(first.stdout).includes('较昨日同时段'), String(first.stdout).slice(0, 120));
     ok('dup=2 + 一行 → 4 次/2 行', String(first.stdout).includes('4次/2行'), String(first.stdout).slice(0, 160));
-    fs.appendFileSync(cycleLog, `${iso(nowMs - 60_000)} v=v0.9.17 e=ReferenceError: brand new bug ua=Mozilla/5.0\n`);
+
+    // v0.9.18：把刚存的快照改到 24 小时前，模拟「昨天同一时段」，再跑一次
+    const snap = JSON.parse(fs.readFileSync(cycleState, 'utf8'));
+    snap[snap.length - 1].savedAt = Date.now() - 24 * 3600_000;
+    fs.writeFileSync(cycleState, JSON.stringify(snap));
+    fs.appendFileSync(cycleLog, `${iso(nowMs - 60_000)} v=v0.9.18 e=ReferenceError: brand new bug ua=Mozilla/5.0\n`);
     const second = run();
-    ok('第二次出现环比', String(second.stdout).includes('较上次 +1 条'), String(second.stdout).slice(0, 160));
-    ok('第二次标出新增类别', String(second.stdout).includes('新增 1 类') && String(second.stdout).includes('brand new bug'), String(second.stdout).slice(0, 200));
+    ok('出现「较昨日同时段」环比', String(second.stdout).includes('较昨日同时段 +1 条'), String(second.stdout).slice(0, 160));
+    ok('标出新增类别', String(second.stdout).includes('新增 1 类') && String(second.stdout).includes('brand new bug'), String(second.stdout).slice(0, 200));
+    // 十分钟内的自比必须被排除：把参照点改成 2 小时前（超出 35% 容差），应无环比
+    const snap2 = JSON.parse(fs.readFileSync(cycleState, 'utf8'));
+    for(const e of snap2) e.savedAt = Date.now() - 2 * 3600_000;
+    fs.writeFileSync(cycleState, JSON.stringify(snap2));
+    const third = run();
+    ok('参照点不在昨天同段时不显示环比', !String(third.stdout).includes('较昨日同时段'), String(third.stdout).slice(0, 140));
+    ok('状态文件保留为数组', Array.isArray(JSON.parse(fs.readFileSync(cycleState, 'utf8'))));
   }
 
   console.log('== 读取端点默认关闭（v0.9.15）==');

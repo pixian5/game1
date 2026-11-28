@@ -174,8 +174,11 @@ const ERROR_LIMIT = 20;
 const ERROR_LOG_MAX = Math.max(1024, Number(process.env.NH_ERROR_LOG_MAX || 1024 * 1024));
 const ERROR_LOG_KEEP = 2;
 const ERROR_DEDUP_MS = Math.max(0, Number(process.env.NH_ERROR_DEDUP_MS || 60_000));
+// v0.9.18：刷屏保护。窗口内命中时如果距上次落盘超过这个间隔，就强制写一行，
+// 否则一条错误连刷十分钟，中间过程在日志里完全不可见。
+const ERROR_FLUSH_MS = Math.max(0, Number(process.env.NH_ERROR_FLUSH_MS || 60_000));
 const ERROR_DEDUP_MAX = 5000;
-const errorDedup = new Map();  // `${v}|${e}` → { at: 上次写入时间, dup: 该窗口内被压掉的次数 }
+const errorDedup = new Map();  // `${v}|${e}` → { at: 窗口起点, dup: 本窗口内被压掉的次数, flushedAt: 上次落盘时间 }
 
 function rotateErrorLog(){
   let size = 0;
@@ -214,29 +217,42 @@ function collectError(req, res, url){
   }
   // 单行化：换行/制表符一律换成空格，避免日志被伪造行分隔符切碎
   const clean = v => String(v || '').replace(/[\r\n\t]/g, ' ').slice(0, 300);
+  const vTag = clean(url.searchParams.get('v'));
+  const eTag = clean(url.searchParams.get('e'));
+  const uaTag = clean(req.headers['user-agent']).slice(0, 80);
+  // v0.9.18：设备摘要（屏幕尺寸@像素比,语言,是否触屏）。不落 IP、不落时区，够复现又不越界。
+  const devTag = clean(url.searchParams.get('d')).slice(0, 60);
+
+  const writeLine = dup => {
+    const line = [
+      new Date().toISOString(),
+      (dup > 0 ? `dup=${dup} ` : '') + (devTag ? `d=${devTag} ` : '') + 'v=' + vTag,
+      'e=' + eTag,
+      'ua=' + uaTag,
+    ].join(' ') + '\n';
+    rotateErrorLog();
+    try { fs.appendFileSync(ERROR_LOG, line, { mode: 0o600 }); } catch(_) {}
+  };
 
   // 去重键用「版本 + 摘要」：窗口内同一条只落一行，但把被压掉的次数累计下来，
-  // 等窗口过后的第一条写进 dup=N（否则「重复了多少次」永远看不到）
-  const dedupKey = clean(url.searchParams.get('v')) + '|' + clean(url.searchParams.get('e'));
+  // 等窗口过后（或超过强制落盘间隔）时写进 dup=N
+  const dedupKey = vTag + '|' + eTag;
   const nowMs = Date.now();
   const rec = errorDedup.get(dedupKey);
   if(rec && nowMs - rec.at < ERROR_DEDUP_MS){
     rec.dup += 1;
+    if(ERROR_FLUSH_MS > 0 && nowMs - rec.flushedAt >= ERROR_FLUSH_MS){
+      writeLine(rec.dup);          // 刷屏中的中间快照：写一行带累计次数，然后清零继续累计
+      rec.dup = 0;
+      rec.flushedAt = nowMs;
+    }
     res.writeHead(204, { 'Cache-Control': 'no-store' });
     return res.end();
   }
   if(errorDedup.size > ERROR_DEDUP_MAX) errorDedup.clear();
   const inheritedDup = rec ? rec.dup : 0;
-  errorDedup.set(dedupKey, { at: nowMs, dup: 0 });
-
-  const line = [
-    new Date().toISOString(),
-    (inheritedDup > 0 ? `dup=${inheritedDup} ` : '') + 'v=' + clean(url.searchParams.get('v')),
-    'e=' + clean(url.searchParams.get('e')),
-    'ua=' + clean(req.headers['user-agent']).slice(0, 80)
-  ].join(' ') + '\n';
-  rotateErrorLog();
-  try { fs.appendFileSync(ERROR_LOG, line, { mode: 0o600 }); } catch(_) {}
+  errorDedup.set(dedupKey, { at: nowMs, dup: 0, flushedAt: nowMs });
+  writeLine(inheritedDup);
   res.writeHead(204, { 'Cache-Control': 'no-store' });
   res.end();
 }
