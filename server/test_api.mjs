@@ -48,7 +48,9 @@ const child = spawn(process.execPath, ['--no-warnings', 'server/index.mjs'], {
   cwd: path.resolve(import.meta.dirname, '..'),
   env: { ...process.env, NH_PORT: String(PORT), NH_DB: DB, NH_HOST: '127.0.0.1', NH_ERRORS_TOKEN: ERRORS_TOKEN,
     // v0.9.16：把轮转阈值降到 2KB，测试里才不用真写 1MB
-    NH_ERROR_LOG_MAX: '2048' },
+    NH_ERROR_LOG_MAX: '2048',
+    // v0.9.17：去重窗口缩短到 1.2 秒，测试不用等一分钟就能验证 dup 计数
+    NH_ERROR_DEDUP_MS: '1200' },
   stdio: ['ignore', 'pipe', 'pipe']
 });
 let log = '';
@@ -229,6 +231,17 @@ try {
     await fetch(`${BASE}/api/collect-error?e=dup-check-2&v=v0.9.16`, { method: 'POST' });
     eq('不同错误摘要仍然写入', linesOf(logPath) - after, 1);
 
+    // v0.9.17：被压掉的次数要带进下一行（dup=N），否则「重复了多少次」永远看不到
+    await fetch(`${BASE}/api/collect-error?e=dup-count&v=v0.9.17`, { method: 'POST' });
+    for(let i = 0; i < 3; i++){
+      await fetch(`${BASE}/api/collect-error?e=dup-count&v=v0.9.17`, { method: 'POST' });
+    }
+    await new Promise(r => setTimeout(r, 1300));
+    await fetch(`${BASE}/api/collect-error?e=dup-count&v=v0.9.17`, { method: 'POST' });
+    const dupLines = fs.readFileSync(logPath, 'utf8').split('\n').filter(l => l.includes('e=dup-count'));
+    eq('窗口切换后同一条只写两行', dupLines.length, 2);
+    ok('第二行带 dup=3（上一窗口被压掉 3 次）', dupLines[1] && dupLines[1].includes('dup=3 '), dupLines[1]);
+
     // 把日志灌到超过阈值，再上报一条 → 应触发轮转，旧内容进 .1
     fs.appendFileSync(logPath, 'X'.repeat(2200) + '\n');
     const rot = await fetch(`${BASE}/api/collect-error?e=rotate-check&v=v0.9.16`, { method: 'POST' });
@@ -258,6 +271,30 @@ try {
     const text = String(r.stdout || '');
     ok('按 24 小时窗口统计（30 小时前的被排除）', text.includes('2 条上报'), text.slice(0, 120));
     ok('按次数排序并带版本', /1\. \(2次, v=v0\.9\.16/.test(text), text.slice(0, 160));
+  }
+
+  console.log('== 日报环比（v0.9.17）==');
+  {
+    const cycleLog = path.join(TMP, 'cycle-errors.log');
+    const cycleState = path.join(TMP, 'cycle-state.json');
+    const nowMs = Date.now();
+    const iso = ms => new Date(ms).toISOString();
+    fs.writeFileSync(cycleLog, [
+      `${iso(nowMs - 5 * 60_000)} dup=2 v=v0.9.17 e=TypeError: same old bug ua=Mozilla/5.0`,
+      `${iso(nowMs - 6 * 60_000)} v=v0.9.17 e=TypeError: same old bug ua=Mozilla/5.0`,
+    ].join('\n') + '\n');
+    const run = () => spawnSync(process.execPath, ['--no-warnings', 'server/errors_report.mjs',
+      '--file', cycleLog, '--state', cycleState, '--no-push', '--hours', '24'], {
+      cwd: path.resolve(import.meta.dirname, '..'), encoding: 'utf8'
+    });
+    const first = run();
+    ok('首次日报正常退出', first.status === 0, String(first.status));
+    ok('首次没有环比（没有上一次状态）', !String(first.stdout).includes('较上次'), String(first.stdout).slice(0, 120));
+    ok('dup=2 + 一行 → 4 次/2 行', String(first.stdout).includes('4次/2行'), String(first.stdout).slice(0, 160));
+    fs.appendFileSync(cycleLog, `${iso(nowMs - 60_000)} v=v0.9.17 e=ReferenceError: brand new bug ua=Mozilla/5.0\n`);
+    const second = run();
+    ok('第二次出现环比', String(second.stdout).includes('较上次 +1 条'), String(second.stdout).slice(0, 160));
+    ok('第二次标出新增类别', String(second.stdout).includes('新增 1 类') && String(second.stdout).includes('brand new bug'), String(second.stdout).slice(0, 200));
   }
 
   console.log('== 读取端点默认关闭（v0.9.15）==');

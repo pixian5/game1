@@ -44,9 +44,11 @@ function resolveLogFile(){
 }
 const FILE = resolveLogFile();
 const DRY = argv.includes('--dry');
+const NO_PUSH = argv.includes('--no-push');   // 保存环比状态但不推送（测试/手检用）
+const STATE_FILE = path.resolve(argOf('--state', path.join(path.dirname(FILE), 'errors-report-state.json')));
 
 // 一行格式：`2026-11-28T13:47:27.858Z v=v0.9.15 e=xxx ua=curl/7.81.0`（e 里可能有空格）
-const LINE_RE = /^(\d{4}-\d{2}-\d{2}T[\d:.]+Z)\s+v=([^\s]*)\s+e=(.*?)\s+ua=(.*)$/;
+const LINE_RE = /^(\d{4}-\d{2}-\d{2}T[\d:.]+Z)\s+(?:dup=(\d+)\s+)?v=([^\s]*)\s+e=(.*?)\s+ua=(.*)$/;
 
 function readLines(file){
   if(!fs.existsSync(file)) return [];
@@ -61,7 +63,8 @@ function collect(file, sinceMs){
     if(!m) continue;
     const at = Date.parse(m[1]);
     if(!Number.isFinite(at) || at < sinceMs) continue;
-    rows.push({ at, version: m[2], error: m[3].slice(0, 200), ua: m[4].slice(0, 80) });
+    // m[2] 是上一个窗口被压掉的次数：用于还原「实际发生了多少次」
+    rows.push({ at, dup: Number(m[2] || 0), version: m[3], error: m[4].slice(0, 200), ua: m[5].slice(0, 80) });
   }
   return rows;
 }
@@ -78,8 +81,9 @@ rows.sort((a, b) => a.at - b.at);
 const groups = new Map();   // 错误摘要 → { count, versions:Set, lastAt }
 for(const r of rows){
   const key = r.error;
-  const g = groups.get(key) || { count: 0, versions: new Set(), lastAt: 0 };
+  const g = groups.get(key) || { count: 0, dup: 0, versions: new Set(), lastAt: 0 };
   g.count += 1;
+  g.dup += r.dup;
   g.versions.add(r.version || '?');
   g.lastAt = Math.max(g.lastAt, r.at);
   groups.set(key, g);
@@ -91,19 +95,55 @@ function fmtTime(ms){
   return new Date(ms + 8 * 3600_000).toISOString().replace('T', ' ').slice(0, 16);
 }
 
-const header = rows.length
+/* ===== v0.9.17：环比 =====
+ * 只报「今天有多少条」意义有限：同一个老错误每天都出现，数字一样，看不出变化。
+ * 这里把上一次日报的统计存成状态文件（600），下次对比：总数差多少、哪些错误是新的。
+ */
+function loadState(){
+  try { return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch(_) { return null; }
+}
+function saveState(payload){
+  try { fs.writeFileSync(STATE_FILE, JSON.stringify(payload, null, 1), { mode: 0o600 }); } catch(_) {}
+}
+
+const prev = loadState();
+let deltaText = '';
+let freshText = '';
+if(prev && prev.groups && typeof prev.total === 'number'){
+  const diff = rows.length - prev.total;
+  const fresh = ranked.filter(([err]) => !prev.groups[err]).slice(0, 5);
+  deltaText = `（较上次 ${diff >= 0 ? '+' : ''}${diff} 条${fresh.length ? `，新增 ${fresh.length} 类` : ''}）`;
+  if(fresh.length) freshText = '\n新增：' + fresh.map(([err, g]) => `${err}(${g.count}次)`).join('；');
+}
+
+const headerShort = rows.length
   ? `最近 ${HOURS} 小时：${rows.length} 条上报 / ${groups.size} 类错误`
   : `最近 ${HOURS} 小时：没有前端报错`;
+const header = headerShort + deltaText;
 
 const detail = ranked.map(([err, g], i) => {
   const vs = [...g.versions].slice(0, 3).join(',');
-  return `${i + 1}. (${g.count}次, v=${vs}, 最后 ${fmtTime(g.lastAt)}) ${err}`;
+  // 日志行数 != 实际发生次数：被去重压掉的部分记在 dup 里
+  const total = g.count + g.dup;
+  const times = g.dup > 0 ? `${total}次/${g.count}行` : `${g.count}次`;
+  return `${i + 1}. (${times}, v=${vs}, 最后 ${fmtTime(g.lastAt)}) ${err}`;
 }).join('\n');
 
 console.log(header);
 if(detail) console.log(detail);
+if(freshText) console.log(freshText.trim());
 
-if(!DRY && rows.length){
+// 非 dry 才推进状态：手检（--dry）不应该污染下一次的真实环比
+if(!DRY){
+  saveState({
+    savedAt: Date.now(),
+    hours: HOURS,
+    total: rows.length,
+    groups: Object.fromEntries([...groups.entries()].map(([k, v]) => [k, v.count])),
+  });
+}
+
+if(!DRY && !NO_PUSH && rows.length){
   const barkFile = path.join(path.dirname(DB_PATH), '..', '.backup-notify');
   let bark = String(process.env.NH_BARK || '').trim();
   if(!bark){

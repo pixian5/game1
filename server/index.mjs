@@ -173,9 +173,9 @@ const ERROR_LIMIT = 20;
  */
 const ERROR_LOG_MAX = Math.max(1024, Number(process.env.NH_ERROR_LOG_MAX || 1024 * 1024));
 const ERROR_LOG_KEEP = 2;
-const ERROR_DEDUP_MS = 60_000;
+const ERROR_DEDUP_MS = Math.max(0, Number(process.env.NH_ERROR_DEDUP_MS || 60_000));
 const ERROR_DEDUP_MAX = 5000;
-const errorDedup = new Map();  // `${v}|${e}` → 上次写入时间
+const errorDedup = new Map();  // `${v}|${e}` → { at: 上次写入时间, dup: 该窗口内被压掉的次数 }
 
 function rotateErrorLog(){
   let size = 0;
@@ -214,22 +214,27 @@ function collectError(req, res, url){
   }
   // 单行化：换行/制表符一律换成空格，避免日志被伪造行分隔符切碎
   const clean = v => String(v || '').replace(/[\r\n\t]/g, ' ').slice(0, 300);
-  const line = [
-    new Date().toISOString(),
-    'v=' + clean(url.searchParams.get('v')),
-    'e=' + clean(url.searchParams.get('e')),
-    'ua=' + clean(req.headers['user-agent']).slice(0, 80)
-  ].join(' ') + '\n';
-  // 去重键用「版本 + 摘要」，60 秒窗口内同一条只落一次
+
+  // 去重键用「版本 + 摘要」：窗口内同一条只落一行，但把被压掉的次数累计下来，
+  // 等窗口过后的第一条写进 dup=N（否则「重复了多少次」永远看不到）
   const dedupKey = clean(url.searchParams.get('v')) + '|' + clean(url.searchParams.get('e'));
   const nowMs = Date.now();
-  const lastAt = errorDedup.get(dedupKey);
-  if(lastAt && nowMs - lastAt < ERROR_DEDUP_MS){
+  const rec = errorDedup.get(dedupKey);
+  if(rec && nowMs - rec.at < ERROR_DEDUP_MS){
+    rec.dup += 1;
     res.writeHead(204, { 'Cache-Control': 'no-store' });
     return res.end();
   }
   if(errorDedup.size > ERROR_DEDUP_MAX) errorDedup.clear();
-  errorDedup.set(dedupKey, nowMs);
+  const inheritedDup = rec ? rec.dup : 0;
+  errorDedup.set(dedupKey, { at: nowMs, dup: 0 });
+
+  const line = [
+    new Date().toISOString(),
+    (inheritedDup > 0 ? `dup=${inheritedDup} ` : '') + 'v=' + clean(url.searchParams.get('v')),
+    'e=' + clean(url.searchParams.get('e')),
+    'ua=' + clean(req.headers['user-agent']).slice(0, 80)
+  ].join(' ') + '\n';
   rotateErrorLog();
   try { fs.appendFileSync(ERROR_LOG, line, { mode: 0o600 }); } catch(_) {}
   res.writeHead(204, { 'Cache-Control': 'no-store' });
