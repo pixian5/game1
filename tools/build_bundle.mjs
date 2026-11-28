@@ -53,16 +53,12 @@ if (i1 < 0 || i2 <= i1) throw new Error('script 标签定位失败');
 const distHtml = html.slice(0, i1)
   + `<script src="bundle.js?v=${VERSION}"></script>`
   + html.slice(i2);
-// v0.7.8：HF Space 分享卡片元信息重写（index.html 的 og:image/og:url 指向自有服务器，
-// 在 HF 上下文分享时依赖外部域名且 og:url 与页面实际地址不一致；静态 Space 无构建期
-// 环境变量，直接替换为 Space 规范域名，社交平台抓取会跟随重定向）
-const HF_ORIGIN = 'https://xbzsb-neon-heart.hf.space';
-const distHtmlMeta = distHtml
-  .replace(/(<meta property="og:image" content=")[^"]*(")/, `$1${HF_ORIGIN}/assets/og-cover.jpg$2`)
-  .replace(/(<meta property="og:url" content=")[^"]*(")/, `$1${HF_ORIGIN}/$2`)
-  .replace(/(<meta name="twitter:image" content=")[^"]*(")/, `$1${HF_ORIGIN}/assets/og-cover.jpg$2`);
-if (distHtmlMeta === distHtml) throw new Error('HF OG 元信息重写失败（未匹配到 og:image/og:url/twitter:image）');
-fs.writeFileSync(path.join(OUT, 'index.html'), distHtmlMeta);
+// v0.9.14：删除 v0.7.8 的「构建期把 og 地址改写成抱脸 Space」逻辑。
+// 原因：抱脸 Space 已停在 v0.9.0 且令牌失效，唯一在维护的入口是 Instabox；
+// 无条件重写会让分享卡片永远落到旧站（本轮就是这样发现线上 og:url 指向 hf.space 的）。
+// 现在 og 地址以源码 index.html 为准，换入口只改那一处，并由 tools/live-check.mjs 的 linkPreview 校验。
+if (!/property="og:url" content="https:\/\/[^"]+"/.test(distHtml)) throw new Error('og:url 缺失或不是绝对地址');
+fs.writeFileSync(path.join(OUT, 'index.html'), distHtml);
 
 // 3) sw.js：预缓存 JS 清单换为 bundle + i18n（语言包单独保留，便于独立翻译）
 const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
@@ -85,7 +81,8 @@ function cp(src, dest) {
     for (const n of fs.readdirSync(s)) cp(path.join(src, n), path.join(dest || src, n));
   } else fs.copyFileSync(s, d);
 }
-for (const f of ['style.css', 'manifest.json', 'privacy.html', 'privacy-en.html', 'robots.txt', 'sitemap.xml']) {
+// v0.9.14：manifest-en.json 是新增的双语清单，漏掉会导致英文玩家切语言后清单 404
+for (const f of ['style.css', 'manifest.json', 'manifest-en.json', 'privacy.html', 'privacy-en.html', 'robots.txt', 'sitemap.xml']) {
   if (fs.existsSync(path.join(ROOT, f))) cp(f);
 }
 for (const d of ['i18n', 'assets']) cp(d);

@@ -175,6 +175,23 @@ try {
   const alive = await call('/api/health');
   eq('畸形请求后服务仍存活', alive.status, 200);
 
+  console.log('== 前端错误上报（v0.9.14）==');
+  {
+    // sendBeacon 走的是「无 body、参数全在 query」的 POST，不带 CSRF 头也不带 JSON
+    const r1 = await fetch(`${BASE}/api/collect-error?e=boom%20%40app.js%3A12&v=v0.9.14`, { method: 'POST' });
+    eq('上报接受并返回 204', r1.status, 204);
+    const r2 = await fetch(`${BASE}/api/collect-error?e=x`, { method: 'GET' });
+    eq('GET 上报端点返回 405', r2.status, 405);
+    // 注入防护：换行必须被压成空格，日志不能被伪造行分隔符切碎
+    const r3 = await fetch(`${BASE}/api/collect-error?e=${encodeURIComponent('a\nb\tc')}&v=v0.9.14`, { method: 'POST' });
+    eq('含换行的上报仍返回 204', r3.status, 204);
+    const logPath = path.join(TMP, 'errors.log');
+    const log = fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8') : '';
+    ok('错误日志已落盘', log.includes('e=boom @app.js:12'), log.slice(0, 80));
+    ok('换行被压成空格', log.includes('e=a b c'), log.slice(0, 160));
+    ok('日志里没有原始换行注入的第三行', log.split('\n').filter(Boolean).length === 2, `lines=${log.split('\n').filter(Boolean).length}`);
+  }
+
   console.log('== 账号锁定 ==');
   for(let i = 0; i < 5; i++) await call('/api/auth/login', { method: 'POST', body: { username: 'carol', password: 'wrong1234' } });
   const locked = await call('/api/auth/login', { method: 'POST', body: { username: 'carol', password: 'wrong1234' } });

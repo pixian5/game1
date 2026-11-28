@@ -15,15 +15,11 @@ os.chdir(ROOT)
 
 
 def bump(cur: str) -> str:
+    # 2026-11-28 修正：这里原来把第三段当「一位十进制」处理（patch >= 10 就进位），
+    # 结果 0.9.13 递增一次直接变成 1.0.0。而本项目历史上的 0.9.9 → 0.9.10 → 0.9.13
+    # 一直是「patch 无上限、不进位」的语义化写法，所以只加一，不进位。
     major, minor, patch = (int(x) for x in cur.split('.'))
-    patch += 1
-    if patch >= 10:
-        patch = 0
-        minor += 1
-    if minor >= 10:
-        minor = 0
-        major += 1
-    return f'{major}.{minor}.{patch}'
+    return f'{major}.{minor}.{patch + 1}'
 
 
 def read(p):

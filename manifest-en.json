@@ -1,0 +1,26 @@
+{
+  "name": "Neon Heart · Lin Xia's Phone",
+  "short_name": "Neon Heart",
+  "description": "An immersive multi-route interactive story disguised as someone else's phone: three men are texting you at once. When you reply, who you answer, and leaving someone on read all have consequences.",
+  "lang": "en-US",
+  "categories": ["games", "entertainment"],
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a0612",
+  "theme_color": "#0a0612",
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-1024.png", "sizes": "1024x1024", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "assets/screenshots/lock.jpg", "sizes": "780x1688", "type": "image/jpeg" },
+    { "src": "assets/screenshots/home.jpg", "sizes": "780x1688", "type": "image/jpeg" },
+    { "src": "assets/screenshots/messages.jpg", "sizes": "780x1688", "type": "image/jpeg" }
+  ],
+  "shortcuts": [
+    { "name": "Start game", "short_name": "Start", "url": "./index.html" }
+  ]
+}

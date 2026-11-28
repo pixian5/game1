@@ -9,6 +9,7 @@
  */
 import http from 'node:http';
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import path from 'node:path';
 import { handleApi } from './api.mjs';
 import { openDb, createStore } from './db.mjs';
@@ -58,6 +59,29 @@ function sendError(res, status, text){
   res.end(text);
 }
 
+/* ===== v0.9.14：文本资源 gzip =====
+ * 实测：线上 bundle.js 998KB，经 Instabox 网关下载要 56 秒（约 17KB/s），页面在大半分钟内起不来。
+ * 服务端不开压缩时，客户端只能干等；gzip 后同文件约 1/4，传输时间同比缩短。
+ * 内存缓存按「文件路径 + mtime + 大小」失效，站点静态资源总共 4MB，压缩后约 1MB，常驻无压力。
+ */
+const TEXT_EXT = new Set(['.html', '.css', '.js', '.mjs', '.json', '.svg', '.txt', '.md', '.xml', '.webmanifest']);
+const GZIP_MAX_BYTES = 4 * 1024 * 1024;   // 超过 4MB 的文件不压（本仓库没有这种文本资源，留个上限防止误伤）
+const compressCache = new Map();         // `${file}|${kind}` → { mtimeMs, size, buf }
+// brotli 比 gzip 再小 15%～20%，现代浏览器都支持；不支持时才回退 gzip
+function compressFor(file, stat, kind){
+  const cacheKey = `${file}|${kind}`;
+  const stamp = Math.floor(stat.mtimeMs);
+  const hit = compressCache.get(cacheKey);
+  if(hit && hit.mtimeMs === stamp && hit.size === stat.size) return hit.buf;
+  const raw = fs.readFileSync(file);
+  // brotli 质量 11 比 5 再小约 13%（本 bundle 249KB → 216KB）；首次压缩 1.2 秒，之后走缓存
+  const buf = kind === 'br'
+    ? zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } })
+    : zlib.gzipSync(raw, { level: 6 });
+  compressCache.set(cacheKey, { mtimeMs: stamp, size: stat.size, buf });
+  return buf;
+}
+
 function serveStatic(req, res, url){
   // 解码可能抛 URIError（例如请求 /%）：不捕获的话异常会穿透 http 回调
   // 变成 uncaughtException 直接杀死整个服务进程
@@ -78,22 +102,39 @@ function serveStatic(req, res, url){
     if(err || !stat.isFile()) return sendError(res, 404, 'Not found');
     const ext = path.extname(file).toLowerCase();
     if(!MIME[ext]) return sendError(res, 404, 'Not found');
-    const etag = `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
+    const stamp = `${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}`;
+    // 压缩与非压缩是两个不同的表示，ETag 必须区分，否则客户端会拿错缓存
+    const acceptEncoding = String(req.headers['accept-encoding'] || '');
+    const canCompress = TEXT_EXT.has(ext) && stat.size <= GZIP_MAX_BYTES;
+    const encoding = canCompress
+      ? (/\bbr\b/.test(acceptEncoding) ? 'br' : (/\bgzip\b/.test(acceptEncoding) ? 'gzip' : null))
+      : null;
+    const etag = encoding ? `W/"${stamp}-${encoding}"` : `W/"${stamp}"`;
     if(req.headers['if-none-match'] === etag){
-      res.writeHead(304, { 'ETag': etag });
+      res.writeHead(304, { 'ETag': etag, 'Vary': 'Accept-Encoding' });
       return res.end();
     }
-    const headers = {
+    const baseHeaders = {
       'Content-Type': MIME[ext],
-      'Content-Length': stat.size,
       'ETag': etag,
       'Last-Modified': stat.mtime.toUTCString(),
       'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=300',
       'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'strict-origin-when-cross-origin'
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'Vary': 'Accept-Encoding'
     };
-    res.writeHead(200, headers);
-    if(req.method === 'HEAD') return res.end();
+    if(req.method === 'HEAD'){
+      res.writeHead(200, { ...baseHeaders, 'Content-Length': encoding ? compressFor(file, stat, encoding).length : stat.size });
+      return res.end();
+    }
+    if(encoding){
+      let buf;
+      try { buf = compressFor(file, stat, encoding); }
+      catch(e){ log('COMPRESS_FAIL', file, e && e.message); return sendError(res, 500, 'Internal error'); }
+      res.writeHead(200, { ...baseHeaders, 'Content-Encoding': encoding, 'Content-Length': buf.length });
+      return res.end(buf);
+    }
+    res.writeHead(200, { ...baseHeaders, 'Content-Length': stat.size });
     fs.createReadStream(file).pipe(res);
   });
 }
@@ -112,6 +153,47 @@ const SECURITY_HEADERS = {
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
 };
+
+/* ===== v0.9.14：前端错误上报端点 POST /api/collect-error =====
+ * 背景：pwa.js 原来把上报绑在旧自有服务器（oh.sbbz.tech:9443 的 nginx /collect-error），
+ * 那台服务器废弃后，线上玩家的报错就再也收不到了。这里由账号服务自己收，落到 data/errors.log。
+ * 约束：只收摘要（≤300 字），不落 Cookie、不落请求体；每 IP 每分钟最多 20 条，防刷。
+ */
+const ERROR_LOG = path.join(path.dirname(DB_PATH), 'errors.log');
+const errorHits = new Map();   // ip → { count, since }
+const ERROR_WINDOW_MS = 60_000;
+const ERROR_LIMIT = 20;
+
+function allowErrorReport(ip){
+  const now = Date.now();
+  const rec = errorHits.get(ip);
+  if(!rec || now - rec.since > ERROR_WINDOW_MS){
+    errorHits.set(ip, { count: 1, since: now });
+    return true;
+  }
+  rec.count += 1;
+  return rec.count <= ERROR_LIMIT;
+}
+
+function collectError(req, res, url){
+  if(req.method !== 'POST') return sendError(res, 405, 'Method not allowed');
+  const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || (req.socket && req.socket.remoteAddress) || '-';
+  if(!allowErrorReport(ip)){
+    res.writeHead(204, { 'Cache-Control': 'no-store' });
+    return res.end();
+  }
+  // 单行化：换行/制表符一律换成空格，避免日志被伪造行分隔符切碎
+  const clean = v => String(v || '').replace(/[\r\n\t]/g, ' ').slice(0, 300);
+  const line = [
+    new Date().toISOString(),
+    'v=' + clean(url.searchParams.get('v')),
+    'e=' + clean(url.searchParams.get('e')),
+    'ua=' + clean(req.headers['user-agent']).slice(0, 80)
+  ].join(' ') + '\n';
+  try { fs.appendFileSync(ERROR_LOG, line, { mode: 0o600 }); } catch(_) {}
+  res.writeHead(204, { 'Cache-Control': 'no-store' });
+  res.end();
+}
 
 const server = http.createServer((req, res) => {
   const started = Date.now();
@@ -136,6 +218,7 @@ const server = http.createServer((req, res) => {
     log(req.method, url.pathname, res.statusCode, `${Date.now() - started}ms`);
   });
 
+  if(url.pathname === '/api/collect-error') return collectError(req, res, url);
   if(url.pathname === '/api' || url.pathname.startsWith('/api/')){
     handleApi(req, res, url, store, appVersion).catch(e => {
       log('UNHANDLED', e && e.stack ? e.stack : e);

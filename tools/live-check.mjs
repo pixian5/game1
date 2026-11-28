@@ -89,6 +89,26 @@ try {
   };
 } catch (_) { out.versionSync = null; }
 
+// v0.9.14：分享卡片（og / twitter）里的绝对地址必须指向当前入口。
+// 背景：og:url 与 og:image 原本写死旧自有服务器 oh.sbbz.tech:9443，服务器废弃后分享出去的卡片图和链接全是死的，
+// 而且这种「静态文本里的地址」不会因为部署新代码而变，只能靠检查发现。
+try {
+  const html = await context.request.get(BASE, { timeout: 20000 }).then(r => r.text());
+  const pick = name => (html.match(new RegExp(`<meta property="${name}" content="([^"]+)"`)) || [])[1] || null;
+  const ogUrl = pick('og:url');
+  const ogImage = pick('og:image');
+  const hostOf = u => { try { return new URL(u).host; } catch (_) { return null; } };
+  const baseHost = hostOf(BASE);
+  const deadHosts = new Set(['oh.sbbz.tech', 'uw.sbbz.tech', 'ue.sbbz.tech']);
+  out.linkPreview = {
+    ogUrl,
+    ogImage,
+    hostMatch: ogUrl ? hostOf(ogUrl) === baseHost : null,
+    imageHostMatch: ogImage ? hostOf(ogImage) === baseHost : null,
+    deadHost: [ogUrl, ogImage].some(u => u && deadHosts.has(hostOf(u))),
+  };
+} catch (_) { out.linkPreview = null; }
+
 fs.writeFileSync(path.join(OUT, 'result.json'), JSON.stringify(out, null, 2));
 console.log(JSON.stringify(out, null, 2));
 await browser.close();

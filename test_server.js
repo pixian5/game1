@@ -18,6 +18,13 @@ const mime = {
 
 const server = http.createServer((req, res) => {
   const requestPath = decodeURIComponent((req.url || '/').split('?')[0]);
+  // v0.9.14：前端错误上报会懒探测 /api/health。测试用的静态服务没有账号接口，
+  // 直接 404 会把「故意制造错误」的用例的探测请求算进控制台错误里，这里回一个明确的「没有账号服务」。
+  if(requestPath === '/api/health'){
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ ok: false, service: 'static-only' }));
+    return;
+  }
   const relative = requestPath === '/' ? 'index.html' : requestPath.replace(/^\/+/, '');
   const file = path.resolve(root, relative);
   if(!file.startsWith(root + path.sep)){

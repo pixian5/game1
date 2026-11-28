@@ -23,12 +23,25 @@
     }
     return out;
   }
+  /* v0.9.14：PWA 清单随语言切换。
+   * 浏览器在「添加到主屏幕」时读的是页面当前 href 指向的清单，所以切换语言后把 href 换掉即可；
+   * 中文用 manifest.json、英文用 manifest-en.json（两份都进 sw.js 预缓存，离线也能读到）。 */
+  function applyManifest(){
+    try {
+      const link = document.querySelector('link[rel="manifest"]');
+      if(!link) return;
+      const want = currentLang === 'en-US' ? 'manifest-en.json' : 'manifest.json';
+      if((link.getAttribute('href') || '') !== want) link.setAttribute('href', want);
+    } catch(_) {}
+  }
+
   function setLang(lang){
     currentLang = lang || DEFAULT_LANG;
     try {
       localStorage.setItem('neon_lang', currentLang);
       document.documentElement.lang = currentLang;   // v0.5.3（E4）：css 排版随语言
     } catch(_) {}
+    applyManifest();
     // v0.7.8：静态 HTML 文本（data-i18n 标注）随语言切换刷新，先于 i18nchange 派发
     try { applyStaticI18n(); } catch(_) {}
     // v0.5.4（E4）：通知 UI 重渲染已显示的文本（消息体/选项/图鉴等出口读取时机不同）
