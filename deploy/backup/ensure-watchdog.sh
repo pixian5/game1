@@ -13,26 +13,34 @@ PIDF=$LOG_DIR/cron-watchdog.pid
 mkdir -p "$LOG_DIR"
 
 running(){
-  [ -f "$PIDF" ] || return 1
+  # 先信 pid 文件（且校验 cmdline，防 pid 复用）；失效时按进程命令行兜底，
+  # 因为 setsid 后启动瞬间记录的 $! 可能不是守护自身（这个坑实测踩过：文件写 4404，真实进程 8390）
   local p
-  p=$(cat "$PIDF" 2>/dev/null || true)
-  [ -n "$p" ] || return 1
-  kill -0 "$p" 2>/dev/null || return 1
-  tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -q 'cron-watchdog' || return 1
-  return 0
+  if [ -f "$PIDF" ]; then
+    p=$(cat "$PIDF" 2>/dev/null || true)
+    if [ -n "$p" ] && kill -0 "$p" 2>/dev/null && tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -q 'cron-watchdog'; then
+      echo "$p"; return 0
+    fi
+  fi
+  # 用绝对路径匹配，避免调用方命令行里恰好出现文件名（例如带该路径的排查命令）时误判
+  p=$(ps -eo pid=,args= | awk -v s="$DIR/cron-watchdog.sh" '$2==s || $3==s {print $1; exit}')
+  if [ -n "$p" ]; then
+    echo "$p" > "$PIDF"
+    echo "$p"; return 0
+  fi
+  return 1
 }
 
-if running; then
+if running >/dev/null; then
   # 守护在，但可能刚好空闲；立刻补一次自检，保证调用点本身有意义
   bash "$DIR/selfheal.sh" --quiet
   exit $?
 fi
 
 setsid nohup bash "$DIR/cron-watchdog.sh" >> "$LOG_DIR/watchdog.log" 2>&1 < /dev/null &
-echo $! > "$PIDF"
-sleep 0.3
-if running; then
-  echo "watchdog 已拉起（pid $(cat "$PIDF")）"
+sleep 0.6
+if RUN_PID=$(running); then
+  echo "watchdog 已拉起（pid $RUN_PID）"
 else
   echo "watchdog 拉起失败" >&2
   exit 1

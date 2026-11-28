@@ -7,6 +7,8 @@ DIR=$(cd "$(dirname "$0")" && pwd)
 LOG_DIR=/home/user/backups/neon-heart
 LOG=$LOG_DIR/watchdog.log
 mkdir -p "$LOG_DIR"
+# 自己写 pid：setsid 之后 $! 不等于本进程 pid，由 ensure 用 $! 记录会写错
+echo $$ > "$LOG_DIR/cron-watchdog.pid"
 
 # 日志轮转（200KB）
 if [ -f "$LOG" ] && [ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt 204800 ]; then
