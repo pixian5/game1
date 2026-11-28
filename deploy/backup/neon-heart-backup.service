@@ -1,6 +1,7 @@
 [Unit]
-Description=Neon Heart account database backup (snapshot + push to own servers)
-# 霓虹心事账号数据库备份：生成一致性快照并推送到自有服务器
+Description=Neon Heart account database backup (snapshot + retain 14 + Bark alert)
+# 霓虹心事账号数据库备份：生成一致性快照、完整性校验、本地保留 14 份，失败时 Bark 推手机
+# v0.9.13：uw/ue 两台自有服务器已删除，不再推送异地
 # 仓库留档：deploy/backup/neon-heart-backup.service
 # 安装位置：~/.config/systemd/user/（Instabox 沙箱上为 /data/home/.config/systemd/user/）
 After=network-online.target

@@ -642,18 +642,19 @@ test('v0.2.9: day16 梅雨季日常按 hint 变体切换（默认保留）', ()=
 
 // ===== v0.2.10 (M3.2): 独行线后期日常 day19-21 =====
 
-test('v0.2.10: 独行线 day19-21 日常按 soloOnly 触发（男主线不触发）', ()=>{
+test('v0.2.10/v0.9.13: 独行线后期日常按 soloOnly 触发（已搬到 day12，男主线不触发）', ()=>{
   const e = engine();
   e.newGame();
   e.chooseRoute('solo');
-  e.state.day = 21; e.state.minute = 9*60;
+  // v0.9.13：day19–21 的三条独行日常整体搬进保底区（day10–12），否则快玩家永远看不到
+  e.state.day = 12; e.state.minute = 9*60;
   e.checkTimeEvents();
   assert.equal(e.state.firedEvents['day21_three_weeks'], true);
-  // 男主线 day21 → 不派发
+  // 男主线 day12 → 不派发
   const e2 = engine();
   e2.newGame();
   e2.chooseRoute('jiangyu');
-  e2.state.day = 21; e2.state.minute = 9*60;
+  e2.state.day = 12; e2.state.minute = 9*60;
   e2.checkTimeEvents();
   assert.equal(e2.state.firedEvents['day21_three_weeks'], undefined);
   for(const id of ['day19_susu_tip','day20_city_habit','day21_three_weeks']){
@@ -705,18 +706,19 @@ test('v0.3.1: 独行线日常在男主线仍不触发（soloOnly 回归对照）
 
 // ===== v0.3.2 (M3.4): 男主线后期日常 day18-20（inRoute） =====
 
-test('v0.3.2: 男主线 day18-20 后期日常按 inRoute 触发（独行线不触发）', ()=>{
+test('v0.3.2/v0.9.13: 男主线后期日常按 inRoute 触发（已搬到 day12，独行线不触发）', ()=>{
   const e = engine();
   e.newGame();
   e.chooseRoute('jiangyu');
-  e.state.day = 20; e.state.minute = 20*60;
+  // v0.9.13：day20_route_city 搬到 day12 21 点，进入保底区
+  e.state.day = 12; e.state.minute = 21*60;
   e.checkTimeEvents();
   assert.equal(e.state.firedEvents['day20_route_city'], true);
-  // 独行线 day20 20 点 → 不派发
+  // 独行线 day12 21 点 → 不派发
   const e2 = engine();
   e2.newGame();
   e2.chooseRoute('solo');
-  e2.state.day = 20; e2.state.minute = 20*60;
+  e2.state.day = 12; e2.state.minute = 21*60;
   e2.checkTimeEvents();
   assert.equal(e2.state.firedEvents['day20_route_city'], undefined);
   for(const id of ['day18_route_open','day19_route_msg','day20_route_city']){
@@ -726,19 +728,22 @@ test('v0.3.2: 男主线 day18-20 后期日常按 inRoute 触发（独行线不�
 
 // ===== v0.3.3 (M3.5): 男主线 day21 对齐 + 结局衔接对照 =====
 
-test('v0.3.3: 男主线 day21 日常按 inRoute 触发（独行线不触发）', ()=>{
+test('v0.3.3/v0.9.13: 男主线后期复盘按 inRoute 触发（已搬到 day12，独行线不触发）', ()=>{
   const e = engine();
   e.newGame();
   e.chooseRoute('shenyan');
-  e.state.day = 21; e.state.minute = 9*60;
+  // v0.9.13：day21_route_month 搬到 day12 10 点
+  e.state.day = 12; e.state.minute = 10*60;
   e.checkTimeEvents();
   assert.equal(e.state.firedEvents['day21_route_month'], true);
   assert.ok(e.story.events['day21_route_month'], 'day21_route_month 存在');
-  // 独行线 day21 9 点 → 只触发独行线自身事件，不触发男主线事件
+  // 独行线先走 9 点（自身事件），再走 10 点 → 只触发独行线自身事件，不触发男主线事件
   const e2 = engine();
   e2.newGame();
   e2.chooseRoute('solo');
-  e2.state.day = 21; e2.state.minute = 9*60;
+  e2.state.day = 12; e2.state.minute = 9*60;
+  e2.checkTimeEvents();
+  e2.state.minute = 10*60;
   e2.checkTimeEvents();
   assert.equal(e2.state.firedEvents['day21_route_month'], undefined);
   assert.equal(e2.state.firedEvents['day21_three_weeks'], true);

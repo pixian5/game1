@@ -1,7 +1,7 @@
 {
   "name": "neon-heart-game",
   "private": true,
-  "version": "0.9.12",
+  "version": "0.9.13",
   "scripts": {
     "test:regressions": "node test_regressions.js",
     "test:story": "node test_story.js",
@@ -36,7 +36,9 @@
     "test:db:instabox": "sh tools/instabox_db_tests.sh",
     "gate": "node tools/run_gate.mjs",
     "gate:full": "node tools/run_gate.mjs --full",
-    "prepare": "node tools/enable_hooks.mjs"
+    "prepare": "node tools/enable_hooks.mjs",
+    "backup:pull": "node tools/pull_backup.mjs",
+    "backup:list": "node tools/pull_backup.mjs --list"
   },
   "devDependencies": {
     "@playwright/test": "^1.52.0",

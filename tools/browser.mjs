@@ -2,8 +2,20 @@
 // 背景：v0.7.6 的 5 个巡检脚本硬编码 executablePath=/root/.cache/ms-playwright/chromium-1243/...，
 // 该路径随 Playwright 版本与机器变化，换环境即 "executable doesn't exist" 崩溃。
 // 这里改为按优先级自动选择，任何环境都能跑：
-//   PW_EXECUTABLE_PATH（显式路径）> PW_CHANNEL（显式通道）> 系统 Chrome > Playwright 自带 Chromium。
+//   PW_EXECUTABLE_PATH（显式路径）> PW_CHANNEL（显式通道）> 系统 Chrome 通道 > 系统 chromium 二进制 > Playwright 自带内核。
+import fs from 'node:fs';
 import { chromium } from '@playwright/test';
+
+// v0.9.13：Linux 容器常见只装了发行版自带的 chromium 二进制（没有 chrome 通道），
+// 旧逻辑只试 channel:'chrome' 会直接崩。这里补一层常见路径探测。
+const SYSTEM_CHROMIUM_PATHS = [
+  '/usr/local/bin/chromium',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+  '/usr/bin/google-chrome',
+  '/usr/bin/google-chrome-stable',
+  '/opt/google/chrome/chrome',
+];
 
 export async function launchBrowser(options = {}) {
   const opts = {
@@ -20,7 +32,13 @@ export async function launchBrowser(options = {}) {
   try {
     return await chromium.launch({ ...opts, channel: 'chrome' });
   } catch (err) {
-    // 没有系统 Chrome 的环境（如 CI 只装自带 Chromium）自动回退，不再因路径写死而失败
+    // 没有 chrome 通道的环境：先找系统 chromium 二进制，再回退 Playwright 自带内核
+    for (const p of SYSTEM_CHROMIUM_PATHS) {
+      if (!fs.existsSync(p)) continue;
+      try {
+        return await chromium.launch({ ...opts, executablePath: p });
+      } catch (_) { /* 该路径不可用，继续试下一个 */ }
+    }
     return chromium.launch(opts);
   }
 }

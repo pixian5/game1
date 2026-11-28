@@ -139,3 +139,106 @@ STORY.events['day11_jiangyu_stage_no'] = {
   type:'message_batch', delay:2,
   messages:[{from:'jiangyu', text:'第三首没唱。留着，等你在的时候。'}]
 };
+// ===== v0.9.13：day10–12 保底过渡内容 =====
+// 背景：finaleGate 改为「只压最终抉择」后，day4–12 对任何回复节奏都可见；
+// 原来 day10–12 只有通用日常，三条男主线在这三天没有任何专属内容，故补齐。
+// 每个事件都放在「快玩家也一定还没结局」的区间内（快玩家第 13 天 0 点结局）。
+
+// day5：消掉 validate:story 的「day5 时间事件仅 1 条」警告
+STORY.events['day5_store_light'] = {
+  type:'message_batch', delay:0,
+  trigger:{ day:5, hour:20 },
+  messages:[
+    {from:'susu', text:'楼下便利店关东煮半价，去不去？我十分钟后到，过时不候。', choice:{
+      prompt:'晚上八点，便利店的热气把玻璃糊白了。',
+      options:[
+        {text:'去，顺便买瓶热牛奶', effects:{personality:{active:1}, flags:{store_light:1}}, hint:'出门'},
+        {text:'今晚算了，我想早点睡', effects:{personality:{passive:1}}, hint:'留在屋里'}
+      ]
+    }}
+  ]
+};
+
+// 沈砚之线：把「替你安排好一切」摆到台面上
+STORY.events['day10_shenyan_itinerary'] = {
+  type:'message_batch', delay:0,
+  trigger:{ deferWhenBusy:true, day:10, hour:21, route:'shenyan' },
+  messages:[
+    {from:'shenyan', text:'下周的行程我排好了，发你。周三晚上那栏我空着——留给你自己填。', choice:{
+      prompt:'表格做得漂亮，连你没说出口的安排都替你想好了。',
+      options:[
+        {text:'谢谢，但周三我自己安排', effects:{affection:{shenyan:1}, personality:{independent:2}, flags:{shenyan_boundary_10:1}}, hint:'划一条线'},
+        {text:'你排得比我好，就按这个来', effects:{affection:{shenyan:2}, personality:{passive:1}}, hint:'顺着他'}
+      ]
+    }}
+  ]
+};
+STORY.events['day12_shenyan_empty_hall'] = {
+  type:'message_batch', delay:0,
+  trigger:{ deferWhenBusy:true, day:12, hour:16, route:'shenyan' },
+  messages:[
+    {from:'shenyan', text:'展厅明天开幕。现在里面只有灯，和我。要不要来看看没有观众的样子？', choice:{
+      prompt:'开幕前夜，空展厅。',
+      options:[
+        {text:'去。我想看看没有观众的你', effects:{affection:{shenyan:2}, personality:{emotional:1}, flags:{shenyan_empty_hall:1}}, hint:'走进空的展厅'},
+        {text:'明天开幕再见吧', effects:{personality:{rational:1}}, hint:'留到明天'}
+      ]
+    }}
+  ]
+};
+
+// 陆辞线：暗房、胶卷、不敢拍的最后一张
+STORY.events['day10_luci_contact_sheet'] = {
+  type:'message_batch', delay:0,
+  trigger:{ deferWhenBusy:true, day:10, hour:20, route:'luci' },
+  messages:[
+    {from:'luci', text:'洗了一整卷。三十六张，三十五张是你。最后一张是空的，我留着。', choice:{
+      prompt:'接触印样摊在桌上，像一段不敢说出口的话。',
+      options:[
+        {text:'那最后一格，留给我来拍', effects:{affection:{luci:2}, personality:{active:1}, flags:{luci_last_frame:1}}, hint:'接过相机'},
+        {text:'别浪费胶卷', effects:{personality:{passive:1}}, hint:'把话岔开'}
+      ]
+    }}
+  ]
+};
+STORY.events['day12_luci_night_walk'] = {
+  type:'message_batch', delay:0,
+  trigger:{ deferWhenBusy:true, day:12, hour:20, route:'luci' },
+  messages:[
+    {from:'luci', text:'今晚不拍照。就走路。你走多慢，我就走多慢。', choice:{
+      prompt:'他把相机留在家里了。',
+      options:[
+        {text:'那就走到天亮', effects:{affection:{luci:2}, personality:{emotional:1}, flags:{luci_walk_dawn:1}}, hint:'不设终点'},
+        {text:'走一圈就回去', effects:{personality:{rational:1}}, hint:'按点回家'}
+      ]
+    }}
+  ]
+};
+
+// 江屿线：没名字的酒、撕下来的最后一页
+STORY.events['day10_jiangyu_unnamed'] = {
+  type:'message_batch', delay:0,
+  trigger:{ deferWhenBusy:true, day:10, hour:20, route:'jiangyu' },
+  messages:[
+    {from:'jiangyu', text:'新调了一杯，没名字。你给起一个，我就写进菜单。', choice:{
+      prompt:'杯口浮着一层很薄的盐。',
+      options:[
+        {text:'叫「还没想好」', effects:{affection:{jiangyu:2}, personality:{independent:1}, flags:{jiangyu_unnamed:1}}, hint:'留白'},
+        {text:'叫「等一个人」', effects:{affection:{jiangyu:2}, personality:{emotional:1}}, hint:'把话说破'}
+      ]
+    }}
+  ]
+};
+STORY.events['day12_jiangyu_lyric_book'] = {
+  type:'message_batch', delay:0,
+  trigger:{ deferWhenBusy:true, day:12, hour:19, route:'jiangyu' },
+  messages:[
+    {from:'jiangyu', text:'歌词本给你。最后一页我撕下来了——那句还没写完，等你想听的时候我再补。', choice:{
+      prompt:'本子边缘有反复擦写的痕迹。',
+      options:[
+        {text:'现在就补', effects:{affection:{jiangyu:2}, personality:{active:1}, flags:{jiangyu_last_line:1}}, hint:'要一个答案'},
+        {text:'留着，等一个更好的时机', effects:{personality:{rational:1}}, hint:'留一个余地'}
+      ]
+    }}
+  ]
+};

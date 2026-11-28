@@ -59,8 +59,9 @@ function boot(day, hour, route){
   clock.flush();
 }
 
-test('TC-INF-01/02 剧情入口加载 338 条且含 01b/01c', () => {
-  assert.equal(Object.keys(STORY.events).length, 338);
+test('TC-INF-01/02 剧情入口加载 345 条且含 01b/01c', () => {
+  // v0.9.13：新增 7 条 day5/day10–12 过渡事件，338 → 345
+  assert.equal(Object.keys(STORY.events).length, 345);
   assert.ok(STORY.events.day5_solo_window, '缺 day5_solo_window（01b 未加载）');
   assert.ok(STORY.events.day7_shenyan_review, '缺 day7_shenyan_review（01c 未加载）');
 });
@@ -78,7 +79,7 @@ test('TC-RT-02 选沈线后 6/6 补发', () => {
   e._checkTimeEventsForRange(6, 0, 7, 23);
   assert.equal(e.chooseRoute('shenyan'), true);
   clock.advance(30000);
-  assert.deepEqual(fired(SHEN).sort(), [...SHEN].sort(), '沈线未 6/6');
+  assert.deepEqual(fired(upTo(SHEN,7)).sort(), [...upTo(SHEN,7)].sort(), '沈线 day7 未全补');
   assert.equal(e.state.pendingRouteEvents.length, 0, '队列应清空');
 });
 
@@ -158,7 +159,7 @@ test('TC-RT-11 补发按 1.5s 错峰', () => {
   const atAll = fired(SHEN).length;
   assert.equal(at0, 1, '首条应立刻派发');
   assert.equal(at1s, 1, '1s 内不应有第二条');
-  assert.equal(atAll, SHEN.length);
+  assert.equal(atAll, upTo(SHEN,7).length);
 });
 
 test('TC-SAVE-01 v3 旧档迁移补 pendingRouteEvents=[]', () => {
@@ -201,22 +202,31 @@ test('TC-SAVE-05 非法/未知事件 id 读档时被剔除', () => {
 });
 
 // ---------- TC-GATE：D2-A′ 结局日期门槛（原型，默认关闭）----------
-test('TC-GATE-01 默认（gate=null）行为不变：选线即排最终抉择', () => {
-  assert.equal(STORY.finaleGate, null, '默认必须关闭');
+test('TC-GATE-01 默认 gate=13：选线即进主线，只有最终抉择被压到第 13 天', () => {
+  // v0.9.13：语义从「主线延后」改为「主线照常、只压最终抉择」
+  assert.equal(STORY.finaleGate, 13, '默认保底日应为 13');
   boot(6, 23, null);
-  assert.equal(e.chooseRoute('shenyan'), true);
-  clock.advance(60000);
-  assert.equal(e.state.pendingFinale, null);
   const thenId = STORY.routeChoice.options.find(o => o.route === 'shenyan').thenEvent;
   assert.ok(thenId, '数据缺少 thenEvent');
-  assert.ok(e.state.firedEvents[thenId], '最终抉择未按现状排程：' + thenId);
+  assert.equal(e.chooseRoute('shenyan'), true);
+  clock.advance(60000);
+  assert.equal(e.state.pendingFinale, null, '主线起点不应被挂起');
+  assert.ok(e.state.firedEvents[thenId], '路线起点未照常派发：' + thenId);
+  // 链尾的「最后抉择」才会被压后
+  e.scheduleEvent('route_shenyan_end_check');
+  clock.advance(60000);
+  assert.equal(e.state.pendingFinale.eventId, 'route_shenyan_end_check');
+  assert.equal(e.state.pendingFinale.day, 13);
+  assert.equal(e.state.firedEvents['route_shenyan_end_check'], undefined, '门槛前不应派发最终抉择');
 });
 
-test('TC-GATE-02 gate=9：day6 选线不排，day9 才放行且只放一次', () => {
+test('TC-GATE-02 gate=9：day6 的最终抉择被挂起，day9 才放行且只放一次', () => {
   STORY.finaleGate = 9;
   try {
     boot(6, 23, null);
     assert.equal(e.chooseRoute('shenyan'), true);
+    clock.advance(30000);
+    e.scheduleEvent('route_shenyan_end_check');
     clock.advance(60000);
     assert.equal(e.state.firedEvents[e.state.pendingFinale.eventId], undefined, '门槛前就派发了');
     assert.equal(e.state.pendingFinale.day, 9);
@@ -248,6 +258,8 @@ test('TC-GATE-03 被门槛拦下的最终抉择随存档往返', () => {
   try {
     boot(6, 23, null);
     e.chooseRoute('luci');
+    clock.advance(30000);
+    e.scheduleEvent('route_luci_end_check');
     clock.advance(60000);
     const held = {...e.state.pendingFinale};
     assert.equal(held.day, 11);

@@ -320,7 +320,12 @@ async function run(){
   const ok10 = await doChoice('luci', 0, '觉醒选项');
   check('觉醒选项', ok10);
 
-  console.log('[22] 最终抉择');
+  console.log('[22] 最终抉择（保底日 13：先把游戏日推到门槛之后）');
+  // v0.9.13：最终抉择被 finaleGate 压到第 12 天，测试必须先把游戏日推到门槛，
+  // 再让 checkTimeEvents 放行挂起的事件，否则会一直等不到选择。
+  engine.state.day = 13;
+  engine.checkTimeEvents();
+  await sleep(4000);
   const ok11 = await doAnyChoice(0, '最终抉择');
   check('最终抉择', ok11);
 
@@ -576,6 +581,8 @@ async function run(){
   const jyEffects = engineJy.normalizeOptionEffects(
     STORY.events.route_jiangyu_show_msg_2.messages[0].choice.options[0]
   );
+  // v0.9.13：最终抉择受保底日限制，这里直接验证「门槛已过时 thenEvent 能正常派发」
+  engineJy.state.day = 13;
   engineJy.sendMessage('jiangyu', '站起来，走到台前', jyEffects);
   await waitFor(()=> !!engineJy.state.firedEvents['route_jiangyu_end_check'], 5000, '江屿 end_check');
   check('江屿 thenEvent 可触发 end_check', !!engineJy.state.firedEvents['route_jiangyu_end_check']);

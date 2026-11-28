@@ -1,4 +1,39 @@
 const {defineConfig} = require('@playwright/test');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+// v0.9.13 内核兜底：容器里 PLAYWRIGHT_BROWSERS_PATH 指向预装目录，但预装的是 1169 版，
+// 而当前 playwright 1.61.1 要 1228 版，启动会直接报「Executable doesn't exist at …」，
+// 表现为全部用例秒失败。这里按顺序找第一个「三个内核都齐、且 chromium 可执行文件真在」的目录。
+// 换机器首次使用需先装内核：npx playwright install chromium firefox webkit
+function usableBrowsersDir() {
+  const candidates = [
+    process.env.PW_BROWSERS_DIR,
+    process.env.PLAYWRIGHT_BROWSERS_PATH,
+    path.join(os.homedir(), '.cache', 'ms-playwright')
+  ].filter(Boolean);
+  for (const dir of candidates) {
+    try {
+      const entries = fs.readdirSync(dir);
+      const shell = entries.find(e => /^chromium_headless_shell-\d+$/.test(e));
+      const firefox = entries.find(e => /^firefox-\d+$/.test(e));
+      const webkit = entries.find(e => /^webkit-\d+$/.test(e));
+      if (!shell || !firefox || !webkit) continue;
+      const exe = path.join(dir, shell, 'chrome-headless-shell-linux64', 'chrome-headless-shell');
+      if (!fs.existsSync(exe)) continue;
+      return dir;
+    } catch {
+      // 目录不存在/无权限：跳过，继续试下一个候选
+    }
+  }
+  return null;
+}
+const BROWSERS_DIR = usableBrowsersDir();
+if (BROWSERS_DIR && BROWSERS_DIR !== process.env.PLAYWRIGHT_BROWSERS_PATH) {
+  process.env.PLAYWRIGHT_BROWSERS_PATH = BROWSERS_DIR;
+  console.log(`[playwright] 内核目录：${BROWSERS_DIR}`);
+}
 
 // 浏览器可选：PW_CHANNEL=chrome|msedge|none，PW_EXECUTABLE_PATH 指定自定义内核
 // v0.9.12：默认从真实安装的谷歌浏览器（chrome）改为框架自带的内核（none）。原因（2026-11-25 实测）：

@@ -82,8 +82,16 @@ class PhoneEngine {
     const ids = list.splice(0, list.length);
     ids.forEach(id=>{ if(id && !this.state.firedEvents[id]) this.scheduleEvent(id); });
   }
-  // v0.9.7（D2-A′ 原型）：finaleGate 生效时，把最终抉择压到指定游戏日再排程。
-  // 默认 gate=null → 行为与 v0.9.6 完全一致。
+  // v0.9.13：finaleGate 语义改为「路线主线照常开始，只把最终抉择压到指定游戏日」。
+  // 旧语义（v0.9.7 原型）是把路线起点整段挂起，导致玩家在门槛日之前看不到主线；
+  // 新语义下主线一路走到链尾，只有「你的最后抉择」被压后，前面全部内容照常可见。
+  // 识别方式不写死事件 id：四线最终抉择统一用 prompt「你的最后抉择：」，任何新增路线自动纳入。
+  _isFinaleChoice(eventId){
+    const evt = this.story.events[eventId] || (this.story.criticalEvents && this.story.criticalEvents[eventId]);
+    if(!evt || !Array.isArray(evt.messages)) return false;
+    return evt.messages.some(m => m && m.choice && m.choice.prompt === '你的最后抉择：');
+  }
+  // 到日子后放行被压后的最终抉择。默认 gate=null 时不会产生 pendingFinale，行为与 v0.9.6 一致。
   _releasePendingFinale(){
     const p = this.state.pendingFinale;
     if(!p || !p.eventId) return false;
@@ -591,6 +599,19 @@ class PhoneEngine {
     const evt = this.story.events[eventId] || this.story.criticalEvents?.[eventId];
     if(!evt) return;
     if(evt.legacy) return;   // v0.9.7（D2）：legacy 内容永不调度
+    // v0.9.13：最终抉择未到保底日就挂起，等 checkTimeEvents 到日子再放行。
+    // 必须在「标记已触发」之前判断，否则放行时会被 firedEvents 去重拦住。
+    const gate = Number(this.story.finaleGate);
+    if(Number.isFinite(gate) && gate > this.state.day && this._isFinaleChoice(eventId)){
+      const prev = this.state.pendingFinale;
+      if(!prev || prev.eventId !== eventId){
+        this.state.pendingFinale = {eventId, day: gate};
+        // 叙事衔接：主线走到链尾却迟迟不揭晓，给玩家一句旁白，避免「剧情突然没了」的错觉
+        this.queueMessage({from:'narrator', text:'（有些话，还要再等几天才说得出口。）'});
+        this.emit('stateChange', this.state);
+      }
+      return;
+    }
     // 标记已触发（避免重复）
     if(this.state.firedEvents[eventId] || this._scheduledEvents.has(eventId)) return;
     this._scheduledEvents.add(eventId);

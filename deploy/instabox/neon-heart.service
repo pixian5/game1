@@ -14,6 +14,9 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+# v0.9.13：Instabox 外层代理不转发 x-forwarded-proto，服务只看得到 http，
+# 想下发 HSTS 就得显式声明「这一跳是 HTTPS」。本地开发不要设这个变量。
+Environment=NH_FORCE_HSTS=1
 WorkingDirectory=/data/neon-heart
 ExecStart=/bin/sh /data/neon-heart/serve-loop.sh
 # 守护脚本异常退出后 3 秒重新拉起

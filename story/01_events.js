@@ -1330,7 +1330,7 @@ Object.assign(STORY, {
     // 江屿 ②：《夏》B面写完那晚的"无事发生"电话（真结局后二周目 / day19）
     'jiangyu_call_bside': {
       type:'call', delay:2, from:'jiangyu',
-      trigger:{ day:19, hour:22 },
+      trigger:{route:'jiangyu',  day:11, hour:22 },
       script:[
         {who:'him', text:'……喂。没什么事。'},
         {who:'him', text:'B面写完了。最后一句话：无事发生。'},
@@ -1843,7 +1843,7 @@ Object.assign(STORY, {
     // day19：深夜消息（关系推进中的回味）
     'day19_route_msg': {
       type:'message_batch', delay:0,
-      trigger:{ day:19, hour:23, inRoute:true },
+      trigger:{ day:11, hour:23, inRoute:true },
       messages:[
         {from:'narrator', text:'（深夜。手机里那几条没舍得删的对话，你又翻了一遍。）',
           flavors:{
@@ -1856,7 +1856,7 @@ Object.assign(STORY, {
     // day20：城市夜色（距离渐近）
     'day20_route_city': {
       type:'message_batch', delay:0,
-      trigger:{ day:20, hour:20, inRoute:true },
+      trigger:{ day:12, hour:21, inRoute:true },
       messages:[
         {from:'narrator', text:'（霓城的夜。你和他的距离，好像又近了一杯咖啡的宽度。）',
           flavors:{
@@ -1869,7 +1869,7 @@ Object.assign(STORY, {
     // day21：开幕之后的复盘（男主线版小结，三线共用中性文案）
     'day21_route_month': {
       type:'message_batch', delay:0,
-      trigger:{ day:21, hour:9, inRoute:true },
+      trigger:{ day:12, hour:10, inRoute:true },
       messages:[
         {from:'narrator', text:'（开幕过去了。你终于有空坐下来，把这几周的人和事，从头想了一遍。）',
           flavors:{
@@ -1898,7 +1898,7 @@ Object.assign(STORY, {
     // day16：天气联动（梅雨季文案，随当日运势变体）
     'day16_rainy_city': {
       type:'message_batch', delay:0,
-      trigger:{ day:16, hour:16, soloOnly:true },
+      trigger:{ day:10, hour:16, soloOnly:true },
       messages:[
         {from:'susu', text:'霓城进梅雨季了，出门记得带伞！顺便说，雨天的霓虹最好看，反光像满地碎钻。',
           flavors:{
@@ -1911,7 +1911,7 @@ Object.assign(STORY, {
     // day17：独行线心境（一个人也很好，夜景独处）
     'day17_solo_night': {
       type:'message_batch', delay:0,
-      trigger:{ day:17, hour:22, soloOnly:true },
+      trigger:{ day:11, hour:22, soloOnly:true },
       messages:[
         {from:'narrator', text:'（夜里一个人在阳台站了会儿。楼下的霓虹灭了一半，城市终于安静下来。）',
           flavors:{
@@ -1925,7 +1925,7 @@ Object.assign(STORY, {
     // day18：节令联动（灯河节，城市活动，一人可去可不去的从容）
     'day18_neon_festival': {
       type:'message_batch', delay:0,
-      trigger:{ day:18, hour:19, soloOnly:true },
+      trigger:{ day:12, hour:17, soloOnly:true },
       messages:[
         {from:'susu', text:'情报：这周末霓城办「灯河节」，整条江边挂满灯串！一个人去也超好看，我作证！',
           flavors:{
@@ -1941,7 +1941,7 @@ Object.assign(STORY, {
     // day19：工作/机会情报（夜场讲解，一人也能光明正大看展）
     'day19_susu_tip': {
       type:'message_batch', delay:0,
-      trigger:{ day:19, hour:13, soloOnly:true },
+      trigger:{ day:10, hour:13, soloOnly:true },
       messages:[
         {from:'susu', text:'情报：城南那家美术馆在招夜场讲解，你要不要报个名？不赚钱，但能光明正大看展。',
           flavors:{
@@ -1954,7 +1954,7 @@ Object.assign(STORY, {
     // day20：城市习惯（独处也自在的日常）
     'day20_city_habit': {
       type:'message_batch', delay:0,
-      trigger:{ day:20, hour:21, soloOnly:true },
+      trigger:{ day:11, hour:10, soloOnly:true },
       messages:[
         {from:'narrator', text:'（你在霓城养成了新的习惯：下班绕远路，只为经过那家亮着暖灯的书店。）',
           flavors:{
@@ -1967,7 +1967,7 @@ Object.assign(STORY, {
     // day21：三周小结（一个人也把日子过得很像样）
     'day21_three_weeks': {
       type:'message_batch', delay:0,
-      trigger:{ day:21, hour:9, soloOnly:true },
+      trigger:{ day:12, hour:9, soloOnly:true },
       messages:[
         {from:'narrator', text:'（来霓城三周。你不再需要导航就能穿过老城区，也不再需要借口才敢一个人吃饭。）',
           flavors:{

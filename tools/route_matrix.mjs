@@ -32,7 +32,12 @@ for (const f of ['engine_social.js','engine_content.js','engine_progress.js','en
 const { STORY } = await import(base + '/story/index.mjs');
 
 const ROUTES = ['shenyan','luci','jiangyu','solo'];
-const routeIds = r => Object.keys(STORY.events).filter(k => (STORY.events[k].trigger || {}).route === r);
+// v0.9.13：只统计「已经到日子」的路线事件。新增的 day10–12 事件在 day7 选线时属于未来窗口，
+// 不应计入选线补发的完整性（否则矩阵会永远报缺）。
+const routeIds = (r, upTo = 99) => Object.keys(STORY.events).filter(k => {
+  const t = (STORY.events[k].trigger || {});
+  return t.route === r && (t.day == null || t.day <= upTo);
+});
 const END_HOUR = { day: 9, hour: 23 };   // 观察到 day9 结束，足以覆盖结局前的全部路线事件
 
 function run(route, selDay, selHour){
@@ -70,7 +75,7 @@ function run(route, selDay, selHour){
     }
   }
   clock.advance(60000);
-  const ids = routeIds(route);
+  const ids = routeIds(route, END_HOUR.day);
   const fired = ids.filter(id => e.state.firedEvents[id]);
   return { ok, fired: fired.length, total: ids.length, missing: ids.filter(id => !e.state.firedEvents[id]) };
 }
@@ -90,7 +95,7 @@ function runJump(route){
   clock.advance(60000);                              // 补发开始
   e._checkTimeEventsForRange(7, 0, 9, 23);           // 再模拟一次跨日大跳
   clock.advance(600000);
-  const ids = routeIds(route);
+  const ids = routeIds(route, 9);
   return { ok, fired: ids.filter(id => e.state.firedEvents[id]).length, total: ids.length,
            missing: ids.filter(id => !e.state.firedEvents[id]) };
 }

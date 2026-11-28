@@ -104,13 +104,9 @@ Object.assign(PhoneEngine.prototype, {
     this.missPendingInvitations();
     const opt = this.story.routeChoice.options.find(o=>o.route===route);
     if(opt && opt.thenEvent){
-      const gate = Number(this.story.finaleGate);
-      // v0.9.7（D2-A′，默认关闭）：门槛未到就挂起，到日子由 checkTimeEvents 放行
-      if(Number.isFinite(gate) && gate > this.state.day){
-        this.state.pendingFinale = {eventId: opt.thenEvent, day: gate};
-      } else {
-        this.scheduleEvent(opt.thenEvent);
-      }
+      // v0.9.13：路线起点照常派发。保底日只作用于链尾的「最后抉择」，
+      // 由 scheduleEvent 里的 _isFinaleChoice 拦截（旧版在这里挂起整条主线，已废弃）。
+      this.scheduleEvent(opt.thenEvent);
     }
     this.emit('stateChange', this.state);
     return true;

@@ -67,6 +67,28 @@ if (bundleSrc) {
 }
 out.errors = [...new Set(errors)].slice(0, 20);
 out.failed = [...new Set(failed)].slice(0, 20);
+
+// v0.9.13：README 声明与线上实际版本比对。
+// 背景：README 的「线上 **vX**」是人工写的，此前多次滞后于真实部署（v0.9.9 写成 v0.9.10 已部署、
+// 提交号写成 3780fb1 实际已在 10813c3）。这里把声明变成可机检项，跑一次就知道该改哪边。
+try {
+  const readme = fs.readFileSync(path.join(process.cwd(), 'README.md'), 'utf8');
+  const declared = (readme.match(/线上\s*\*\*v([0-9]+(?:\.[0-9]+)+)\*\*/) || [])[1] || null;
+  const apiBase = BASE.replace(/\/index\.html$/, '').replace(/\/$/, '');
+  let healthVersion = null;
+  try {
+    const res = await context.request.get(apiBase + '/api/health', { timeout: 20000 });
+    if (res.ok()) healthVersion = (await res.json()).version || null;
+  } catch (_) { /* 纯静态部署（抱脸 / Pages）没有接口，跳过 */ }
+  out.versionSync = {
+    readmeDeclared: declared,
+    healthVersion,
+    localVersion: out.localVersion,
+    healthMatch: healthVersion && out.localVersion ? healthVersion === out.localVersion : null,
+    readmeMatch: declared && healthVersion ? declared === healthVersion : null,
+  };
+} catch (_) { out.versionSync = null; }
+
 fs.writeFileSync(path.join(OUT, 'result.json'), JSON.stringify(out, null, 2));
 console.log(JSON.stringify(out, null, 2));
 await browser.close();

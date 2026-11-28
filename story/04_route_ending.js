@@ -51,10 +51,12 @@ STORY.trueEndingUnlockCondition = s => {
   return unlocked >= Math.ceil(total * 0.6) && s.route === 'solo';
 };
 
-// v0.9.7（D2-A′ 原型，默认关闭）：结局链日期门槛。
-// null = 现状（一选线就排最终抉择）；设为 9/11/15 时，最终抉择延后到该日再排程。
-// 打开前请先看 docs 里 3.5/3.6 的供片曲线：day8 起只有 1–2 条/天，门槛放太早没有意义。
-STORY.finaleGate = null;
+// v0.9.13（原 v0.9.7 原型转正）：最终抉择的最早游戏日。
+// 13 = 路线主线照常从选线当天开始，只有链尾的「你的最后抉择」压到第 13 天 0 点；
+// 因此 day4–12 的全部带日期事件对任何回复节奏的玩家都可见（快玩家第 13 天 0 点结局）。
+// 依据：旧语义下「门槛 12」等价于这个位置——day4–13 全可见、快慢玩家落差 8 个百分点
+// （见 docs/20261124-0315 的 3.2/五.2.1 实测表；新语义把结局日整体后移一天）。
+STORY.finaleGate = 13;
 
 // 结局判定函数：根据多维 flag 聚合计算实际 endingId
 STORY.computeEnding = function(state, route){
