@@ -6,11 +6,13 @@
 #   - crontab 存在 /var/spool 里，不在持久卷，一起丢失（crontab -l → no crontab）
 #   - 结果是「每天 13:00 拉备份」静默停摆，直到有人发现
 #
-# 本脚本做四件事，全部幂等：
+# 本脚本做五件事，全部幂等：
 #   1) cron 进程不在 → sudo -n service cron start
 #   2) crontab 缺条目 → 重写（先删同名旧条目再追加，不堆叠）
-#   3) last_pull.txt 超过 26 小时（或不存在）→ 立即补拉一次
-#   4) 任一步失败 → 写日志 + Bark 告警（6 小时限流，避免刷屏）
+#   3) 守护进程不在或 pid 文件与实际进程不一致 → 调 ensure-watchdog.sh 恢复/修正
+#      （不依赖 uptime：2026-11-29 05:31–05:33 实测过「uptime 没变但进程与 crontab 被平台清掉」）
+#   4) last_pull.txt 超过 26 小时（或不存在）→ 立即补拉一次
+#   5) 任一步失败 → 写日志 + Bark 告警（6 小时限流，避免刷屏）
 #
 # 用法：
 #   bash deploy/backup/selfheal.sh            # 有输出
@@ -45,10 +47,22 @@ say(){ [ "$QUIET" = 1 ] || echo "$*"; }
 
 # 单实例：watchdog 与人工调用撞车时，后到的直接退出
 exec 9> "$LOCK"
+# 用非阻塞锁：/home/user 是 FUSE 持久卷，flock 的等待模式（-w）在这个文件系统上会卡在
+# fuse_setlk（实测 D 状态 5 分钟不返回），只能用 -n。
 if ! flock -n 9; then
+  # 有别的自检在跑（正常）；但如果长期这样，说明锁 fd 被继承了，日志里要能看见
+  log "WARN 锁被占用（另一个自检在跑），本次跳过"
   say "另一个自检正在进行，跳过本次"
   exit 0
 fi
+
+# 心跳基准：必须在写本轮任何日志之前取，否则会读到刚刚写的行，永远"新鲜"
+PREV_DONE_TS=0
+if [ -s "$LOG" ]; then
+  PD=$(grep -F ' DONE ' "$LOG" | tail -n 1 | awk '{print $1" "$2}')
+  PREV_DONE_TS=$(date -d "$PD" +%s 2>/dev/null || echo 0)
+fi
+NOW_S=$(date +%s)
 
 FAILS=0
 recovered(){ log "RECOVER $*"; say "已恢复：$*"; }
@@ -81,7 +95,70 @@ else
   fi
 fi
 
-# ---------- 3) 拉取新鲜度 ----------
+# ---------- 3) 守护存活（不依赖 uptime） ----------
+# 平台清理非持久层时，cron、crontab、watchdog 会一起消失，但容器 uptime 可能不变；
+# 所以每轮都查两件事：真实 watchdog 进程在不在、pid 文件与真实进程是否一致。
+PIDF=$LOG_DIR/cron-watchdog.pid
+WDIR=$PROJECT/deploy/backup
+real_watchdog_pid(){
+  # 按 argv 位置精确匹配，避免调用方命令行里出现脚本路径时误判
+  ps -eo pid=,args= 2>/dev/null | awk -v s="$WDIR/cron-watchdog.sh" '$2==s || $3==s {print $1; exit}'
+}
+REAL_PID=$(real_watchdog_pid)
+FILE_PID=$(cat "$PIDF" 2>/dev/null | tr -d '[:space:]' || true)
+if [ -z "$REAL_PID" ]; then
+  log "MISS 守护进程不在（pid 文件 ${FILE_PID:-无}），调 ensure-watchdog.sh 拉起"
+  bash "$WDIR/ensure-watchdog.sh" 9>&- >/dev/null 2>&1
+  sleep 0.6
+  REAL_PID=$(real_watchdog_pid)
+  if [ -n "$REAL_PID" ]; then
+    echo "$REAL_PID" > "$PIDF"
+    recovered "守护已重新拉起（pid $REAL_PID）"
+  else
+    failed "守护拉起失败"
+  fi
+elif [ "$FILE_PID" != "$REAL_PID" ]; then
+  # 进程在但 pid 文件写错（setsid 后 $! 曾经踩过这个坑）：修正文件即可，不重启
+  echo "$REAL_PID" > "$PIDF"
+  recovered "守护在跑但 pid 文件不一致（文件 ${FILE_PID:-空} → 实际 $REAL_PID），已修正"
+else
+  logv "OK 守护在跑（pid $REAL_PID）"
+fi
+
+# ---------- 4) 自检心跳（进程在但循环卡死也要能发现） ----------
+# pid 一致只证明进程活着，不证明它还在跑循环（实测见过 watchdog 卡在 wait、pid 却正常）。
+# 心跳 = selfheal.log 最后一行的时刻；超过 6 分钟没有新行，判「循环停了」，连进程组一起重启。
+if [ "$PREV_DONE_TS" -gt 0 ]; then
+  IDLE=$(( NOW_S - PREV_DONE_TS ))
+  if [ "$IDLE" -gt 360 ]; then
+    # 守护如果刚被上一段拉起（<60 秒），心跳还没来得及刷新，别立刻再重启一次
+    STARTED=$(ps -o etimes= -p "${REAL_PID:-0}" 2>/dev/null | tr -d ' ')
+    if [ -n "$STARTED" ] && [ "$STARTED" -lt 60 ]; then
+      logv "OK 心跳过期但守护刚启动 ${STARTED}s，视为已恢复"
+    else
+    log "MISS 自检心跳停了 $((IDLE / 60)) 分钟（守护在但循环没跑），重启守护"
+    if [ -n "${REAL_PID:-}" ]; then
+      kill "$REAL_PID" 2>/dev/null
+      sleep 1
+      kill -9 -- "-$REAL_PID" 2>/dev/null || kill -9 "$REAL_PID" 2>/dev/null
+    fi
+    bash "$WDIR/ensure-watchdog.sh" 9>&- >/dev/null 2>&1
+    sleep 0.8
+    NEW_PID=$(real_watchdog_pid)
+    if [ -n "$NEW_PID" ]; then
+      echo "$NEW_PID" > "$PIDF"
+      recovered "守护心跳已恢复（重启为 pid $NEW_PID）"
+      REAL_PID=$NEW_PID
+    else
+      failed "守护心跳恢复失败"
+    fi
+    fi
+  else
+    logv "OK 自检心跳（上一轮 $((IDLE / 60)) 分钟前）"
+  fi
+fi
+
+# ---------- 5) 拉取新鲜度 ----------
 STALE=1
 TS='(无)'
 if [ -s "$POLL_LOG" ]; then
@@ -110,11 +187,11 @@ if [ "$STALE" = 1 ]; then
   fi
 fi
 
-# ---------- 4) 汇总与告警 ----------
+# ---------- 6) 汇总与告警 ----------
 if [ "$FAILS" -eq 0 ]; then
   # quiet 模式（守护调用）只留一行；手动调用保留逐项明细
   if [ "$QUIET" = 1 ]; then
-    log "DONE ok（cron/条目/新鲜度全部正常）"
+    log "DONE ok（cron/条目/守护/心跳/新鲜度全部正常）"
   else
     log "DONE ok"
   fi

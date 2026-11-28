@@ -7,6 +7,20 @@ DIR=$(cd "$(dirname "$0")" && pwd)
 LOG_DIR=/home/user/backups/neon-heart
 LOG=$LOG_DIR/watchdog.log
 mkdir -p "$LOG_DIR"
+# 关闭从父进程继承来的锁 fd（selfheal 调 ensure 拉起本守护会带过来）；
+# 不关的话 sleep 子进程会一直持有 selfheal 的 flock，后续自检全部被拒（实测踩过）
+exec 9>&- 2>/dev/null || true
+
+# 单实例保护：若已有同脚本实例在跑，把 pid 文件指向它并退出。
+# 否则两个实例会互相覆盖 pid 文件，selfheal 每轮都报「pid 文件不一致」（实测踩过）
+SELF=$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || echo "$0")
+OTHER=$(ps -eo pid=,args= | awk -v me="$$" -v s="$SELF" '$1 != me && ($2 == s || $3 == s) {print $1; exit}')
+if [ -n "$OTHER" ]; then
+  echo "$OTHER" > "$LOG_DIR/cron-watchdog.pid"
+  echo "$(date '+%F %T %z') 已有实例 $OTHER 在跑，本实例 $$ 退出" >> "$LOG"
+  exit 0
+fi
+
 # 自己写 pid：setsid 之后 $! 不等于本进程 pid，由 ensure 用 $! 记录会写错
 echo $$ > "$LOG_DIR/cron-watchdog.pid"
 

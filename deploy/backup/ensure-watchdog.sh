@@ -37,7 +37,7 @@ if running >/dev/null; then
   exit $?
 fi
 
-setsid nohup bash "$DIR/cron-watchdog.sh" >> "$LOG_DIR/watchdog.log" 2>&1 < /dev/null &
+setsid nohup bash "$DIR/cron-watchdog.sh" >> "$LOG_DIR/watchdog.log" 2>&1 < /dev/null 9>&- &
 sleep 0.6
 if RUN_PID=$(running); then
   echo "watchdog 已拉起（pid $RUN_PID）"
