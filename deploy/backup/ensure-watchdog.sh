@@ -9,7 +9,7 @@
 set -uo pipefail
 DIR=$(cd "$(dirname "$0")" && pwd)
 LOG_DIR=/home/user/backups/neon-heart
-PIDF=$LOG_DIR/cron-watchdog.pid
+PIDF=/tmp/neon-heart-cron-watchdog.pid   # 与 selfheal 一致：避开 FUSE 卷的元数据回滚
 mkdir -p "$LOG_DIR"
 
 running(){
@@ -23,7 +23,7 @@ running(){
     fi
   fi
   # 用绝对路径匹配，避免调用方命令行里恰好出现文件名（例如带该路径的排查命令）时误判
-  p=$(ps -eo pid=,args= | awk -v s="$DIR/cron-watchdog.sh" '$2==s || $3==s {print $1; exit}')
+  p=$(ps -eo pid=,ppid=,args= 2>/dev/null | awk -v me="$$" -v s="$DIR/cron-watchdog.sh" '$1 != me && $2 != me && $3 == "bash" && $4 == s {print $1; exit}')
   if [ -n "$p" ]; then
     echo "$p" > "$PIDF"
     echo "$p"; return 0

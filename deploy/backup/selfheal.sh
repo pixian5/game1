@@ -98,11 +98,15 @@ fi
 # ---------- 3) 守护存活（不依赖 uptime） ----------
 # 平台清理非持久层时，cron、crontab、watchdog 会一起消失，但容器 uptime 可能不变；
 # 所以每轮都查两件事：真实 watchdog 进程在不在、pid 文件与真实进程是否一致。
-PIDF=$LOG_DIR/cron-watchdog.pid
+PIDF=/tmp/neon-heart-cron-watchdog.pid   # 放 /tmp：/home/user 是 FUSE 卷，元数据会回滚出旧值（实测 pid 反复变回已退出进程的 4218）
 WDIR=$PROJECT/deploy/backup
 real_watchdog_pid(){
   # 按 argv 位置精确匹配，避免调用方命令行里出现脚本路径时误判
-  ps -eo pid=,args= 2>/dev/null | awk -v s="$WDIR/cron-watchdog.sh" '$2==s || $3==s {print $1; exit}'
+  # 用 pgrep 锚定整条命令行：ps+awk 在管道快照里会把瞬态的 awk 自己匹配进来（实测 other=瞬态pid、cmdline 为空）
+  # ps+awk 必须同时排除「自己」和「自己的子进程」：命令替换/管道会 fork 出同 cmdline 的子 shell，
+  # 只比 argv 会把它们误认成「另一个守护」（实测 other=瞬态pid、cmdline 为空）
+  ps -eo pid=,ppid=,args= 2>/dev/null | awk -v me="$$" -v s="$WDIR/cron-watchdog.sh" '$1 != me && $2 != me && $3 == "bash" && $4 == s {print $1; exit}'
+
 }
 REAL_PID=$(real_watchdog_pid)
 FILE_PID=$(cat "$PIDF" 2>/dev/null | tr -d '[:space:]' || true)

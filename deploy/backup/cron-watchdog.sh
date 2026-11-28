@@ -5,6 +5,7 @@
 set -uo pipefail
 DIR=$(cd "$(dirname "$0")" && pwd)
 LOG_DIR=/home/user/backups/neon-heart
+PIDF=/tmp/neon-heart-cron-watchdog.pid   # 放 /tmp：FUSE 卷会把 pid 文件回滚成旧值
 LOG=$LOG_DIR/watchdog.log
 mkdir -p "$LOG_DIR"
 # 关闭从父进程继承来的锁 fd（selfheal 调 ensure 拉起本守护会带过来）；
@@ -14,15 +15,17 @@ exec 9>&- 2>/dev/null || true
 # 单实例保护：若已有同脚本实例在跑，把 pid 文件指向它并退出。
 # 否则两个实例会互相覆盖 pid 文件，selfheal 每轮都报「pid 文件不一致」（实测踩过）
 SELF=$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || echo "$0")
-OTHER=$(ps -eo pid=,args= | awk -v me="$$" -v s="$SELF" '$1 != me && ($2 == s || $3 == s) {print $1; exit}')
+# 必须同时排除自己和自己的子进程：命令替换会 fork 出同 cmdline 的子 shell，
+# 只比 argv 会把它们误认成「已有实例」（实测 other=瞬态pid、cmdline 为空）
+OTHER=$(ps -eo pid=,ppid=,args= 2>/dev/null | awk -v me="$$" -v s="$SELF" '$1 != me && $2 != me && $3 == "bash" && $4 == s {print $1; exit}')
 if [ -n "$OTHER" ]; then
-  echo "$OTHER" > "$LOG_DIR/cron-watchdog.pid"
-  echo "$(date '+%F %T %z') 已有实例 $OTHER 在跑，本实例 $$ 退出" >> "$LOG"
+  echo "$OTHER" > "$PIDF"
+  echo "$(date '+%F %T %z') 已有实例 $OTHER 在跑（cmd: $(ps -o args= -p "$OTHER" 2>/dev/null | head -1)），本实例 $$ 退出" >> "$LOG"
   exit 0
 fi
 
 # 自己写 pid：setsid 之后 $! 不等于本进程 pid，由 ensure 用 $! 记录会写错
-echo $$ > "$LOG_DIR/cron-watchdog.pid"
+echo $$ > "$PIDF"
 
 # 日志轮转（200KB）
 if [ -f "$LOG" ] && [ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt 204800 ]; then
