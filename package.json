@@ -40,7 +40,8 @@
     "backup:pull": "node tools/pull_backup.mjs",
     "backup:list": "node tools/pull_backup.mjs --list",
     "errors:tail": "node tools/errors_tail.mjs",
-    "errors:report": "node server/errors_report.mjs"
+    "errors:report": "node server/errors_report.mjs",
+    "selfheal": "bash deploy/backup/selfheal.sh"
   },
   "devDependencies": {
     "@playwright/test": "^1.52.0",

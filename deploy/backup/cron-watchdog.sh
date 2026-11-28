@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# v0.9.19（运维）：自检守护——每 120 秒跑一次 selfheal，容器运行期间持续保证
+#   cron 进程在、crontab 条目在、备份拉取不陈旧。
+# 本身不处理「容器重建后谁拉起我」：由 ensure-watchdog.sh（shell 钩子/会话开局）负责。
+set -uo pipefail
+DIR=$(cd "$(dirname "$0")" && pwd)
+LOG_DIR=/home/user/backups/neon-heart
+LOG=$LOG_DIR/watchdog.log
+mkdir -p "$LOG_DIR"
+
+# 日志轮转（200KB）
+if [ -f "$LOG" ] && [ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt 204800 ]; then
+  mv -f "$LOG" "$LOG.1"
+fi
+
+while true; do
+  # selfheal 自己写主日志；这里只兜住它的 stdout/stderr（异常时才有内容）
+  bash "$DIR/selfheal.sh" --quiet >> "$LOG" 2>&1
+  sleep 120
+done
