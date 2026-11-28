@@ -7,6 +7,9 @@
 set -uo pipefail
 PROJECT_DIR=/home/user/code/game1
 NODE_BIN=/opt/nodejs/22/bin/node
+# cron 的 PATH 只有 /usr/bin:/bin，而 age 装在 /usr/local/bin；不显式指定会在解密时找不到命令
+AGE_BIN=/usr/local/bin/age
+export AGE_BIN
 LOG_DIR=/home/user/backups/neon-heart
 LOG_FILE="$LOG_DIR/pull.log"
 
@@ -20,6 +23,14 @@ fi
   cd "$PROJECT_DIR" || { echo "项目目录不存在：$PROJECT_DIR"; exit 1; }
   "$NODE_BIN" tools/pull_backup.mjs
   rc=$?
+  # v0.9.19：拉取或解密失败要主动告警（例如沙箱公钥被替换时，本机解密会立刻失败）
+  if [ "$rc" -ne 0 ] && [ -s /home/user/.backup-notify ]; then
+    URL=$(head -n 1 /home/user/.backup-notify | tr -d '[:space:]')
+    curl -fsS -m 12 -X POST "$URL" -H 'Content-Type: application/json' \
+      -d "{\"title\":\"霓虹心事·备份拉取失败\",\"body\":\"本机拉取 rc=$rc，详见 pull.log\",\"group\":\"neon-heart\",\"level\":\"timeSensitive\"}" \
+      >/dev/null 2>&1 || true
+    echo "===== 已尝试 Bark 告警 ====="
+  fi
   echo "===== $(date '+%Y-%m-%d %H:%M:%S %z') 结束 rc=$rc ====="
   exit $rc
 } >> "$LOG_FILE" 2>&1

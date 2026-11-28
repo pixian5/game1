@@ -1,7 +1,8 @@
-# 霓虹心事 · 账号数据库备份方案（v0.9.13 重写）
+# 霓虹心事 · 账号数据库备份方案（v0.9.19 加密落地）
 
-> 2026-11-24 建立；2026-11-28 重写。线上 Instabox 沙箱里的账号数据库（用户、会话、云存档、审计日志）
-> 每天自动做一致性快照并做完整性校验，本地保留 14 份，失败时推送 Bark 到手机。
+> 2026-11-24 建立；2026-11-28 重写；2026-11-29 加密落地。
+> 线上 Instabox 沙箱里的账号数据库（用户、会话、云存档、审计日志）每天自动做一致性快照与完整性校验，
+> **再用 age 公钥加密，沙箱只留密文、只存公钥**；本地保留 14 份密文，失败时推送 Bark 到手机。
 > **原方案里「推送到两台自有服务器」的部分已移除**：`uw`、`ue` 已由用户删除（2026-11-28），不再作为备份目标。
 
 ## 一、架构
@@ -11,12 +12,14 @@ Instabox 沙箱 /data/neon-heart
 data/game.db  ──┐
                 ├─ backup_db.mjs（VACUUM INTO 一致快照）
                 ├─ PRAGMA integrity_check + 用户数校验
-                ├─ 本地保留最近 14 份（data/backups/）
+                ├─ age -r <公钥> 加密为 game-<ts>.db.age，**删明文**
+                ├─ 本地保留最近 14 份密文（data/backups/）
                 ├─ 写 data/last_backup_success 时间戳
                 └─ 任一步失败 → curl POST Bark（读 .backup-notify）
 
 开发机
-npm run backup:pull  ← 取沙箱最新快照 → /home/user/backups/neon-heart/，落地即校验，保留 14 份
+npm run backup:pull  ← 取沙箱最新密文 → /home/user/backups/neon-heart/
+                        私钥解密到临时文件（600）校验 integrity 后立刻删明文，本地留密文
 ```
 
 | 组件 | 位置 | 作用 |
@@ -25,10 +28,15 @@ npm run backup:pull  ← 取沙箱最新快照 → /home/user/backups/neon-heart
 | `neon-heart-backup.service` / `.timer` | 沙箱 `~/.config/systemd/user/` | 每天 03:30 UTC（北京时间 11:30）触发；错过后补跑 |
 | `.backup-notify` | 沙箱 `/data/neon-heart/.backup-notify`（600） | 首行是 Bark 地址；为空则不通知 |
 | `tools/pull_backup.mjs` | 仓库 | `npm run backup:pull` / `backup:list`，把快照拉到开发机并校验 |
+| `.backup-recipient` | 沙箱 `/data/neon-heart/.backup-recipient`（644） | age **公钥**（只有加密能力） |
+| `backup-key.txt` | 开发机 `~/neon-backup/backup-key.txt`（600） | age **私钥**；必须另存一份离线介质，丢失=备份永久不可读 |
 
 ## 二、搭建（沙箱端）
 
 ```bash
+# 0. 公钥（本机生成密钥对后，只把公钥写进沙箱；私钥不要上传）
+printf 'age1...\n' > /data/neon-heart/.backup-recipient && chmod 644 /data/neon-heart/.backup-recipient
+
 # 1. 脚本与通知地址
 cp deploy/backup/backup.sh /data/neon-heart/backup.sh && chmod 700 /data/neon-heart/backup.sh
 printf 'https://api.day.app/<key>' > /data/neon-heart/.backup-notify && chmod 600 /data/neon-heart/.backup-notify
@@ -73,7 +81,9 @@ systemctl --user list-timers --all | grep neon-heart
 # 准备一份隔离站点 + 用某个快照作为库
 mkdir -p /data/home/drill/data
 cd /data/neon-heart && tar cf - --exclude=data --exclude=.backup --exclude='*.log' . | tar xf - -C /data/home/drill
-cp data/backups/game-20261128-033512.db /data/home/drill/data/game.db
+# 0.9.19 起快照是密文，沙箱没有私钥：在开发机解密成 600 的临时文件，再传到沙箱的 drill/data/game.db
+age -d -i ~/neon-backup/backup-key.txt ~/backups/neon-heart/game-<ts>.db.age > /tmp/restore.db
+chmod 600 /tmp/restore.db && node -e "const{DatabaseSync}=require('node:sqlite');console.log(new DatabaseSync('/tmp/restore.db',{readOnly:true}).prepare('PRAGMA integrity_check').get().integrity_check)"
 
 # 起临时实例
 cd /data/home/drill && setsid nohup env NH_PORT=8099 NH_HOST=127.0.0.1 NH_DB=/data/home/drill/data/game.db \
@@ -96,7 +106,7 @@ curl -s http://127.0.0.1:8099/api/health     # database: ok
 systemctl --user stop neon-heart.service
 cp -p data/game.db data/game.db.pre-drill-$(date -u +%Y%m%d-%H%M%S)   # 回滚保险
 rm -f data/game.db-wal data/game.db-shm
-cp data/backups/game-<最新>.db data/game.db && chmod 600 data/game.db
+age -d -i ~/neon-backup/backup-key.txt data/backups/game-<最新>.db.age > data/game.db && chmod 600 data/game.db
 systemctl --user start neon-heart.service
 curl -s http://127.0.0.1:8081/api/health        # database: ok
 
@@ -141,8 +151,10 @@ md5sum data/game.db                              # 必须与演练前一致
 ## 六、已知限制
 
 1. **沙箱暂停期间定时器不运行**，恢复后补跑一次；沙箱被销毁则沙箱内的快照也不在，
-   但开发机上的副本仍在（v0.9.19 起每天 13:00 由 cron 自动拉取，容器重建后需重跑 `install-pull-cron.sh`）。
-2. **备份没有做静态加密**。库里目前没有真实用户；有真实用户之前建议评估加密（密钥必须由用户自己保管，
-   否则沙箱没了密钥也没了，备份就打不开）。
-3. **恢复演练是手工流程**，尚未自动化；建议每季度按 4.1–4.2 走一次，重点是「回滚后 md5 与基线一致」。
-4. **沙箱重启自启与 HSTS 一年均已实测**（v0.9.18/0.9.19），不再是缺口。
+   但开发机上的副本仍在（v0.9.19 起每天 13:00 由 cron 自动拉取，且 `deploy/backup/selfheal.sh`
+   每 120 秒自检 cron 与拉取新鲜度，容器重建后第一次 shell/会话即自动恢复）。
+2. **私钥是单点**：`~/neon-backup/backup-key.txt` 必须另存离线介质（U 盘/密码管理器），
+   丢失 = 全部备份永久不可读。建议每季度用一份密文做一次解密验证（`age -d` + `integrity_check`）。
+3. **正在使用的 `game.db` 仍是明文**：加密只保护历史快照，运行中的库被读取仍会泄漏（要覆盖只能上 SQLCipher，成本大，未做）。
+4. **恢复演练是手工流程**，尚未自动化；建议每季度按 4.1–4.2 走一次，重点是「回滚后 md5 与基线一致」。
+5. **沙箱重启自启与 HSTS 一年均已实测**（v0.9.18/0.9.19），不再是缺口。

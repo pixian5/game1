@@ -1,6 +1,10 @@
 #!/bin/sh
 # ===== 霓虹心事 · 账号数据库每日备份（在 Instabox 沙箱上执行）=====
-# 流程：SQLite 一致性快照 → 完整性校验 → 本地只留最近 14 份 → 记录最近成功时间 → 失败时 Bark 推手机
+# 流程：SQLite 一致性快照 → 完整性校验 → age 公钥加密并删除明文 → 本地只留最近 14 份密文 → 记录最近成功时间 → 失败时 Bark 推手机
+#
+# v0.9.19 加密落地：
+#   沙箱只放公钥（$SITE/.backup-recipient），私钥在本机 ~/neon-backup/backup-key.txt。
+#   加密成功才删明文；加密失败保留明文并告警（宁可留 600 的明文，也不丢一份可用备份）。
 # 触发：systemd 用户定时器 neon-heart-backup.timer，每天 03:30（UTC）；也可手动执行。
 # 安装位置：/data/neon-heart/backup.sh（仓库留档：deploy/backup/backup.sh）
 #
@@ -21,6 +25,8 @@ LOG=$DATA/backup.log
 NOTIFY=$SITE/.backup-notify
 LAST_OK=$DATA/last_backup_success
 KEEP_LOCAL=14
+RECIPIENT=$SITE/.backup-recipient
+AGE_BIN=${AGE_BIN:-age}
 
 log(){ echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') $*" >> "$LOG"; }
 notify_fail(){
@@ -62,8 +68,36 @@ case "$CHECK" in
   *) log "FAIL 校验未通过（$CHECK），丢弃本次快照"; rm -f "$OUT"; notify_fail; exit 1 ;;
 esac
 
-# 3. 本地只留最近 14 份
-ls -1t "$BACKUPS"/game-*.db 2>/dev/null | tail -n +$((KEEP_LOCAL + 1)) | while read -r old; do rm -f "$old"; done
+# 3. 加密：沙箱里只放公钥，私钥在本机与离线介质；加密成功才删明文
+if [ ! -f "$RECIPIENT" ]; then
+  log "FAIL 缺少备份公钥 $RECIPIENT，拒绝留下明文（先由本机写入公钥）"
+  notify_fail
+  exit 1
+fi
+RECIP=$(head -n 1 "$RECIPIENT" 2>/dev/null | tr -d '[:space:]')
+case "$RECIP" in
+  age1*) ;;
+  *) log "FAIL 公钥格式异常（$RECIP）"; notify_fail; exit 1 ;;
+esac
+ENC=$OUT.age
+if "$AGE_BIN" -r "$RECIP" -o "$ENC" "$OUT" >> "$LOG" 2>&1 && [ -s "$ENC" ]; then
+  rm -f "$OUT"
+  log "OK 已加密 $ENC（$(wc -c < "$ENC" | tr -d ' ') 字节），明文已删除"
+else
+  # 数据优先：加密失败不删明文，下一次成功运行会补删（见下方清理）
+  log "FAIL 加密失败，保留明文 $OUT"
+  rm -f "$ENC"
+  notify_fail
+  exit 1
+fi
+
+# 4. 本地只留最近 14 份密文
+ls -1t "$BACKUPS"/game-*.db.age 2>/dev/null | tail -n +$((KEEP_LOCAL + 1)) | while read -r old; do rm -f "$old"; done
+# 兜底：只删除「已经有对应密文」的明文，没有密文的明文继续留着并已告警
+for plain in "$BACKUPS"/game-*.db; do
+  [ -e "$plain" ] || continue
+  [ -s "$plain.age" ] && rm -f "$plain"
+done
 
 # 4. 记录最近成功时间（供监控与拉取脚本判断「多久没成功」）
 date -u '+%Y-%m-%dT%H:%M:%SZ' > "$LAST_OK"
