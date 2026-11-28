@@ -309,14 +309,15 @@ const server = http.createServer((req, res) => {
   for(const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
   // v0.9.13：HSTS（强制安全传输）。只在「确认这一跳是 HTTPS」时下发：
   // 前面有反向代理时看 x-forwarded-proto，直连 TLS 时看 socket.encrypted。
-  // max-age 只给 1 天（不是常见的 1 年）——线上在 instabox.tech 的子域名上，
-  // 证书一旦出问题，长周期 HSTS 会把玩家锁在门外；1 天可以在发现问题后一天内撤回。
+  // v0.9.19：max-age 延长到 1 年（31536000）。用户 2026-11-29 拍板「按常规延长」：
+  // 之前只给 1 天是担心 instabox.tech 子域证书出问题时被锁在门外，权衡后接受常规做法。
+  // 仍不加 includeSubDomains / preload——域名不归本项目控制，不能替同域其它子站背书。
   const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
   // v0.9.13 实测：Instabox 的外层代理并不转发 x-forwarded-proto，服务看到的永远是 http，
   // 只靠上一行判断，HSTS 在实际入口上永远不会下发。所以线上用 NH_FORCE_HSTS=1 显式打开
   // （沙箱 systemd 单元里设），本地开发不设、保持不发送。
   const isHttps = process.env.NH_FORCE_HSTS === '1' || (req.socket && req.socket.encrypted) || forwardedProto === 'https';
-  if(isHttps) res.setHeader('Strict-Transport-Security', 'max-age=86400');
+  if(isHttps) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
 
   res.on('finish', () => {
     // 只记录方法/路径/状态/耗时，避免把 Cookie、密码写进日志

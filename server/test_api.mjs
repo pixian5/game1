@@ -167,8 +167,13 @@ try {
     ok(`${label}的 Permissions-Policy 关闭摄像头与麦克风`, /camera=\(\)/.test(pp) && /microphone=\(\)/.test(pp), pp);
   }
 
-  console.log('== 静态目录隔离 ==');
-  eq('首页 200', (await fetch(BASE + '/')).status, 200);
+  // v0.9.19：HSTS 只在确认 HTTPS 时下发。测试进程没设 NH_FORCE_HSTS、也没有 TLS 直连，
+  // 所以这里必须「没有」这个头——本地开发被 HSTS 记住会把 http://localhost 锁死。
+  {
+    const plain = await fetch(BASE + '/api/health');
+    eq('本地未开 HTTPS 时不发 HSTS', plain.headers.get('strict-transport-security'), null);
+  }
+  console.log('== 静态目录隔离 ==');  eq('首页 200', (await fetch(BASE + '/')).status, 200);
   eq('server 源码被隐藏', (await fetch(BASE + '/server/api.mjs')).status, 404);
   eq('docs 目录被隐藏', (await fetch(BASE + '/docs/')).status, 404);
 

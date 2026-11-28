@@ -1364,6 +1364,19 @@ test('v0.9.1: 图鉴结局名与实际结局标题一致', ()=>{
   });
 });
 
+test('v0.9.19: 每个结局都配了短后日谈（2–3 行、不超过 120 字）', ()=>{
+  const ids = Object.keys(STORY.endings || {});
+  assert.ok(ids.length >= 17, `结局数量不应减少，实际 ${ids.length}`);
+  ids.forEach(id=>{
+    const epi = STORY.endings[id].epilogue;
+    assert.ok(epi && epi.trim(), `结局 ${id} 缺后日谈`);
+    const lines = epi.split('\n').filter(l => l.trim());
+    assert.ok(lines.length >= 2 && lines.length <= 3, `结局 ${id} 的后日谈应是 2–3 行，实际 ${lines.length} 行`);
+    assert.ok(epi.length <= 120, `结局 ${id} 的后日谈过长（${epi.length} 字），应保持「短」`);
+    assert.ok(!epi.includes('undefined'), `结局 ${id} 的后日谈含异常占位`);
+  });
+});
+
 test('v0.9.12: 日期标签的星期用完整词，拼出的日期文字与以前一致', ()=>{
   const e = engine();
   const d1 = e.getDateLabel();

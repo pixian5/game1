@@ -381,9 +381,10 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .note-item .ni-date{font-size:11px;color:var(--ink-mute);margin-top:6px;}
 
 /* 结局 */
-#ending-screen{justify-content:center;align-items:center;text-align:center;}
+/* v0.9.19：加后日谈后内容会超过一屏，改为可滚动；margin:auto 在空间够时仍保持垂直居中 */
+#ending-screen{justify-content:flex-start;align-items:center;text-align:center;overflow-y:auto;}
 .ending-bg{position:absolute;inset:0;opacity:.5;}
-.ending-content{position:relative;z-index:2;max-width:340px;padding:32px;}
+.ending-content{position:relative;z-index:2;max-width:340px;padding:32px;margin:auto;}
 .ending-tag{font-size:12px;letter-spacing:0.5em;color:var(--accent);margin-bottom:20px;}
 .ending-title{
   font-family:var(--serif);font-size:32px;font-weight:600;margin-bottom:28px;
@@ -392,6 +393,11 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
   letter-spacing:0.1em;
 }
 .ending-text{font-family:var(--serif);font-size:15px;line-height:2;color:var(--ink-dim);margin-bottom:32px;white-space:pre-line;}
+/* v0.9.19：结局后的短后日谈——金色细线分隔，字号比正文小一档，语气更淡 */
+.ending-epilogue{margin:0 0 30px;padding-top:18px;border-top:0.5px solid rgba(255,255,255,0.1);animation:epilogueIn 1.2s ease 0.6s both;}
+.ending-epilogue-label{font-family:var(--serif);font-size:11px;letter-spacing:0.3em;color:var(--ink-mute);margin:0 0 10px;}
+.ending-epilogue-text{font-family:var(--serif);font-size:13.5px;line-height:1.95;color:var(--ink-mute);white-space:pre-line;margin:0;}
+@keyframes epilogueIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
 .menu-btn{
   padding:12px 32px;background:var(--panel-glass);backdrop-filter:blur(12px);
   border:0.5px solid var(--accent);border-radius:24px;color:var(--ink);

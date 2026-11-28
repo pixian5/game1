@@ -853,6 +853,9 @@
     "✦ 新收集：{name}": "✦ New collectible: {name}",
     "已体验 {done}/{total}": "Experienced {done}/{total}",
 
+    // v0.9.19：结局页「后日谈」小标题
+    "后日谈": "Epilogue",
+
     "{text}\n（{time}）": "{text}\n({time})",
 
   };

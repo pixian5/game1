@@ -73,6 +73,10 @@
     $('ending-tag').textContent = ending.tag || 'END';
     $('ending-title').textContent = _t(ending.title) || '';
     $('ending-text').textContent = _t(ending.text) || '';
+    // v0.9.19：后日谈——每个结局配一小段「之后」的短场景，随结局正文一起展示；没有配置就整块隐藏
+    const epi = _t(ending.epilogue) || '';
+    $('ending-epilogue-text').textContent = epi;
+    $('ending-epilogue').hidden = !epi;
     const cg = ENDING_CG[ending.id || ''];
     $('ending-cg').src = cg ? `assets/cg/${cg}.jpg` : '';
     $('ending-cg').hidden = !cg;
