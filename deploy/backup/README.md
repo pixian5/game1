@@ -61,30 +61,73 @@ systemctl --user list-timers --all | grep neon-heart
 
 日志里出现 `FAIL` 要处理：`快照失败` 多半是磁盘满或库文件损坏；`校验失败` 说明快照不可用，别覆盖旧快照。
 
-## 四、恢复流程（2026-11-28 演练通过）
+## 四、恢复流程（2026-11-29 生产切换演练通过）
 
 适用场景：沙箱被销毁、数据库损坏、误删用户数据。
 
+演练分两层：**先在临时实例上验证「备份 → 恢复 → 数据还在」，再做一次生产切换与回滚**，量出真实停服窗口。
+
+### 4.1 临时实例闭环（不停服，2026-11-29 通过）
+
 ```bash
-# 1. 取回最新快照（也可手动指定目录：OUT_DIR=/tmp/x npm run backup:pull）
-npm run backup:pull
+# 准备一份隔离站点 + 用某个快照作为库
+mkdir -p /data/home/drill/data
+cd /data/neon-heart && tar cf - --exclude=data --exclude=.backup --exclude='*.log' . | tar xf - -C /data/home/drill
+cp data/backups/game-20261128-033512.db /data/home/drill/data/game.db
 
-# 2. 先在临时实例上验证，不要直接覆盖线上
-mkdir -p /tmp/restore_test && cp /home/user/backups/neon-heart/game-*.db /tmp/restore_test/game.db
-NH_DB=/tmp/restore_test/game.db NH_PORT=4200 NH_HOST=127.0.0.1 NH_SITE_ROOT=dist node server/index.mjs &
-curl http://127.0.0.1:4200/api/health          # 期望 database: ok
+# 起临时实例
+cd /data/home/drill && setsid nohup env NH_PORT=8099 NH_HOST=127.0.0.1 NH_DB=/data/home/drill/data/game.db \
+  node --no-warnings server/index.mjs > instance.log 2>&1 < /dev/null &
+curl -s http://127.0.0.1:8099/api/health     # database: ok
 
-# 3. 在临时实例上做一次注册，确认库可读可写
-curl -X POST http://127.0.0.1:4200/api/auth/register \
-  -H 'Content-Type: application/json' -H 'X-Requested-With: neon-account' \
-  -d '{"username":"restore_check","password":"RestoreTest12345"}'
-
-# 4. 确认无误后替换线上（会中断服务几秒）
-#    停服务 → 移走旧库及 -wal/-shm → 放入快照 → 启动
+# 在临时实例上造真实数据：注册 + 写云存档（带可校验的 marker）
+# 再用 backup_db 对 drill 库做快照，替换库后重启实例，读回存档
 ```
 
-演练记录（2026-11-28）：拉回 `game-20261128-015532.db`（61440 字节，完整性 ok，用户 0），
-临时实例健康检查 `database: ok`，注册返回 user + recoveryCode + session，`users=1`；演练后已删除临时目录。
+实测（18:05 UTC）：快照库起实例 → 注册 `drill_mx0q0ihm` → 存档 `revision=1`、marker `drill-mx0q0ihm-第3天`
+→ `VACUUM INTO` 生成新快照（users 1 / saves 1 / integrity ok）→ 替换库重启 → 读回 **revision 与 marker 完全一致**。
+
+### 4.2 生产切换与回滚（停服 22 秒，2026-11-29 18:06 UTC / 北京 02:06）
+
+选在**当天 03:30 UTC 备份完成之后、玩家最少的时段**（UTC 18–19 点，北京凌晨 2–3 点）。
+
+```bash
+# 切换
+systemctl --user stop neon-heart.service
+cp -p data/game.db data/game.db.pre-drill-$(date -u +%Y%m%d-%H%M%S)   # 回滚保险
+rm -f data/game.db-wal data/game.db-shm
+cp data/backups/game-<最新>.db data/game.db && chmod 600 data/game.db
+systemctl --user start neon-heart.service
+curl -s http://127.0.0.1:8081/api/health        # database: ok
+
+# 回滚（演练或真实故障回退）
+systemctl --user stop neon-heart.service
+rm -f data/game.db data/game.db-wal data/game.db-shm
+mv data/game.db.pre-drill-* data/game.db
+systemctl --user start neon-heart.service
+md5sum data/game.db                              # 必须与演练前一致
+```
+
+实测时间线：
+
+| 时刻（UTC） | 事件 |
+|---|---|
+| 18:06:10 | 停服（第一段） |
+| 18:06:10 | 原库留档 `game.db.pre-drill-20261128-180610`（61440 字节） |
+| 18:06:11 | 快照就位、服务已起、health `database: ok`、库内 users 0 / audit 1 / integrity ok |
+| 18:06:19 | 外网 health 200 |
+| 18:06:32 | 停服回滚 → 同一秒恢复 health 200，md5 回到基线 `a017fe0669598cf46d5edf58b42e2ab4` |
+| — | 两段停服各约 1 秒，全流程 22 秒 |
+
+注意：切换瞬间外网会返回平台占位页 `This URL is not published`，服务起来后恢复 200（隧道重连约 10–20 秒）。
+这不是服务故障，监测时不要误判。
+
+### 4.3 结论
+
+- 备份可用：`integrity_check ok`，写入 → 备份 → 恢复 → 读回逐字一致；
+- 回滚有效：md5 与表计数完全回到基线；
+- 停服窗口可接受：真实停服约 1 秒/段，外网可见中断 < 30 秒；
+- 缺口：`backup.sh` 本身不带恢复说明，恢复一律以本文档为准。
 
 ## 五、踩过的坑
 
@@ -98,9 +141,8 @@ curl -X POST http://127.0.0.1:4200/api/auth/register \
 ## 六、已知限制
 
 1. **沙箱暂停期间定时器不运行**，恢复后补跑一次；沙箱被销毁则沙箱内的快照也不在，
-   但开发机上的 `npm run backup:pull` 副本仍在（前提是有人定期拉）。
-2. **拉取没有定时**：目前是手动 `npm run backup:pull`。若要有真正的异地冗余，需要把它挂到一台常开的机器上。
-3. **备份没有做静态加密**。库里目前没有真实用户；有真实用户之前建议评估加密（密钥必须由用户自己保管，
+   但开发机上的副本仍在（v0.9.19 起每天 13:00 由 cron 自动拉取，容器重建后需重跑 `install-pull-cron.sh`）。
+2. **备份没有做静态加密**。库里目前没有真实用户；有真实用户之前建议评估加密（密钥必须由用户自己保管，
    否则沙箱没了密钥也没了，备份就打不开）。
-4. **游戏服务已由 systemd 托管**（`neon-heart.service`），但沙箱真正重启后能否自动回来，
-   仍缺一次自然重启的实证。
+3. **恢复演练是手工流程**，尚未自动化；建议每季度按 4.1–4.2 走一次，重点是「回滚后 md5 与基线一致」。
+4. **沙箱重启自启与 HSTS 一年均已实测**（v0.9.18/0.9.19），不再是缺口。
