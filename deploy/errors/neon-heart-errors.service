@@ -1,0 +1,16 @@
+[Unit]
+Description=Neon Heart front-end error daily report (Bark)
+# 霓虹心事前端错误日报：聚合 data/errors.log 最近 24 小时的上报，按次数排序推送给手机。
+# 仓库留档：deploy/errors/neon-heart-errors.service
+# 安装位置：~/.config/systemd/user/（Instabox 沙箱上为 /data/home/.config/systemd/user/）
+# 说明：没有错误时不推送（避免每天一条「一切正常」的噪音）；推送地址读 /data/neon-heart/.backup-notify
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/data/neon-heart
+# 与 serve-loop.sh 保持一致：独立的 oneshot 进程没有主服务的环境，要自己声明
+Environment=NH_DB=/data/neon-heart/data/game.db
+ExecStart=/usr/local/bin/node /data/neon-heart/server/errors_report.mjs --hours 24
+TimeoutStartSec=120

@@ -1,0 +1,129 @@
+#!/usr/bin/env node
+/* ===== 霓虹心事 · 前端错误日报 =====
+ * 用途：每天把 data/errors.log 里最近 N 小时的上报聚合成一份摘要，推送到 Bark（手机）。
+ * 为什么需要：日志能看了（v0.9.15 的 /api/errors + errors:tail），但没人会天天主动去看；
+ *             真正的线上报错应该自己找上门，而不是等人想起来去拉。
+ *
+ * 用法：
+ *   node server/errors_report.mjs                # 最近 24 小时，有错误就推 Bark
+ *   node server/errors_report.mjs --hours 72
+ *   node server/errors_report.mjs --dry          # 只打印，不推送
+ *   node server/errors_report.mjs --file /path/to/errors.log
+ * 环境：
+ *   NH_DB      账号库路径（默认取 config.mjs），日志就在同目录
+ *   NH_BARK    覆盖通知地址（默认读同目录的 ../.backup-notify 首行）
+ * 退出码：0 正常（无论有没有错误）；1 参数错误或推送失败。
+ */
+'use strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { DB_PATH, ROOT } from './config.mjs';
+
+const argv = process.argv.slice(2);
+function argOf(name, fallback){
+  const i = argv.indexOf(name);
+  if(i < 0) return fallback;
+  const v = argv[i + 1];
+  return v === undefined ? fallback : v;
+}
+const HOURS = Math.min(Math.max(Number(argOf('--hours', 24)) || 24, 1), 24 * 14);
+const TOP = Math.min(Math.max(Number(argOf('--top', 8)) || 8, 1), 30);
+// 日志位置在三种跑法下不一样：主服务用 NH_DB 指到 data/game.db，
+// 但独立跑日报（systemd oneshot）没有 NH_DB，config 会退回 server/data/game.db ——
+// 所以这里按候选顺序找第一个真实存在的文件，而不是死信一个路径。
+function resolveLogFile(){
+  const explicit = argOf('--file', '');
+  if(explicit) return path.resolve(explicit);
+  const candidates = [
+    path.join(path.dirname(DB_PATH), 'errors.log'),
+    path.join(ROOT, 'data', 'errors.log'),
+    path.join(ROOT, 'server', 'data', 'errors.log'),
+  ];
+  for(const c of candidates){ if(fs.existsSync(c)) return c; }
+  return candidates[0];
+}
+const FILE = resolveLogFile();
+const DRY = argv.includes('--dry');
+
+// 一行格式：`2026-11-28T13:47:27.858Z v=v0.9.15 e=xxx ua=curl/7.81.0`（e 里可能有空格）
+const LINE_RE = /^(\d{4}-\d{2}-\d{2}T[\d:.]+Z)\s+v=([^\s]*)\s+e=(.*?)\s+ua=(.*)$/;
+
+function readLines(file){
+  if(!fs.existsSync(file)) return [];
+  try { return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean); } catch(_) { return []; }
+}
+
+function collect(file, sinceMs){
+  const lines = readLines(file);
+  const rows = [];
+  for(const line of lines){
+    const m = LINE_RE.exec(line);
+    if(!m) continue;
+    const at = Date.parse(m[1]);
+    if(!Number.isFinite(at) || at < sinceMs) continue;
+    rows.push({ at, version: m[2], error: m[3].slice(0, 200), ua: m[4].slice(0, 80) });
+  }
+  return rows;
+}
+
+const since = Date.now() - HOURS * 3600_000;
+// 轮转后的旧档也算进来（.1/.2），否则刚轮转完那天日报会显示「没有错误」
+const rows = [];
+for(let i = 0; i <= 2; i++){
+  const f = i === 0 ? FILE : `${FILE}.${i}`;
+  rows.push(...collect(f, since));
+}
+rows.sort((a, b) => a.at - b.at);
+
+const groups = new Map();   // 错误摘要 → { count, versions:Set, lastAt }
+for(const r of rows){
+  const key = r.error;
+  const g = groups.get(key) || { count: 0, versions: new Set(), lastAt: 0 };
+  g.count += 1;
+  g.versions.add(r.version || '?');
+  g.lastAt = Math.max(g.lastAt, r.at);
+  groups.set(key, g);
+}
+const ranked = [...groups.entries()].sort((a, b) => b[1].count - a[1].count).slice(0, TOP);
+
+function fmtTime(ms){
+  // 统一按北京时间展示，读日报的人不换算 UTC
+  return new Date(ms + 8 * 3600_000).toISOString().replace('T', ' ').slice(0, 16);
+}
+
+const header = rows.length
+  ? `最近 ${HOURS} 小时：${rows.length} 条上报 / ${groups.size} 类错误`
+  : `最近 ${HOURS} 小时：没有前端报错`;
+
+const detail = ranked.map(([err, g], i) => {
+  const vs = [...g.versions].slice(0, 3).join(',');
+  return `${i + 1}. (${g.count}次, v=${vs}, 最后 ${fmtTime(g.lastAt)}) ${err}`;
+}).join('\n');
+
+console.log(header);
+if(detail) console.log(detail);
+
+if(!DRY && rows.length){
+  const barkFile = path.join(path.dirname(DB_PATH), '..', '.backup-notify');
+  let bark = String(process.env.NH_BARK || '').trim();
+  if(!bark){
+    try { if(fs.existsSync(barkFile)) bark = fs.readFileSync(barkFile, 'utf8').split('\n')[0].trim(); } catch(_) {}
+  }
+  if(!/^https?:\/\//.test(bark)){
+    console.error('没有可用的 Bark 地址（NH_BARK 或 .backup-notify 首行），仅输出到终端');
+    process.exit(0);
+  }
+  const body = `${header}\n${detail}`.slice(0, 1800);
+  try {
+    const res = await fetch(bark.replace(/\/+$/, ''), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: '霓虹心事 · 前端错误日报', body, group: 'neon-heart', level: 'active' }),
+    });
+    console.log('Bark 推送状态：', res.status);
+    if(!res.ok) process.exit(1);
+  } catch(e){
+    console.error('Bark 推送失败：', e && e.message ? e.message : e);
+    process.exit(1);
+  }
+}

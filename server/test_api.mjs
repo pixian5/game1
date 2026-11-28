@@ -3,7 +3,7 @@
  * 覆盖：注册/登录/登出/me/昵称/改密/找回码重置/设备会话/云存档冲突/导出/注销/CSRF/静态目录隔离。
  * 运行：node server/test_api.mjs
  */
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -46,7 +46,9 @@ async function waitUp(){
 
 const child = spawn(process.execPath, ['--no-warnings', 'server/index.mjs'], {
   cwd: path.resolve(import.meta.dirname, '..'),
-  env: { ...process.env, NH_PORT: String(PORT), NH_DB: DB, NH_HOST: '127.0.0.1', NH_ERRORS_TOKEN: ERRORS_TOKEN },
+  env: { ...process.env, NH_PORT: String(PORT), NH_DB: DB, NH_HOST: '127.0.0.1', NH_ERRORS_TOKEN: ERRORS_TOKEN,
+    // v0.9.16：把轮转阈值降到 2KB，测试里才不用真写 1MB
+    NH_ERROR_LOG_MAX: '2048' },
   stdio: ['ignore', 'pipe', 'pipe']
 });
 let log = '';
@@ -210,6 +212,52 @@ try {
     const clamp = await fetch(`${BASE}/api/errors?limit=999&token=${ERRORS_TOKEN}`);
     const clampBody = clamp.status === 200 ? await clamp.json() : null;
     ok('limit 超上限被夹到 200 以内', clamp.status === 200 && clampBody.lines.length <= 200, String(clamp.status));
+  }
+
+  console.log('== 上报去重与日志轮转（v0.9.16）==');
+  {
+    const logPath = path.join(TMP, 'errors.log');
+    const linesOf = f => fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).length : 0;
+    const before = linesOf(logPath);
+    // 同一条错误连发 3 次：60 秒窗口内只应该落 1 行
+    for(let i = 0; i < 3; i++){
+      await fetch(`${BASE}/api/collect-error?e=dup-check&v=v0.9.16`, { method: 'POST' });
+    }
+    const after = linesOf(logPath);
+    eq('重复上报只落一行', after - before, 1);
+    // 换一个错误摘要应该照常写入（去重键含 e，不是整站去重）
+    await fetch(`${BASE}/api/collect-error?e=dup-check-2&v=v0.9.16`, { method: 'POST' });
+    eq('不同错误摘要仍然写入', linesOf(logPath) - after, 1);
+
+    // 把日志灌到超过阈值，再上报一条 → 应触发轮转，旧内容进 .1
+    fs.appendFileSync(logPath, 'X'.repeat(2200) + '\n');
+    const rot = await fetch(`${BASE}/api/collect-error?e=rotate-check&v=v0.9.16`, { method: 'POST' });
+    eq('轮转时的上报仍返回 204', rot.status, 204);
+    ok('超过阈值后旧日志被轮转', fs.existsSync(logPath + '.1'));
+    const curLines = fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8').split('\n').filter(Boolean) : [];
+    ok('新日志只剩轮转后写入的一条', curLines.length === 1 && curLines[0].includes('rotate-check'), JSON.stringify(curLines).slice(0, 120));
+    const oldText = fs.existsSync(logPath + '.1') ? fs.readFileSync(logPath + '.1', 'utf8') : '';
+    ok('旧档保留了轮转前的内容', oldText.includes('boom @app.js:12'));
+  }
+
+  console.log('== 错误日报聚合（v0.9.16）==');
+  {
+    const reportLog = path.join(TMP, 'report-errors.log');
+    const nowMs = Date.now();
+    const iso = ms => new Date(ms).toISOString();
+    const rows = [
+      `${iso(nowMs - 10 * 60_000)} v=v0.9.16 e=TypeError: t is not a function ua=Mozilla/5.0`,
+      `${iso(nowMs - 30 * 60_000)} v=v0.9.16 e=TypeError: t is not a function ua=Mozilla/5.0`,
+      `${iso(nowMs - 31 * 3600_000)} v=v0.9.15 e=too old to count ua=curl`,
+    ];
+    fs.writeFileSync(reportLog, rows.join('\n') + '\n');
+    const r = spawnSync(process.execPath, ['--no-warnings', 'server/errors_report.mjs', '--file', reportLog, '--hours', '24', '--dry'], {
+      cwd: path.resolve(import.meta.dirname, '..'), encoding: 'utf8'
+    });
+    ok('日报脚本正常退出', r.status === 0, String(r.status) + ' ' + (r.stderr || '').slice(0, 80));
+    const text = String(r.stdout || '');
+    ok('按 24 小时窗口统计（30 小时前的被排除）', text.includes('2 条上报'), text.slice(0, 120));
+    ok('按次数排序并带版本', /1\. \(2次, v=v0\.9\.16/.test(text), text.slice(0, 160));
   }
 
   console.log('== 读取端点默认关闭（v0.9.15）==');

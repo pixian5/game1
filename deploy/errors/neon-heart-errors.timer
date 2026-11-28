@@ -1,0 +1,13 @@
+[Unit]
+Description=Daily front-end error report for Neon Heart
+# 每天 12:00（UTC，即北京时间 20:00）汇总一次前端错误
+# 仓库留档：deploy/errors/neon-heart-errors.timer
+
+[Timer]
+OnCalendar=*-*-* 12:00:00 UTC
+# 随机延迟 0–5 分钟，避免与备份任务同一秒抢资源
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -165,6 +165,35 @@ const errorHits = new Map();   // ip → { count, since }
 const ERROR_WINDOW_MS = 60_000;
 const ERROR_LIMIT = 20;
 
+/* ===== v0.9.16：错误日志轮转与去重 =====
+ * 轮转：单个文件超过阈值（默认 1MB，测试可用 NH_ERROR_LOG_MAX 调小）就改名成 .1，
+ *       旧档依次后移，只保留 2 份，避免磁盘被刷爆、也避免「几百 MB 日志一读就 OOM」。
+ * 去重：同一「版本 + 错误摘要」在 60 秒内只记一行。刷屏型报错（循环里抛异常）往往一秒几十条，
+ *       不去重的话日志第一名就是它自己，真正的新错误被埋掉。
+ */
+const ERROR_LOG_MAX = Math.max(1024, Number(process.env.NH_ERROR_LOG_MAX || 1024 * 1024));
+const ERROR_LOG_KEEP = 2;
+const ERROR_DEDUP_MS = 60_000;
+const ERROR_DEDUP_MAX = 5000;
+const errorDedup = new Map();  // `${v}|${e}` → 上次写入时间
+
+function rotateErrorLog(){
+  let size = 0;
+  try { size = fs.statSync(ERROR_LOG).size; } catch(_) { return; }
+  if(size < ERROR_LOG_MAX) return;
+  try {
+    for(let i = ERROR_LOG_KEEP; i > 1; i--){
+      const older = `${ERROR_LOG}.${i}`;
+      const newer = `${ERROR_LOG}.${i - 1}`;
+      if(fs.existsSync(newer)) fs.renameSync(newer, older);   // 覆盖同名旧档
+    }
+    fs.renameSync(ERROR_LOG, `${ERROR_LOG}.1`);
+    log('错误日志轮转：', `errors.log → errors.log.1（${size} 字节）`);
+  } catch(e){
+    log('错误日志轮转失败：', e && e.message ? e.message : e);
+  }
+}
+
 function allowErrorReport(ip){
   const now = Date.now();
   const rec = errorHits.get(ip);
@@ -191,6 +220,17 @@ function collectError(req, res, url){
     'e=' + clean(url.searchParams.get('e')),
     'ua=' + clean(req.headers['user-agent']).slice(0, 80)
   ].join(' ') + '\n';
+  // 去重键用「版本 + 摘要」，60 秒窗口内同一条只落一次
+  const dedupKey = clean(url.searchParams.get('v')) + '|' + clean(url.searchParams.get('e'));
+  const nowMs = Date.now();
+  const lastAt = errorDedup.get(dedupKey);
+  if(lastAt && nowMs - lastAt < ERROR_DEDUP_MS){
+    res.writeHead(204, { 'Cache-Control': 'no-store' });
+    return res.end();
+  }
+  if(errorDedup.size > ERROR_DEDUP_MAX) errorDedup.clear();
+  errorDedup.set(dedupKey, nowMs);
+  rotateErrorLog();
   try { fs.appendFileSync(ERROR_LOG, line, { mode: 0o600 }); } catch(_) {}
   res.writeHead(204, { 'Cache-Control': 'no-store' });
   res.end();
