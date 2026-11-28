@@ -1,4 +1,6 @@
 import path from 'node:path';
+import httpMod from 'node:http';
+import httpsMod from 'node:https';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { launchBrowser } from './browser.mjs';
@@ -64,6 +66,43 @@ if (bundleSrc) {
       out.bundle = { url: new URL(bundleSrc, BASE).href, size: buf.length, hash: hash.slice(0, 16), localHash: localHash && localHash.slice(0, 16), match: localHash ? hash === localHash : null };
     }
   } catch (_) {}
+}
+// v0.9.15：压缩回归断言。
+// v0.9.14 给静态资源加了 brotli/gzip（998KB→216KB，线上 56 秒→15 秒），但巡检没有检查这一层：
+// 一旦 serveStatic 被改坏、或部署漏了 server/index.mjs，页面会悄悄退回未压缩，只在玩家那里表现为「很慢」。
+// 这里用裸 http(s) 请求读响应头（Playwright 的 request 会自动解压并抹掉 content-encoding，读不到真相）。
+async function probeCompression(target){
+  return new Promise(resolve => {
+    let mod;
+    let u;
+    try { u = new URL(target); mod = u.protocol === 'https:' ? httpsMod : httpMod; } catch(_) { return resolve(null); }
+    const req = mod.request(u, { method: 'GET', headers: { 'Accept-Encoding': 'br, gzip' } }, res => {
+      const headers = res.headers;
+      res.destroy();
+      resolve({
+        encoding: String(headers['content-encoding'] || 'none'),
+        contentLength: Number(headers['content-length'] || 0) || null,
+        vary: String(headers['vary'] || ''),
+        etag: String(headers['etag'] || ''),
+      });
+    });
+    req.setTimeout(60000, () => { req.destroy(); resolve(null); });
+    req.on('error', () => resolve(null));
+    req.end();
+  });
+}
+out.compression = null;
+if (bundleSrc) {
+  const probe = await probeCompression(new URL(bundleSrc, BASE).href);
+  if (probe) {
+    out.compression = {
+      ...probe,
+      // 服务端支持 br，浏览器也声明了 br，正常结果就应该是 br；gzip 说明只走了回退
+      compressed: probe.encoding === 'br' || probe.encoding === 'gzip',
+      // 与解压后的真实体积比：br 大约 0.2 上下，接近 1 说明没压
+      ratio: probe.contentLength && out.bundle ? Number((probe.contentLength / out.bundle.size).toFixed(2)) : null,
+    };
+  }
 }
 out.errors = [...new Set(errors)].slice(0, 20);
 out.failed = [...new Set(failed)].slice(0, 20);

@@ -8,6 +8,7 @@
  *       NH_SITE_ROOT 指向 dist 时即可作为纯静态+API 一体化服务。
  */
 import http from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import path from 'node:path';
@@ -195,6 +196,49 @@ function collectError(req, res, url){
   res.end();
 }
 
+/* ===== v0.9.15：错误日志读取端点 GET /api/errors =====
+ * v0.9.14 只在收、不给看，等于收集了也没人读。这里给一个只读入口，默认关闭：
+ * 必须显式设 NH_ERRORS_TOKEN（≥16 字符）才启用，否则按 404 处理（不暴露「这里有日志」）。
+ * 鉴权用 timingSafeEqual 比长度+内容，避免按响应时间猜 token；只读文件尾部 256KB。
+ */
+const ERRORS_TOKEN = String(process.env.NH_ERRORS_TOKEN || '');
+const ERRORS_ENABLED = ERRORS_TOKEN.length >= 16;
+const ERRORS_TAIL_SPAN = 256 * 1024;
+
+function readErrorTail(limit){
+  let size = 0;
+  try { size = fs.statSync(ERROR_LOG).size; } catch(_) { return []; }
+  if(!size) return [];
+  const span = Math.min(size, ERRORS_TAIL_SPAN);
+  let text = '';
+  try {
+    const fd = fs.openSync(ERROR_LOG, 'r');
+    try {
+      const buf = Buffer.alloc(span);
+      fs.readSync(fd, buf, 0, span, size - span);
+      text = buf.toString('utf8');
+    } finally { fs.closeSync(fd); }
+  } catch(_) { return []; }
+  const lines = text.split('\n').filter(Boolean);
+  // 从文件中间开始读时，第一行大概率是半行，丢掉避免出现残缺记录
+  if(span < size && lines.length) lines.shift();
+  return lines.slice(-limit);
+}
+
+function errorsEndpoint(req, res, url){
+  if(!ERRORS_ENABLED) return sendError(res, 404, 'Not found');
+  if(req.method !== 'GET') return sendError(res, 405, 'Method not allowed');
+  const token = String(url.searchParams.get('token') || '');
+  const got = Buffer.from(token);
+  const want = Buffer.from(ERRORS_TOKEN);
+  const pass = got.length === want.length && crypto.timingSafeEqual(got, want);
+  if(!pass) return sendError(res, 403, 'Forbidden');
+  const limit = Math.min(Math.max(Number(url.searchParams.get('limit') || 50) || 50, 1), 200);
+  const lines = readErrorTail(limit);
+  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify({ ok: true, version: appVersion, count: lines.length, lines }));
+}
+
 const server = http.createServer((req, res) => {
   const started = Date.now();
   let url;
@@ -219,6 +263,7 @@ const server = http.createServer((req, res) => {
   });
 
   if(url.pathname === '/api/collect-error') return collectError(req, res, url);
+  if(url.pathname === '/api/errors') return errorsEndpoint(req, res, url);
   if(url.pathname === '/api' || url.pathname.startsWith('/api/')){
     handleApi(req, res, url, store, appVersion).catch(e => {
       log('UNHANDLED', e && e.stack ? e.stack : e);

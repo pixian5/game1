@@ -12,6 +12,8 @@ import { DatabaseSync } from 'node:sqlite';
 const PORT = Number(process.env.NH_TEST_PORT || 4198);
 const BASE = `http://127.0.0.1:${PORT}`;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'nh-account-'));
+// v0.9.15：错误日志读取端点需要显式令牌才启用，测试里给一个 ≥16 字符的值
+const ERRORS_TOKEN = 'test-errors-token-1234';
 const DB = path.join(TMP, 'test.db');
 
 let passed = 0;
@@ -44,7 +46,7 @@ async function waitUp(){
 
 const child = spawn(process.execPath, ['--no-warnings', 'server/index.mjs'], {
   cwd: path.resolve(import.meta.dirname, '..'),
-  env: { ...process.env, NH_PORT: String(PORT), NH_DB: DB, NH_HOST: '127.0.0.1' },
+  env: { ...process.env, NH_PORT: String(PORT), NH_DB: DB, NH_HOST: '127.0.0.1', NH_ERRORS_TOKEN: ERRORS_TOKEN },
   stdio: ['ignore', 'pipe', 'pipe']
 });
 let log = '';
@@ -190,6 +192,49 @@ try {
     ok('错误日志已落盘', log.includes('e=boom @app.js:12'), log.slice(0, 80));
     ok('换行被压成空格', log.includes('e=a b c'), log.slice(0, 160));
     ok('日志里没有原始换行注入的第三行', log.split('\n').filter(Boolean).length === 2, `lines=${log.split('\n').filter(Boolean).length}`);
+  }
+
+  console.log('== 错误日志读取端点（v0.9.15）==');
+  {
+    const noToken = await fetch(`${BASE}/api/errors?limit=5`);
+    eq('不带令牌返回 403', noToken.status, 403);
+    const wrong = await fetch(`${BASE}/api/errors?limit=5&token=wrong-token-000000`);
+    eq('错误令牌返回 403', wrong.status, 403);
+    const good = await fetch(`${BASE}/api/errors?limit=5&token=${ERRORS_TOKEN}`);
+    eq('正确令牌返回 200', good.status, 200);
+    const body = await good.json();
+    ok('返回条数与日志行数一致（刚才两条）', Array.isArray(body.lines) && body.lines.length === 2, JSON.stringify(body).slice(0, 120));
+    ok('能看到刚才上报的错误', Array.isArray(body.lines) && body.lines.some(l => l.includes('boom @app.js:12')));
+    const post = await fetch(`${BASE}/api/errors?token=${ERRORS_TOKEN}`, { method: 'POST' });
+    eq('POST 读取端点返回 405', post.status, 405);
+    const clamp = await fetch(`${BASE}/api/errors?limit=999&token=${ERRORS_TOKEN}`);
+    const clampBody = clamp.status === 200 ? await clamp.json() : null;
+    ok('limit 超上限被夹到 200 以内', clamp.status === 200 && clampBody.lines.length <= 200, String(clamp.status));
+  }
+
+  console.log('== 读取端点默认关闭（v0.9.15）==');
+  {
+    // 不设 NH_ERRORS_TOKEN 时必须按 404 处理，不能暴露「这里有个日志端点」
+    const PORT2 = PORT + 1;
+    const BASE2 = `http://127.0.0.1:${PORT2}`;
+    const child2 = spawn(process.execPath, ['--no-warnings', 'server/index.mjs'], {
+      cwd: path.resolve(import.meta.dirname, '..'),
+      env: { ...process.env, NH_PORT: String(PORT2), NH_DB: path.join(TMP, 'test2.db'), NH_HOST: '127.0.0.1', NH_ERRORS_TOKEN: '' },
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+    try {
+      let up = false;
+      for(let i = 0; i < 60; i++){
+        try { const r = await fetch(BASE2 + '/api/health'); if(r.status === 200){ up = true; break; } } catch(_){}
+        await new Promise(r => setTimeout(r, 100));
+      }
+      ok('无令牌实例启动成功', up);
+      const closed = await fetch(`${BASE2}/api/errors?token=anything-1234567`);
+      eq('未启用时端点按 404 处理', closed.status, 404);
+    } finally {
+      child2.kill('SIGTERM');
+      await new Promise(r => setTimeout(r, 200));
+    }
   }
 
   console.log('== 账号锁定 ==');
