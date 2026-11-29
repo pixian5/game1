@@ -92,6 +92,30 @@ for(const r of rows){
 }
 const ranked = [...groups.entries()].sort((a, b) => b[1].count - a[1].count).slice(0, TOP);
 
+/* ===== v0.9.19：设备分布（全局前 3，其余合并「其它」）=====
+ * 单个错误行已有「最后一次设备」，但仍看不出「是不是集中在某一机型」。
+ * 这里按整批上报统计尺寸占比；只统计带设备摘要的行，并在行首标「带摘要条数」，
+ * 避免把老格式（无 d= 字段）的行算进去稀释比例。
+ */
+const devCounts = new Map();
+let devTotal = 0;
+for(const r of rows){
+  if(!r.dev) continue;
+  const size = r.dev.split(',')[0];   // 只取「宽x高@像素比」，语言/触屏不参与尺寸分布
+  devCounts.set(size, (devCounts.get(size) || 0) + 1);
+  devTotal++;
+}
+let devLine = '';
+if(devTotal >= 5){
+  const pct = n => Math.round(n / devTotal * 100);
+  const top = [...devCounts.entries()].sort((a, b) => b[1] - a[1]);
+  const parts = top.slice(0, 3).map(([k, c]) => `${k} ${c}次(${pct(c)}%)`);
+  const rest = top.slice(3).reduce((sum, [, c]) => sum + c, 0);
+  if(rest) parts.push(`其它 ${rest}次`);   // 其它只给次数：避免四项四舍五入后总和超过 100%
+  const mark = devTotal < rows.length ? `设备 ${devTotal}/${rows.length} 条带摘要` : '设备';
+  devLine = `${mark}：${parts.join('｜')}`;
+}
+
 function fmtTime(ms){
   // 统一按北京时间展示，读日报的人不换算 UTC
   return new Date(ms + 8 * 3600_000).toISOString().replace('T', ' ').slice(0, 16);
@@ -150,6 +174,7 @@ const detail = ranked.map(([err, g], i) => {
 }).join('\n');
 
 console.log(header);
+if(devLine) console.log(devLine);
 if(detail) console.log(detail);
 if(freshText) console.log(freshText.trim());
 
@@ -174,7 +199,7 @@ if(!DRY && !NO_PUSH && rows.length){
     console.error('没有可用的 Bark 地址（NH_BARK 或 .backup-notify 首行），仅输出到终端');
     process.exit(0);
   }
-  const body = `${header}\n${detail}`.slice(0, 1800);
+  const body = `${header}\n${devLine ? devLine + '\n' : ''}${detail}`.slice(0, 1800);
   try {
     const res = await fetch(bark.replace(/\/+$/, ''), {
       method: 'POST',
