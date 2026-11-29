@@ -365,6 +365,38 @@ try {
     }
   }
 
+  console.log('== HSTS 回滚开关（v0.9.19）==');
+  {
+    // NH_FORCE_HSTS=1 时：NH_HSTS_MAX_AGE=86400 必须下发一天；=0 必须完全不下发
+    const cases = [['86400', 'max-age=86400'], ['0', null]];
+    for(let i = 0; i < cases.length; i++){
+      const [val, expect] = cases[i];
+      const PORT3 = PORT + 2 + i;
+      const base3 = `http://127.0.0.1:${PORT3}`;
+      const child3 = spawn(process.execPath, ['--no-warnings', 'server/index.mjs'], {
+        cwd: path.resolve(import.meta.dirname, '..'),
+        env: { ...process.env, NH_PORT: String(PORT3), NH_DB: path.join(TMP, `hsts-${val}.db`),
+               NH_HOST: '127.0.0.1', NH_FORCE_HSTS: '1', NH_HSTS_MAX_AGE: val },
+        stdio: ['ignore', 'pipe', 'pipe']
+      });
+      try {
+        let up = false;
+        for(let k = 0; k < 60; k++){
+          try { const r = await fetch(base3 + '/api/health'); if(r.status === 200){ up = true; break; } } catch(_){}
+          await new Promise(r => setTimeout(r, 100));
+        }
+        ok(`HSTS 实例启动（${val}）`, up);
+        const r = await fetch(base3 + '/');
+        const h = r.headers.get('strict-transport-security');
+        if(expect) eq(`HSTS=${val} 下发 ${expect}`, h, expect);
+        else eq(`HSTS=${val} 不下发`, h, null);
+      } finally {
+        child3.kill('SIGTERM');
+        await new Promise(r => setTimeout(r, 200));
+      }
+    }
+  }
+
   console.log('== 账号锁定 ==');
   for(let i = 0; i < 5; i++) await call('/api/auth/login', { method: 'POST', body: { username: 'carol', password: 'wrong1234' } });
   const locked = await call('/api/auth/login', { method: 'POST', body: { username: 'carol', password: 'wrong1234' } });

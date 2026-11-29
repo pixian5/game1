@@ -66,3 +66,40 @@ tail /tmp/neon-server-8081.log                  # 服务进程的访问日志（
 systemctl --user disable --now neon-heart.service
 setsid nohup /data/neon-heart/serve-loop.sh > /dev/null 2>&1 < /dev/null &
 ```
+
+## 七、HSTS 回滚预案（证书异常时用，v0.9.19）
+
+线上 `NH_FORCE_HSTS=1`（见 `deploy/instabox/neon-heart.service`），默认下发
+`Strict-Transport-Security: max-age=31536000`（一年）。HSTS 是**浏览器记住**的：一年内访问该域名会被强制走 HTTPS，
+用户连「继续访问」的按钮都没有。证书正常时这是好事，证书出问题时就成了放大器。
+
+代码里留了开关（不改代码，只改环境变量再重启）：
+
+| 目标 | 做法 | 效果 |
+|---|---|---|
+| 临时回滚到一天 | 单元里加 `Environment=NH_HSTS_MAX_AGE=86400` | 之后的响应只让浏览器记一天，留出处理窗口 |
+| 完全停止下发 | `Environment=NH_HSTS_MAX_AGE=0` | 新响应不再带 HSTS 头 |
+| 恢复一年 | 删掉这行 `Environment=NH_HSTS_MAX_AGE=…` | 回到默认 31536000 |
+| 非法值（如 `abc`） | —— | 自动回退到一年，不会因为手误下发奇怪的值 |
+
+操作步骤（沙箱上）：
+
+```bash
+mkdir -p ~/.config/systemd/user/neon-heart.service.d
+cat > ~/.config/systemd/user/neon-heart.service.d/hsts-rollback.conf <<'CONF'
+[Service]
+Environment=NH_HSTS_MAX_AGE=86400
+CONF
+systemctl --user daemon-reload && systemctl --user restart neon-heart.service
+curl -sI https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/ | grep -i strict-transport
+```
+
+用 drop-in（`*.service.d/*.conf`）而不是改主单元，回滚时删掉这个文件 + `daemon-reload` + `restart` 即可，
+主单元保持与仓库一致。
+
+**必须知道的局限**：环境变量只影响「之后下发的响应」。已经记住一年 HSTS 的浏览器，
+在这一年内无法通过服务端撤销——证书坏了只能尽快修证书，或引导用户换备用域名。
+所以这个开关的真实价值是：**在问题被发现后，阻止把更长的记忆播给更多浏览器**，以及演练时可控。
+
+验证：4 种取值（86400 / 默认 / 0 / 非法）实测通过，其中 86400 与 0 两种已固化为账号接口断言
+（`server/test_api.mjs`，测试总数 112 → 116）。

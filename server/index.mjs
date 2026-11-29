@@ -155,6 +155,15 @@ const SECURITY_HEADERS = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
 };
 
+// v0.9.19：HSTS 回滚开关。默认一年，可被 NH_HSTS_MAX_AGE 覆盖（0 = 不下发）。
+// 用途：证书异常时改 86400 一天，降低「一年记住坏状态」的风险；见 deploy/instabox/README.md。
+const HSTS_MAX_AGE = (() => {
+  const raw = process.env.NH_HSTS_MAX_AGE;
+  if(raw === undefined || raw === '') return 31536000;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : 31536000;
+})();
+
 /* ===== v0.9.14：前端错误上报端点 POST /api/collect-error =====
  * 背景：pwa.js 原来把上报绑在旧自有服务器（oh.sbbz.tech:9443 的 nginx /collect-error），
  * 那台服务器废弃后，线上玩家的报错就再也收不到了。这里由账号服务自己收，落到 data/errors.log。
@@ -317,7 +326,11 @@ const server = http.createServer((req, res) => {
   // 只靠上一行判断，HSTS 在实际入口上永远不会下发。所以线上用 NH_FORCE_HSTS=1 显式打开
   // （沙箱 systemd 单元里设），本地开发不设、保持不发送。
   const isHttps = process.env.NH_FORCE_HSTS === '1' || (req.socket && req.socket.encrypted) || forwardedProto === 'https';
-  if(isHttps) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  // v0.9.19：max-age 可用环境变量覆盖，作为证书异常时的回滚开关（见 deploy/instabox/README.md）：
+  //   NH_HSTS_MAX_AGE=86400  临时回滚到一天（仍强制 HTTPS，但出问题最多锁一天）
+  //   NH_HSTS_MAX_AGE=0      完全不下发（极端情况）
+  // 不设或非法值 → 默认一年 31536000。
+  if(isHttps && HSTS_MAX_AGE > 0) res.setHeader('Strict-Transport-Security', `max-age=${HSTS_MAX_AGE}`);
 
   res.on('finish', () => {
     // 只记录方法/路径/状态/耗时，避免把 Cookie、密码写进日志
