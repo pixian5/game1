@@ -100,7 +100,7 @@ function fmtTime(ms){
 /* ===== v0.9.17/v0.9.18：环比 =====
  * 只报「今天有多少条」意义有限：同一个老错误每天都出现，数字一样，看不出变化。
  * v0.9.17 只留「上一次」；但手检、重跑会把参照点拉近，变成自己跟自己比。
- * v0.9.18 改为保留最近 14 次快照，对比对象选「savedAt 最接近现在 - HOURS」的那条（容差 ±35%），
+ * v0.9.18 改为保留最近 14 次快照（v0.9.19 起扩到 30 次），对比对象选「savedAt 最接近现在 - HOURS」的那条（容差 ±35%），
  * 也就是真正的「昨天同一时段」；找不到就明说没有可比数据，不硬凑。
  */
 function loadState(){
@@ -161,7 +161,7 @@ if(!DRY){
     total: rows.length,
     groups: Object.fromEntries([...groups.entries()].map(([k, v]) => [k, v.count])),
   });
-  saveState(entries.slice(-14));   // 只留最近 14 次，够覆盖两周的「昨天同段」
+  saveState(entries.slice(-30));   // v0.9.19 起只留最近 30 次，覆盖一个月的「昨天同段」
 }
 
 if(!DRY && !NO_PUSH && rows.length){
