@@ -6,13 +6,14 @@
 #   - crontab 存在 /var/spool 里，不在持久卷，一起丢失（crontab -l → no crontab）
 #   - 结果是「每天 13:00 拉备份」静默停摆，直到有人发现
 #
-# 本脚本做五件事，全部幂等：
+# 本脚本做六件事，全部幂等：
 #   1) cron 进程不在 → sudo -n service cron start
 #   2) crontab 缺条目 → 重写（先删同名旧条目再追加，不堆叠）
 #   3) 守护进程不在或 pid 文件与实际进程不一致 → 调 ensure-watchdog.sh 恢复/修正
 #      （不依赖 uptime：2026-11-29 05:31–05:33 实测过「uptime 没变但进程与 crontab 被平台清掉」）
 #   4) last_pull.txt 超过 26 小时（或不存在）→ 立即补拉一次
 #   5) 任一步失败 → 写日志 + Bark 告警（6 小时限流，避免刷屏）
+#   6) 恢复演练超 90 天未记录 → 写 DRILL + Bark 提醒（7 天冷却），不算失败
 #
 # 用法：
 #   bash deploy/backup/selfheal.sh            # 有输出
@@ -30,6 +31,10 @@ POLL_LOG=$LOG_DIR/last_pull.txt
 CRON_LINE='0 13 * * * /bin/bash /home/user/code/game1/deploy/backup/pull-daily.sh'
 STALE_HOURS=26
 ALERT_COOLDOWN=21600   # 6 小时
+DRILL_STATE=$LOG_DIR/last_drill.txt      # 最近一次恢复演练（首行 ISO 时间 + 备注）
+DRILL_ALERT=$LOG_DIR/.drill-alert-at     # 演练提醒冷却，避免每 2 分钟推一次
+DRILL_DAYS=90                            # 季度 = 90 天（滚动，不按自然季度）
+DRILL_ALERT_COOLDOWN=604800              # 7 天
 
 QUIET=0
 [ "${1:-}" = "--quiet" ] && QUIET=1
@@ -191,11 +196,51 @@ if [ "$STALE" = 1 ]; then
   fi
 fi
 
-# ---------- 6) 汇总与告警 ----------
+# ---------- 6) 恢复演练到期（季度提醒，不阻塞自检） ----------
+# 演练本身是手工两层流程（见 deploy/backup/README.md 与 2026-11-29 02:07 的演练报告），
+# 这里只负责「超 90 天没记录完成」时提醒一次：写 DRILL 日志 + Bark（7 天冷却），不算失败。
+DRILL_OK=1
+if [ -s "$DRILL_STATE" ]; then
+  DRILL_TS=$(head -n 1 "$DRILL_STATE" | cut -d' ' -f1)
+  if DRILL_S=$(date -d "$DRILL_TS" +%s 2>/dev/null); then
+    DRILL_AGE=$(( $(date +%s) - DRILL_S ))
+    if [ "$DRILL_AGE" -le $((DRILL_DAYS * 86400)) ]; then
+      DRILL_OK=0
+      logv "OK 恢复演练（上次 ${DRILL_TS}，$((DRILL_AGE / 86400)) 天前）"
+    else
+      log "DRILL 恢复演练已超期 $((DRILL_AGE / 86400)) 天（应每季度一次，上次 ${DRILL_TS}）"
+    fi
+  else
+    log "DRILL last_drill.txt 时间戳无法解析：$DRILL_TS"
+  fi
+else
+  log "DRILL 还没有恢复演练记录（应每季度一次，先在 deploy/backup/README.md 按流程做一次）"
+fi
+if [ "$DRILL_OK" = 1 ]; then
+  DNOW=$(date +%s); DLAST=0
+  [ -f "$DRILL_ALERT" ] && DLAST=$(cat "$DRILL_ALERT" 2>/dev/null || echo 0)
+  case "$DLAST" in ''|*[!0-9]*) DLAST=0 ;; esac
+  if [ $((DNOW - DLAST)) -lt "$DRILL_ALERT_COOLDOWN" ]; then
+    log "DRILL 提醒跳过（距上次提醒不足 7 天）"
+  elif [ ! -s "$NOTIFY" ]; then
+    log "DRILL 提醒跳过（未配置 $NOTIFY）"
+  else
+    URL=$(head -n 1 "$NOTIFY" | tr -d '[:space:]')
+    if curl -fsS -m 12 -X POST "$URL" -H 'Content-Type: application/json' \
+        -d '{"title":"霓虹心事·恢复演练到期","body":"距上次恢复演练已超 90 天，请按 deploy/backup/README.md 的流程安排一次（层一临时实例 + 层二切换回滚）","group":"neon-heart","level":"active"}' >/dev/null 2>&1; then
+      echo "$DNOW" > "$DRILL_ALERT"
+      log "DRILL 已推送 Bark 提醒"
+    else
+      log "DRILL Bark 推送失败"
+    fi
+  fi
+fi
+
+# ---------- 7) 汇总与告警 ----------
 if [ "$FAILS" -eq 0 ]; then
   # quiet 模式（守护调用）只留一行；手动调用保留逐项明细
   if [ "$QUIET" = 1 ]; then
-    log "DONE ok（cron/条目/守护/心跳/新鲜度全部正常）"
+    log "DONE ok（cron/条目/守护/心跳/新鲜度/演练周期全部正常）"
   else
     log "DONE ok"
   fi
