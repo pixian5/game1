@@ -30,7 +30,6 @@ const PRECACHE = [
   './i18n/story-en-translations-11.js',
   './i18n/story-en-translations-12.js',
   './i18n/story-en-translations-13.js',
-  './i18n/story-en-translations-14.js',
   './i18n/index.js',
   // 剧情数据层
   './story/00_core.js',
