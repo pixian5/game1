@@ -7,8 +7,17 @@
 set -uo pipefail
 PROJECT_DIR=/home/user/code/game1
 NODE_BIN=/opt/nodejs/22/bin/node
-# cron 的 PATH 只有 /usr/bin:/bin，而 age 装在 /usr/local/bin；不显式指定会在解密时找不到命令
-AGE_BIN=/usr/local/bin/age
+# cron 的 PATH 只有 /usr/bin:/bin，必须显式指定 age。
+# 2026-11-29 实测：容器重启会把 /usr/local/bin 里的 age 清掉，导致拉取解密失败；
+# 改成优先用持久卷上的 /home/user/bin/age，两者都没有就直接报错。
+if [ -x /home/user/bin/age ]; then
+  AGE_BIN=/home/user/bin/age
+elif [ -x /usr/local/bin/age ]; then
+  AGE_BIN=/usr/local/bin/age
+else
+  echo "ERROR: 找不到 age（/home/user/bin/age 与 /usr/local/bin/age 都不存在），无法解密备份" >&2
+  exit 2
+fi
 export AGE_BIN
 LOG_DIR=/home/user/backups/neon-heart
 LOG_FILE="$LOG_DIR/pull.log"

@@ -36,6 +36,7 @@
     "test:db:instabox": "sh tools/instabox_db_tests.sh",
     "gate": "node tools/run_gate.mjs",
     "gate:full": "node tools/run_gate.mjs --full",
+    "drill:restore": "node tools/drill_restore.mjs",
     "prepare": "node tools/enable_hooks.mjs",
     "backup:pull": "node tools/pull_backup.mjs",
     "backup:list": "node tools/pull_backup.mjs --list",

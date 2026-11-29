@@ -25,13 +25,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
 const RUN = process.env.INSTABOX_RUN || '/home/user/instabox-run.js';
 const OUT_DIR = process.env.OUT_DIR || '/home/user/backups/neon-heart';
 const REMOTE_DIR = '/data/neon-heart/data/backups';
 const AGE_KEY = process.env.AGE_KEY || path.join(os.homedir(), 'neon-backup', 'backup-key.txt');
-const AGE_BIN = process.env.AGE_BIN || 'age';
+// 2026-11-29：容器重启会清掉 /usr/local/bin 里的 age，优先用持久卷上的副本
+const AGE_BIN = process.env.AGE_BIN
+  || (existsSync('/home/user/bin/age') ? '/home/user/bin/age'
+    : existsSync('/usr/local/bin/age') ? '/usr/local/bin/age' : 'age');
 
 if (!fs.existsSync(RUN)) {
   console.error(`找不到远程执行基建：${RUN}`);

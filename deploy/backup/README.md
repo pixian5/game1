@@ -94,6 +94,11 @@ curl -s http://127.0.0.1:8099/api/health     # database: ok
 # 再用 backup_db 对 drill 库做快照，替换库后重启实例，读回存档
 ```
 
+**一条命令跑完（v0.9.19 起）**：`npm run drill:restore` —— 自动取沙箱最新密文快照、本机解密并
+`integrity_check`、沙箱隔离实例（`/data/home/drill` + 8099）写入 → 快照 → 替换 → 读回，
+约 15–20 秒，输出 `PASS`/`FAIL`；结束自动停实例、删隔离目录与本机明文。
+只动隔离目录与 8099 端口，不碰线上站点与生产库。
+
 实测（18:05 UTC）：快照库起实例 → 注册 `drill_mx0q0ihm` → 存档 `revision=1`、marker `drill-mx0q0ihm-第3天`
 → `VACUUM INTO` 生成新快照（users 1 / saves 1 / integrity ok）→ 替换库重启 → 读回 **revision 与 marker 完全一致**。
 
