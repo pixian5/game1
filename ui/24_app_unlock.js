@@ -103,3 +103,21 @@
   // 状态变化时对账（含读档）
   engine.on('stateChange', ()=> applyAppUnlocks());
   engine.on('gameLoaded', ()=> { applyAppUnlocks(); });
+
+  // v0.9.19：把解锁规则暴露出来，e2e 用它求「这个 App 第几天可用」，
+  // 不再写死 day=5 之类的数字——门槛改了用例自动跟随。
+  // 规则本身就是公开的（打包在客户端），这里只是给测试一个查询入口。
+  window.__neonAppUnlock = {
+    rules: APP_UNLOCK_RULES,
+    compute: computeUnlockedApps,
+    // 1 = 开局即有；N = 第 N 天；null = 不是天数门槛（flag/收集类条件）
+    minDayFor(app, state){
+      const cond = APP_UNLOCK_RULES[app];
+      if(!cond) return 1;
+      for(let d = 1; d <= 99; d++){
+        try { if(cond({ ...state, day: d })) return d; } catch(_){}
+      }
+      return null;
+    }
+  };
+  if(window.__neonTest) window.__neonTest.appUnlock = window.__neonAppUnlock;

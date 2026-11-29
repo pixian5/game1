@@ -378,8 +378,15 @@ test('英文模式角色名标签为拼音（v0.7.4）', async ({page}) => {
   const convNames = (await page.locator('#conv-list .conv-name').allTextContents()).join(',');
   expect(convNames).toContain('Su Su');
   expect(convNames).not.toContain('苏苏');
-  // 通讯录：三位男主 + 闺蜜全部拼音（通讯录/主角档案有 day 门槛，推天数绕过解锁门）
-  await page.evaluate(() => { window.__neonTest.engine.state.day = 5; });
+  // 通讯录：三位男主 + 闺蜜全部拼音（通讯录/主角档案有 day 门槛）
+  // v0.9.19：不再写死 day=5，按真实解锁规则求所需最小天数（门槛改了用例自动跟随）
+  const needDay = await page.evaluate(() => {
+    const e = window.__neonTest.engine, U = window.__neonAppUnlock;
+    const days = ['contacts', 'player'].map(a => U.minDayFor(a, e.state)).filter(d => typeof d === 'number');
+    e.state.day = Math.max(e.state.day, ...(days.length ? days : [1]));
+    return e.state.day;
+  });
+  expect(needDay).toBeGreaterThanOrEqual(2);
   await page.evaluate(() => { openApp('contacts'); });
   const contactNames = (await page.locator('#contacts-list .contact-name').allTextContents()).join(',');
   expect(contactNames).toContain('Shen Yanzhi');
