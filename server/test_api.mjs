@@ -397,6 +397,45 @@ try {
     }
   }
 
+  console.log('== 上报限流：第 21 条静默丢弃（v0.9.19 补断言）==');
+  {
+    // ERROR_LIMIT=20 / 60 秒窗口：前 20 条落盘，第 21 条返回 204 但不写日志。
+    // 用独立实例与独立数据目录，避免污染主实例的错误日志与轮转计数。
+    const PORT4 = PORT + 5;
+    const base4 = `http://127.0.0.1:${PORT4}`;
+    const dir4 = path.join(TMP, 'limit');
+    fs.mkdirSync(dir4, { recursive: true });
+    const child4 = spawn(process.execPath, ['--no-warnings', 'server/index.mjs'], {
+      cwd: path.resolve(import.meta.dirname, '..'),
+      env: { ...process.env, NH_PORT: String(PORT4), NH_DB: path.join(dir4, 'game.db'),
+             NH_HOST: '127.0.0.1', NH_ERRORS_TOKEN: '' },
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+    try {
+      let up = false;
+      for(let k = 0; k < 60; k++){
+        try { const r = await fetch(base4 + '/api/health'); if(r.status === 200){ up = true; break; } } catch(_){}
+        await new Promise(r => setTimeout(r, 100));
+      }
+      ok('限流实例启动', up);
+      const codes = [];
+      for(let i = 0; i < 21; i++){
+        // 每条换不同摘要，绕开 60 秒去重，才能验证「第 21 条被限流」而不是「被去重」
+        const r = await fetch(`${base4}/api/collect-error?e=${encodeURIComponent('limit-probe-' + i)}&v=v0.9.19`, {
+          method: 'POST', headers: { 'X-Forwarded-For': '10.9.9.9' }
+        });
+        codes.push(r.status);
+      }
+      ok('21 次上报都返回 204（超限也静默）', codes.every(c => c === 204), codes.join(','));
+      const log4 = fs.readFileSync(path.join(dir4, 'errors.log'), 'utf8')
+        .split('\n').filter(l => l.includes('e=limit-probe-'));
+      eq('前 20 条落盘、第 21 条被丢弃', log4.length, 20);
+    } finally {
+      child4.kill('SIGTERM');
+      await new Promise(r => setTimeout(r, 200));
+    }
+  }
+
   console.log('== 账号锁定 ==');
   for(let i = 0; i < 5; i++) await call('/api/auth/login', { method: 'POST', body: { username: 'carol', password: 'wrong1234' } });
   const locked = await call('/api/auth/login', { method: 'POST', body: { username: 'carol', password: 'wrong1234' } });
