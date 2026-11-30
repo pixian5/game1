@@ -1,7 +1,7 @@
 {
   "name": "neon-heart-game",
   "private": true,
-  "version": "0.9.19",
+  "version": "0.9.20",
   "scripts": {
     "test:regressions": "node test_regressions.js",
     "test:story": "node test_story.js",
@@ -37,6 +37,8 @@
     "gate": "node tools/run_gate.mjs",
     "gate:full": "node tools/run_gate.mjs --full",
     "drill:restore": "node tools/drill_restore.mjs",
+    "drill:cutover": "node tools/drill_cutover.mjs",
+    "loadtest:errors": "node tools/error_flood.mjs",
     "prepare": "node tools/enable_hooks.mjs",
     "backup:pull": "node tools/pull_backup.mjs",
     "backup:list": "node tools/pull_backup.mjs --list",

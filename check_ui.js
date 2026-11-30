@@ -56,6 +56,26 @@ const notCached = htmlScripts.filter(f => !precache.includes(f));
 if(notCached.length) failures.push('✗ index.html 的脚本未加入 sw.js 离线缓存: ' + notCached.join(', '));
 else ok(`index.html 全部 ${htmlScripts.length} 个脚本已纳入离线缓存`);
 
+// ---------- 3.5) story/ 脚本顺序必须等于目录字典序（2026-11-30 加，起因：01_events.js 拆成 8 份） ----------
+// 浏览器按 index.html 的 <script> 顺序执行（词法全局逐文件扩展）；
+// Node 测试侧 story/index.mjs 按 fs.readdirSync().sort() 的字典序用 vm 逐个加载。
+// 两者一旦分叉，「单测通过」就不再等于「浏览器里也对」，而且分叉表现是「某条事件被后加载的同名 key 覆盖」，
+// 极难在运行时发现。这条断言把问题拦在提交前，而不是等玩家踩到。
+const storyHtmlOrder = htmlScripts.filter(f => f.startsWith('story/')).map(f => f.slice('story/'.length));
+// 口径与 story/index.mjs 的正则保持一致：两位数字 + 可选单个小写字母 + 下划线
+const storyDirOrder = fs.readdirSync(path.join(root, 'story')).filter(f => /^\d{2}[a-z]?_.*\.js$/.test(f)).sort();
+if(storyHtmlOrder.join('|') !== storyDirOrder.join('|')){
+  const onlyHtml = storyHtmlOrder.filter(f => !storyDirOrder.includes(f));
+  const onlyDir  = storyDirOrder.filter(f => !storyHtmlOrder.includes(f));
+  failures.push('✗ story/ 加载顺序或清单与目录不一致（浏览器 ≠ Node 测试）'
+    + (onlyHtml.length ? '\n     index.html 多出: ' + onlyHtml.join(', ') : '')
+    + (onlyDir.length  ? '\n     目录里缺失: ' + onlyDir.join(', ') : '')
+    + (onlyHtml.length || onlyDir.length ? '' : '\n     清单相同但顺序不同:\n     index.html: ' + storyHtmlOrder.join(' ')
+        + '\n     目录字典序: ' + storyDirOrder.join(' ')));
+}else{
+  ok(`story/ ${storyDirOrder.length} 个数据脚本的加载顺序与目录字典序一致`);
+}
+
 
 // ---------- 4.5) i18n 语言包完整性（en-US 须覆盖 zh-CN 全部 key，v0.4.7 P2） ----------
 try {

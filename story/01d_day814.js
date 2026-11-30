@@ -242,3 +242,95 @@ STORY.events['day12_jiangyu_lyric_book'] = {
     }}
   ]
 };
+
+/* ===== v0.9.20：day10–12 密度补齐（四线各 1 条，纯新增，不改既有事件）=====
+ * 背景（2026-11-29 实测触达统计）：day10–12 三段里，独行 5 条、男主线 12 条（15 个可触发位），
+ *       四线密度不均，男主线玩家在 day10 之后明显「没消息可回」。
+ * 做法：每条线补一条**安静的日常**（不是主线节点、不带 flag 进结局判定），
+ *       时间挑各线还没占用的整点（沈 day11 9 / 陆 day10 12 / 江 day12 9 / 独行 day12 13）。
+ * 约束：全部带 deferWhenBusy，主线忙时让路；不写任何 computeEnding 用到的 flag。
+ */
+STORY.events['day11_shenyan_broken_ac'] = {
+  type:'message_batch', delay:0,
+  trigger:{ deferWhenBusy:true, day:11, hour:9, route:'shenyan' },
+  messages:[
+    {from:'shenyan', text:'展厅空调坏了，维修要下午才来。现在我一个人坐在三十度的房间里，等一幅画干。', choice:{
+      prompt:'他说得很平，但这条消息是发给你的。',
+      options:[
+        {text:'我带两瓶冰水过去', effects:{affection:{shenyan:2}, personality:{active:1}, thenEvent:'day11_shenyan_broken_ac_yes'}, hint:'过去陪他'},
+        {text:'热就开窗，别硬撑', effects:{affection:{shenyan:1}, personality:{rational:1}, thenEvent:'day11_shenyan_broken_ac_no'}}
+      ]
+    }}
+  ]
+};
+STORY.events['day11_shenyan_broken_ac_yes'] = {
+  type:'message_batch', delay:1,
+  messages:[{from:'narrator', text:'（你到的时候，他正把衬衫袖子卷到手肘。冰水递过去，他先贴在脸上，才说了句谢谢。）'}]
+};
+STORY.events['day11_shenyan_broken_ac_no'] = {
+  type:'message_batch', delay:1,
+  messages:[{from:'narrator', text:'（他回了个「好」。半小时后发来一张照片：窗开着，画前面摆了一把椅子。）'}]
+};
+STORY.events['day10_luci_darkroom_lunch'] = {
+  type:'message_batch', delay:0,
+  trigger:{ deferWhenBusy:true, day:10, hour:12, route:'luci' },
+  messages:[
+    {from:'luci', text:'中午不吃了。暗房的红灯亮着，我进去就忘了时间。', choice:{
+      prompt:'他大概又是一夜没睡。',
+      options:[
+        {text:'把饭放在暗房门口，敲两下就走', effects:{affection:{luci:2}, personality:{passive:1}, thenEvent:'day10_luci_darkroom_lunch_yes'}, hint:'不打扰'},
+        {text:'拉着人先出来吃饭', effects:{affection:{luci:1}, personality:{active:1}, thenEvent:'day10_luci_darkroom_lunch_no'}, hint:'把人拽出来'}
+      ]
+    }}
+  ]
+};
+STORY.events['day10_luci_darkroom_lunch_yes'] = {
+  type:'message_batch', delay:1,
+  messages:[{from:'narrator', text:'（晚上他发来一张空饭盒的照片，配一句：米粒有点硬。你没回，他又补了一句：但我吃完了。）'}]
+};
+STORY.events['day10_luci_darkroom_lunch_no'] = {
+  type:'message_batch', delay:1,
+  messages:[{from:'narrator', text:'（他出来时眼睛还没适应光，眯着看你。在面馆坐下，他说的第一句话是：你刚才站在门口的样子，我想拍。）'}]
+};
+STORY.events['day12_jiangyu_morning'] = {
+  type:'message_batch', delay:0,
+  trigger:{ deferWhenBusy:true, day:12, hour:9, route:'jiangyu' },
+  messages:[
+    {from:'jiangyu', text:'醒了没。我在楼下，买了两个包子，其中一个凉了。', choice:{
+      prompt:'他很少这个点出现。',
+      options:[
+        {text:'下来，凉的我也吃', effects:{affection:{jiangyu:2}, personality:{emotional:1}, thenEvent:'day12_jiangyu_morning_yes'}, hint:'下楼'},
+        {text:'你先吃，我再睡会儿', effects:{affection:{jiangyu:1}, personality:{passive:1}, thenEvent:'day12_jiangyu_morning_no'}}
+      ]
+    }}
+  ]
+};
+STORY.events['day12_jiangyu_morning_yes'] = {
+  type:'message_batch', delay:1,
+  messages:[{from:'narrator', text:'（他坐在花坛边上，把还热的那个递给你，自己咬凉的。你说换一下，他摇头：凉的也行。）'}]
+};
+STORY.events['day12_jiangyu_morning_no'] = {
+  type:'message_batch', delay:1,
+  messages:[{from:'narrator', text:'（他把两个都吃了，纸袋捏成一团。中午发来一句：下次买三个。）'}]
+};
+STORY.events['day12_solo_noon_market'] = {
+  type:'message_batch', delay:0,
+  trigger:{ deferWhenBusy:true, day:12, hour:13, soloOnly:true },
+  messages:[
+    {from:'susu', text:'中午吃啥？我猜你又没吃。', choice:{
+      prompt:'冰箱里只剩半盒酸奶。',
+      options:[
+        {text:'下楼买菜，自己做一顿', effects:{personality:{independent:1, rational:1}, thenEvent:'day12_solo_noon_market_yes'}, hint:'给自己做饭'},
+        {text:'便利店随便对付', effects:{personality:{passive:1}, thenEvent:'day12_solo_noon_market_no'}}
+      ]
+    }}
+  ]
+};
+STORY.events['day12_solo_noon_market_yes'] = {
+  type:'message_batch', delay:1,
+  messages:[{from:'narrator', text:'（你买了番茄和鸡蛋。锅是新的，油热过了头。吃完把碗洗了，忽然觉得这个房间像自己的了。）'}]
+};
+STORY.events['day12_solo_noon_market_no'] = {
+  type:'message_batch', delay:1,
+  messages:[{from:'narrator', text:'（关东煮的汤有点咸。你站在便利店门口吃完，把签子丢进垃圾桶，回去继续改方案。）'}]
+};

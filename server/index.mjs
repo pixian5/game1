@@ -167,12 +167,41 @@ const HSTS_MAX_AGE = (() => {
 /* ===== v0.9.14：前端错误上报端点 POST /api/collect-error =====
  * 背景：pwa.js 原来把上报绑在旧自有服务器（oh.sbbz.tech:9443 的 nginx /collect-error），
  * 那台服务器废弃后，线上玩家的报错就再也收不到了。这里由账号服务自己收，落到 data/errors.log。
- * 约束：只收摘要（≤300 字），不落 Cookie、不落请求体；每 IP 每分钟最多 20 条，防刷。
+ * 约束：只收摘要（≤300 字），不落 Cookie、不落请求体；两层限流防刷（v0.9.20）：
+ *       单 IP 每分钟 20 条（key 取 XFF 首段）+ 全站每分钟 300 条（NH_ERROR_GLOBAL_LIMIT 可调，0=关闭）。
  */
 const ERROR_LOG = path.join(path.dirname(DB_PATH), 'errors.log');
 const errorHits = new Map();   // ip → { count, since }
 const ERROR_WINDOW_MS = 60_000;
 const ERROR_LIMIT = 20;
+
+/* ===== v0.9.20：全站兜底限流（加固方案 C，单 IP 20 条 + 全站 300 条/分钟）=====
+ * 为什么加：单 IP 限额的 key 取 X-Forwarded-For 的第一段且不校验来源。若 Instabox 的代理只透传、
+ *           不覆盖这个头，客户端每换一次头就是一个「新 IP」，20 条/分钟的限额形同虚设——
+ *           这会刷噪声日志，还可能把真实错误挤出 1MB 的轮转窗口。
+ * 为什么选 C 而不是 B：B 用「首段 + 代理 IP」双 key，代理 IP 全站共享 20 条/分钟，
+ *           遇到一个真刷屏的玩家会把所有正常上报一起掐掉（误伤）。C 只加一道与 IP 无关的总闸，
+ *           单 IP 仍是原来的 20 条，正常玩家完全无感。
+ * 回滚：NH_ERROR_GLOBAL_LIMIT=0 即完全关闭本层，回到 v0.9.19 的纯按 IP 限流（不用改代码）。
+ * 取值：不设 → 300；0 → 关闭；正数 → 该值；非法（abc / 负数）→ 回退 300。
+ * 顺序：先判全站、再判单 IP 并记账——这样被拒绝的请求不会往 errorHits 里塞新 key，
+ *       伪造 XFF 的洪水也无法把这张表撑爆（另加 2000 条时的过期清理兜底）。
+ */
+const ERROR_GLOBAL_LIMIT = (() => {
+  const raw = process.env.NH_ERROR_GLOBAL_LIMIT;
+  if(raw === undefined || raw === '') return 300;
+  const n = Number(raw);
+  if(!Number.isFinite(n) || n < 0) return 300;
+  return Math.floor(n);
+})();
+const errorGlobal = { count: 0, since: 0 };
+const ERROR_HITS_MAX = 2000;   // 单 IP 记账表的上限，超过就清一遍过期项
+
+function pruneErrorHits(now){
+  for(const [k, v] of errorHits){
+    if(now - v.since > ERROR_WINDOW_MS) errorHits.delete(k);
+  }
+}
 
 /* ===== v0.9.16：错误日志轮转与去重 =====
  * 轮转：单个文件超过阈值（默认 1MB，测试可用 NH_ERROR_LOG_MAX 调小）就改名成 .1，
@@ -208,6 +237,14 @@ function rotateErrorLog(){
 
 function allowErrorReport(ip){
   const now = Date.now();
+  // 第 1 道：全站兜底（v0.9.20）。先判它，被拒的请求就不会写进 errorHits。
+  if(ERROR_GLOBAL_LIMIT > 0){
+    if(now - errorGlobal.since > ERROR_WINDOW_MS){ errorGlobal.count = 0; errorGlobal.since = now; }
+    errorGlobal.count += 1;
+    if(errorGlobal.count > ERROR_GLOBAL_LIMIT) return false;
+  }
+  // 第 2 道：单 IP（v0.9.14 原逻辑，一字未改，方便回滚后行为完全一致）
+  if(errorHits.size > ERROR_HITS_MAX) pruneErrorHits(now);
   const rec = errorHits.get(ip);
   if(!rec || now - rec.since > ERROR_WINDOW_MS){
     errorHits.set(ip, { count: 1, since: now });

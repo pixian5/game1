@@ -122,5 +122,109 @@
       "After the gallery was emptied you sat inside for a long time.\nA few unanswered numbers sat in your phone; you didn't dial them.\nThen you opened the window and let the Nicheng night in — the room was still empty, but no longer sealed.",
     "线索贴满了整面墙，你终于把它们连成一条线。\n线的尽头不是谁的名字，是一个问句：接下来想去哪。\n你拿起外套，出门。":
       "The clues covered the whole wall, and at last you connected them into a single line.\nAt the end of it was no one's name, only a question: where next?\nYou picked up your coat and went out.",
+
+    // v0.9.20：江屿线身份摊牌（route_jiangyu_name_*，6 个事件 / 21 条文案）
+    "（下山的路他走在前面，一次也没回头。到了墓园门口，他忽然停下来。）":
+      "(He walked ahead the whole way down and never once looked back. At the cemetery gate he stopped.)",
+    "……刚才在里面，我喊了你好几次。":
+      "…I called your name a few times in there.",
+    "你自己也数过了。":
+      "You counted them yourself.",
+    "你叫我的时候，叫的是谁？":
+      "When you call me, who are you calling?",
+    "把话挑明":
+      "Say it plainly",
+    "（把外套披到他肩上，不问）":
+      "(Drape your coat over his shoulders and don't ask)",
+    "……我不知道。":
+      "…I don't know.",
+    "你进门那天，门口有人喊林夏。我回头比谁都快。":
+      "The day you walked in, someone called \"Lin Xia\" at the door. I turned faster than anyone.",
+    "后来我喊你，是因为你在。这句我没骗过你。":
+      "Later I called you because you were there. That part I never lied about.",
+    "（他没有辩解，也没有求你原谅。雾从街口漫过来，把两个人的影子接在一起。）":
+      "(He didn't argue and didn't ask to be forgiven. Fog rolled in from the corner and joined the two shadows.)",
+    "你要说的那句，已经在嘴边了。":
+      "The sentence you wanted to say is already at your lips.",
+    "那就把名字还给她。叫我林夏的时候，看着我的脸。":
+      "Then give the name back to her. When you call me Lin Xia, look at my face.",
+    "把边界说清楚":
+      "Draw the line",
+    "我知道。我不介意。":
+      "I know. I don't mind.",
+    "先接住他":
+      "Catch him first",
+    "林夏。":
+      "Lin Xia.",
+    "（他叫得很慢，像第一次念这两个字。你听见他把「她」留在了身后。）":
+      "(He said it slowly, as if reading the two characters for the first time. You heard him leave \"her\" behind.)",
+    "你越是这样说，我越不敢叫。":
+      "The more you say that, the less I dare to say it.",
+    "（他把手插回兜里。这句话没说完，也不用说完。）":
+      "(He pushed his hands back into his pockets. The sentence wasn't finished, and didn't need to be.)",
+    "谢谢。":
+      "Thank you.",
+    "（外套他披了一半，另一半还给你留着。有些问题不问，它不会消失，只会换个地方待着。）":
+      "(He wore half the coat and left the other half for you. Some questions don't vanish if you don't ask — they just move somewhere else.)",
+
+    // v0.9.20：day10–12 密度补齐（四线各 1 条日常）
+    "展厅空调坏了，维修要下午才来。现在我一个人坐在三十度的房间里，等一幅画干。":
+      "The gallery AC died and the repair guy won't come until afternoon. So I'm sitting alone in a 30-degree room, waiting for a painting to dry.",
+    "他说得很平，但这条消息是发给你的。":
+      "He says it flatly, but the message was sent to you.",
+    "我带两瓶冰水过去":
+      "I'll bring two bottles of ice water",
+    "过去陪他":
+      "Go keep him company",
+    "热就开窗，别硬撑":
+      "Open a window. Don't just endure it",
+    "（你到的时候，他正把衬衫袖子卷到手肘。冰水递过去，他先贴在脸上，才说了句谢谢。）":
+      "(When you arrive he's rolling his sleeves to the elbow. You hand him the ice water; he presses it to his face first, and only then says thank you.)",
+    "（他回了个「好」。半小时后发来一张照片：窗开着，画前面摆了一把椅子。）":
+      "(He replies \"okay\". Half an hour later he sends a photo: the window open, a chair set in front of the painting.)",
+    "中午不吃了。暗房的红灯亮着，我进去就忘了时间。":
+      "Skipping lunch. The darkroom light is on, and once I go in I lose track of time.",
+    "他大概又是一夜没睡。":
+      "He probably didn't sleep again.",
+    "把饭放在暗房门口，敲两下就走":
+      "Leave the food at the darkroom door, knock twice, and go",
+    "不打扰":
+      "Don't intrude",
+    "拉着人先出来吃饭":
+      "Drag him out to eat first",
+    "把人拽出来":
+      "Pull him out",
+    "（晚上他发来一张空饭盒的照片，配一句：米粒有点硬。你没回，他又补了一句：但我吃完了。）":
+      "(That night he sends a photo of the empty lunchbox with one line: the rice was a bit hard. You don't reply, so he adds: but I finished it.)",
+    "（他出来时眼睛还没适应光，眯着看你。在面馆坐下，他说的第一句话是：你刚才站在门口的样子，我想拍。）":
+      "(He comes out squinting, eyes not yet used to the light. Sitting down at the noodle shop, the first thing he says is: the way you stood at the door just now — I want to shoot that.)",
+    "醒了没。我在楼下，买了两个包子，其中一个凉了。":
+      "You up? I'm downstairs. Bought two buns, one of them's cold.",
+    "他很少这个点出现。":
+      "He rarely shows up at this hour.",
+    "下来，凉的我也吃":
+      "Coming down. I'll eat the cold one",
+    "下楼":
+      "Go down",
+    "你先吃，我再睡会儿":
+      "You eat first, I'll sleep a bit more",
+    "（他坐在花坛边上，把还热的那个递给你，自己咬凉的。你说换一下，他摇头：凉的也行。）":
+      "(He sits on the edge of the planter and hands you the warm one, biting into the cold one himself. You offer to swap; he shakes his head: cold is fine.)",
+    "（他把两个都吃了，纸袋捏成一团。中午发来一句：下次买三个。）":
+      "(He eats both and crumples the paper bag. At noon he texts: next time I'll buy three.)",
+    "中午吃啥？我猜你又没吃。":
+      "What's for lunch? I bet you haven't eaten.",
+    "冰箱里只剩半盒酸奶。":
+      "There's only half a cup of yogurt left in the fridge.",
+    "下楼买菜，自己做一顿":
+      "Go down and cook myself a real meal",
+    "给自己做饭":
+      "Cook for yourself",
+    "便利店随便对付":
+      "Grab something at the convenience store",
+    "（你买了番茄和鸡蛋。锅是新的，油热过了头。吃完把碗洗了，忽然觉得这个房间像自己的了。）":
+      "(You buy tomatoes and eggs. The pan is new and the oil gets too hot. After eating you wash the bowl, and the room suddenly feels like yours.)",
+    "（关东煮的汤有点咸。你站在便利店门口吃完，把签子丢进垃圾桶，回去继续改方案。）":
+      "(The oden broth is a little salty. You finish it standing outside the store, drop the skewer in the bin, and go back to revising the proposal.)",
   });
 })();

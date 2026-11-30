@@ -216,7 +216,71 @@ Object.assign(STORY.events, {
     },
     'route_jiangyu_grave_2': {
       type:'message_batch', delay:1,
-      messages:[{from:'jiangyu', text:'我妹妹，也叫林夏。十四年前的夏天，白血病。小夏，哥带了个人来看你。她跟你一样倔。', then:'route_jiangyu_death_anniv'}]
+      messages:[{from:'jiangyu', text:'我妹妹，也叫林夏。十四年前的夏天，白血病。小夏，哥带了个人来看你。她跟你一样倔。', then:'route_jiangyu_name_beat'}]
+    },
+    /* ===== v0.9.20：江屿线身份摊牌（此前只有隐喻，没有正面说过）=====
+     * 问题：妹妹也叫「林夏」这件事在墓园一口气说完，紧接着就跳到「鼓手忌日」，
+     *       玩家没有位置问出那句「你叫的是谁」；GOOD END 里「她回来了」因此显得像突然和解。
+     * 做法：墓园之后加一个可选择的正面节点——问，就必须逼他给出答案；不问，就把问题留在原地。
+     *       两条支线的落点都是 route_jiangyu_death_anniv，主线长度不变；不参与结局数值（见下方说明）。
+     * 数值：只写三个叙述性 flag——jiangyu_asked（问了）/ jiangyu_clear（1=把边界说清楚，2=先接住他）/ jiangyu_skipped（没问），都不接进 computeEnding。
+     *       原因：GOOD/HIDDEN 的判定已被 v0.9.7 的可达性测试锁死，这里加正负项会连带改三条结局的分布，
+     *       属于另一件事；本轮只补「说过」这件事本身，flag 留给后续内容取用。
+     */
+    'route_jiangyu_name_beat': {
+      type:'message_batch', delay:2,
+      messages:[
+        {from:'narrator', text:'（下山的路他走在前面，一次也没回头。到了墓园门口，他忽然停下来。）'},
+        {from:'jiangyu', text:'……刚才在里面，我喊了你好几次。', choice:{
+          prompt:'你自己也数过了。',
+          options:[
+            {text:'你叫我的时候，叫的是谁？', effects:{affection:{}, flags:{jiangyu_asked:1}, thenEvent:'route_jiangyu_name_ask'}, hint:'把话挑明'},
+            {text:'（把外套披到他肩上，不问）', effects:{affection:{jiangyu:1}, flags:{jiangyu_skipped:1}, thenEvent:'route_jiangyu_name_skip'}}
+          ]
+        }}
+      ]
+    },
+    'route_jiangyu_name_ask': {
+      type:'message_batch', delay:2,
+      messages:[
+        {from:'jiangyu', text:'……我不知道。'},
+        {from:'jiangyu', text:'你进门那天，门口有人喊林夏。我回头比谁都快。'},
+        {from:'jiangyu', text:'后来我喊你，是因为你在。这句我没骗过你。', then:'route_jiangyu_name_ask_2'}
+      ]
+    },
+    'route_jiangyu_name_ask_2': {
+      type:'message_batch', delay:1,
+      messages:[
+        {from:'narrator', text:'（他没有辩解，也没有求你原谅。雾从街口漫过来，把两个人的影子接在一起。）', choice:{
+          prompt:'你要说的那句，已经在嘴边了。',
+          options:[
+            {text:'那就把名字还给她。叫我林夏的时候，看着我的脸。', effects:{affection:{jiangyu:2}, flags:{jiangyu_clear:1}, thenEvent:'route_jiangyu_name_close'}, hint:'把边界说清楚'},
+            {text:'我知道。我不介意。', effects:{affection:{jiangyu:1}, flags:{jiangyu_clear:2}, thenEvent:'route_jiangyu_name_close_soft'}, hint:'先接住他'}
+          ]
+        }}
+      ]
+    },
+    'route_jiangyu_name_close': {
+      type:'message_batch', delay:2,
+      messages:[
+        {from:'jiangyu', text:'……好。'},
+        {from:'jiangyu', text:'林夏。'},
+        {from:'narrator', text:'（他叫得很慢，像第一次念这两个字。你听见他把「她」留在了身后。）', then:'route_jiangyu_death_anniv'}
+      ]
+    },
+    'route_jiangyu_name_close_soft': {
+      type:'message_batch', delay:2,
+      messages:[
+        {from:'jiangyu', text:'你越是这样说，我越不敢叫。'},
+        {from:'narrator', text:'（他把手插回兜里。这句话没说完，也不用说完。）', then:'route_jiangyu_death_anniv'}
+      ]
+    },
+    'route_jiangyu_name_skip': {
+      type:'message_batch', delay:2,
+      messages:[
+        {from:'jiangyu', text:'谢谢。'},
+        {from:'narrator', text:'（外套他披了一半，另一半还给你留着。有些问题不问，它不会消失，只会换个地方待着。）', then:'route_jiangyu_death_anniv'}
+      ]
     },
     'route_jiangyu_death_anniv': {
       type:'advance_day', text:'鼓手忌日', hour:23,

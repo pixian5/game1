@@ -436,6 +436,48 @@ try {
     }
   }
 
+  console.log('== 全站兜底限流（v0.9.20，方案 C）==');
+  {
+    // 两个场景各起一个独立实例：=0 必须等于「回到旧行为」，=3 必须只放 3 条。
+    // 每条用不同的 X-Forwarded-For，模拟「伪造首段即可换 IP」的那种绕法。
+    const cases = [
+      { val: '0', limit: 0, expect: 6, label: '关闭时回到纯按 IP 限流（6 条全落）' },
+      { val: '3', limit: 3, expect: 3, label: '=3 时只放 3 条' },
+    ];
+    for(let i = 0; i < cases.length; i++){
+      const c = cases[i];
+      const PORTG = PORT + 7 + i;
+      const baseG = `http://127.0.0.1:${PORTG}`;
+      const dirG = path.join(TMP, 'global-' + c.val);
+      fs.mkdirSync(dirG, { recursive: true });
+      const childG = spawn(process.execPath, ['--no-warnings', 'server/index.mjs'], {
+        cwd: path.resolve(import.meta.dirname, '..'),
+        env: { ...process.env, NH_PORT: String(PORTG), NH_DB: path.join(dirG, 'game.db'),
+               NH_HOST: '127.0.0.1', NH_ERRORS_TOKEN: '', NH_ERROR_GLOBAL_LIMIT: c.val },
+        stdio: ['ignore', 'pipe', 'pipe']
+      });
+      try {
+        let up = false;
+        for(let k = 0; k < 60; k++){
+          try { const r = await fetch(baseG + '/api/health'); if(r.status === 200){ up = true; break; } } catch(_){}
+          await new Promise(r => setTimeout(r, 100));
+        }
+        ok(`全站限流实例启动（NH_ERROR_GLOBAL_LIMIT=${c.val}）`, up);
+        for(let n = 0; n < 6; n++){
+          await fetch(`${baseG}/api/collect-error?e=${encodeURIComponent('global-probe-' + n)}&v=v0.9.20`, {
+            method: 'POST', headers: { 'X-Forwarded-For': `10.7.0.${n + 1}` }
+          });
+        }
+        const lines = fs.readFileSync(path.join(dirG, 'errors.log'), 'utf8')
+          .split('\n').filter(l => l.includes('e=global-probe-'));
+        eq(c.label, lines.length, c.expect);
+      } finally {
+        childG.kill('SIGTERM');
+        await new Promise(r => setTimeout(r, 200));
+      }
+    }
+  }
+
   console.log('== 账号锁定 ==');
   for(let i = 0; i < 5; i++) await call('/api/auth/login', { method: 'POST', body: { username: 'carol', password: 'wrong1234' } });
   const locked = await call('/api/auth/login', { method: 'POST', body: { username: 'carol', password: 'wrong1234' } });

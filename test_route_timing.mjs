@@ -59,9 +59,12 @@ function boot(day, hour, route){
   clock.flush();
 }
 
-test('TC-INF-01/02 剧情入口加载 345 条且含 01b/01c', () => {
-  // v0.9.13：新增 7 条 day5/day10–12 过渡事件，338 → 345
-  assert.equal(Object.keys(STORY.events).length, 345);
+test('TC-INF-01/02 剧情入口加载 363 条且含 01b/01c', () => {
+  // 这个数字是「剧情文件全加载」的绊线：漏加载一个文件就会变少，宁可每次内容轮手动改，
+  // 也不要改成 >= 之类的软断言（那样漏文件也照样绿）。
+  // v0.9.13：+7 day5/day10–12 过渡事件，338 → 345
+  // v0.9.20：+6 江屿身份摊牌（01f）、+12 day10–12 密度补齐（01d），345 → 363
+  assert.equal(Object.keys(STORY.events).length, 363);
   assert.ok(STORY.events.day5_solo_window, '缺 day5_solo_window（01b 未加载）');
   assert.ok(STORY.events.day7_shenyan_review, '缺 day7_shenyan_review（01c 未加载）');
 });
