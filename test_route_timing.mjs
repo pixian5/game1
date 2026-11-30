@@ -59,13 +59,14 @@ function boot(day, hour, route){
   clock.flush();
 }
 
-test('TC-INF-01/02 剧情入口加载 372 条且含 01b/01c', () => {
+test('TC-INF-01/02 剧情入口加载 380 条且含 01b/01c', () => {
   // 这个数字是「剧情文件全加载」的绊线：漏加载一个文件就会变少，宁可每次内容轮手动改，
   // 也不要改成 >= 之类的软断言（那样漏文件也照样绿）。
   // v0.9.13：+7 day5/day10–12 过渡事件，338 → 345
   // v0.9.20：+6 江屿身份摊牌（01f）、+12 day10–12 密度补齐（01d），345 → 363
   // v0.9.21：+9 第 14 天（01l，四线各 2 段 + 共用收尾），363 → 372
-  assert.equal(Object.keys(STORY.events).length, 372);
+  // v0.9.22：+8 沈砚 BAD 专属第 14 天（01l），372 → 380
+  assert.equal(Object.keys(STORY.events).length, 380);
   assert.ok(STORY.events.day5_solo_window, '缺 day5_solo_window（01b 未加载）');
   assert.ok(STORY.events.day7_shenyan_review, '缺 day7_shenyan_review（01c 未加载）');
 });
@@ -386,4 +387,84 @@ test('TC-D14-07 存档往返：过完的第 14 天留住，进行中的第 14 �
   // 伪造的 ending id 要被丢掉
   const forged = e._sanitizeLoadedState({...JSON.parse(JSON.stringify(e.state)), lastEndingId: 'not_an_ending'});
   assert.equal(forged.lastEndingId, null);
+});
+
+/* ===== v0.9.22：沈砚 BAD END 的第 14 天（专属开场）===== */
+test('TC-D14-08 沈砚 BAD 走专属开场，链尾仍回到同一个结局 id', ()=>{
+  boot(13, 22, 'shenyan');
+  e.state.lastEndingId = 'shenyan_bad';
+  e.state.ended = true;
+  assert.equal(e._day14StartEventId(), 'day14_shenyan_bad');
+  assert.equal(e.enterDay14(), true);
+  assert.ok(e.state.firedEvents['day14_shenyan_bad'], '没派发专属开场');
+  assert.ok(!e.state.firedEvents['day14_shenyan'], '不该同时派发通用开场');
+
+  const seen = [];
+  e.on('ending', x => seen.push(x));
+  e.scheduleEvent('day14_shenyan_bad_close');
+  for(let i = 0; i < 6; i++){ clock.flush(); clock.advance(10000); }
+  assert.equal(e.state.day14Done, true);
+  assert.equal(e.state.ended, true);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].id, 'shenyan_bad', '收尾必须还是原来那个坏结局');
+  assert.equal(seen[0].day14, true);
+});
+
+test('TC-D14-09 只有沈砚 BAD 换开场，其余结局与三条线照旧', ()=>{
+  const pick = (route, ending) => {
+    boot(13, 22, route);
+    e.state.lastEndingId = ending;
+    e.state.ended = true;
+    return e._day14StartEventId();
+  };
+  // 沈砚的另外三个结局仍是共用早晨
+  for(const id of ['shenyan_good','shenyan_normal','shenyan_hidden']){
+    assert.equal(pick('shenyan', id), 'day14_shenyan', id + ' 不该用专属开场');
+  }
+  // 本轮只做沈砚：其它线的 BAD 仍走通用链
+  assert.equal(pick('luci', 'luci_bad'), 'day14_luci');
+  assert.equal(pick('jiangyu', 'jiangyu_bad'), 'day14_jiangyu');
+  assert.equal(pick('solo', 'solo_bad'), 'day14_solo');
+});
+
+test('TC-D14-10 沈砚 BAD 链的每条分支都能走到 day14_finish，且不写非 day14 flag', ()=>{
+  const evt = id => STORY.events[id];
+  const edges = id => {
+    const x = evt(id);
+    assert.ok(x, '缺事件：' + id);
+    const out = [];
+    if(x.then) out.push(x.then);
+    (x.messages || []).forEach(m => {
+      if(m.then) out.push(m.then);
+      ((m.choice && m.choice.options) || []).forEach(o => {
+        const t = o.thenEvent || (o.effects && o.effects.thenEvent);
+        if(t) out.push(t);
+        Object.keys((o.effects && o.effects.flags) || {}).forEach(f => {
+          assert.ok(f.startsWith('day14_'), `${id} 写了非 day14 flag：${f}`);
+        });
+        assert.equal(o.effects && o.effects.affection, undefined, `${id} 不该改好感`);
+      });
+    });
+    return out;
+  };
+  const seen = new Set();
+  const stack = ['day14_shenyan_bad'];
+  let ends = 0;
+  while(stack.length){
+    const id = stack.pop();
+    if(seen.has(id)) continue;
+    seen.add(id);
+    assert.equal(evt(id).trigger, undefined, id + ' 不该有 trigger');
+    const next = edges(id);
+    if(!next.length){
+      assert.equal(evt(id).type, 'after_ending', id + ' 是死路但不是收尾事件');
+      ends++;
+      continue;
+    }
+    next.forEach(n => stack.push(n));
+  }
+  assert.equal(ends, 1, '应当只有 day14_finish 一个出口');
+  assert.ok(seen.has('day14_finish'));
+  // 8 个专属事件 + 与通用链共用的 day14_finish
+  assert.equal(seen.size, 9, '沈砚 BAD 链应为 9 个节点（8 专属 + 共用收尾），实际 ' + seen.size);
 });

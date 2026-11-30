@@ -114,3 +114,81 @@ STORY.events['day14_solo_close'] = {
 STORY.events['day14_finish'] = {
   type:'after_ending', delay:0
 };
+
+/* ===== v0.9.22：沈砚线 BAD END 的第 14 天（专属开场）=====
+ * 问题：v0.9.21 的四线第 14 天是共用的「安静早晨」，沈砚 BAD END（镀金的笼）第二天早上
+ *       他还在裱纸、还说「明天送去装框，你要是有空一起来」——把「你是他的作品」这件事洗掉了。
+ * 做法：只在「路线=shenyan 且 lastEndingId 以 _bad 结尾」时，改用这一条专属链；
+ *       引擎侧只多一个选路函数（_day14StartEventId），不改 ended 的任何闸门，也不碰 computeEnding。
+ * 结构：bad → room（二选一）→ ask/leave 各两拍 → mid → close → day14_finish
+ */
+STORY.events['day14_shenyan_bad'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（第 14 天。你在一张不是床的沙发上醒过来，身上盖着他的外套，领口有松节油的味道。）'},
+    {from:'narrator', text:'（画室没开灯。那幅画已经挂在最里侧的墙上，灯是单独打的，玻璃擦得很干净。）', then:'day14_shenyan_bad_room'}
+  ]
+};
+
+STORY.events['day14_shenyan_bad_room'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'shenyan', text:'醒了。水在桌上，温的。'},
+    {from:'narrator', text:'（他站在梯子上，正把标签钉平。标签上是两个印刷体：林夏。下面是他的名字。）'},
+    {from:'shenyan', text:'今天不用摆姿势。你坐那儿就行。', choice:{
+      prompt:'你要不要开口。',
+      options:[
+        {text:'把标签改了。写我的名字。', effects:{flags:{day14_bad_label:1}, thenEvent:'day14_shenyan_bad_ask'}, hint:'要一个署名'},
+        {text:'我要走了。', effects:{flags:{day14_bad_leave:1}, thenEvent:'day14_shenyan_bad_leave'}, hint:'把门推开'}
+      ]
+    }}
+  ]
+};
+
+STORY.events['day14_shenyan_bad_ask'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'shenyan', text:'标签是我写的。'},
+    {from:'shenyan', text:'字是我的，画是我的，模特也是我的。', then:'day14_shenyan_bad_ask_2'}
+  ]
+};
+
+STORY.events['day14_shenyan_bad_ask_2'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（他说这些的时候没有提高声音，像在讲一幅画的材质。）'},
+    {from:'shenyan', text:'你要是想改，等你有一天画得比我好。', then:'day14_shenyan_bad_mid'}
+  ]
+};
+
+STORY.events['day14_shenyan_bad_leave'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（你把外套叠好放在扶手上。他没拦，只是从梯子上下来，站到门口。）'},
+    {from:'shenyan', text:'外面在下雨。', then:'day14_shenyan_bad_leave_2'}
+  ]
+};
+
+STORY.events['day14_shenyan_bad_leave_2'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'shenyan', text:'你走出去，这画就永远是现在这样。磨砂的。'},
+    {from:'narrator', text:'（他把门让开半步，又停住。你们之间隔着一整个画框的距离。）', then:'day14_shenyan_bad_mid'}
+  ]
+};
+
+STORY.events['day14_shenyan_bad_mid'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（最后他转身，取下一块罩布，把画盖上。动作很轻，像在盖一件易碎的东西。）'},
+    {from:'shenyan', text:'明天我还在这里。', then:'day14_shenyan_bad_close'}
+  ]
+};
+
+STORY.events['day14_shenyan_bad_close'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（你走到楼下，回头看了一眼。那扇窗的灯还亮着，磨砂的，什么也看不见。）'},
+    {from:'narrator', text:'（第 14 天的雨停得很晚。）', then:'day14_finish'}
+  ]
+};

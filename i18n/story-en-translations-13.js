@@ -315,5 +315,50 @@
       "(You peel the tape off, roll it into a ball, and toss it in the box.)",
     "（墙上留下一块比周围浅的方形。光从那里照进来。）":
       "(A paler square is left on the wall. The light comes in through it.)",
+    // ===== v0.9.22：沈砚 BAD END 的第二场早晨 =====
+    "（第 14 天。你在一张不是床的沙发上醒过来，身上盖着他的外套，领口有松节油的味道。）":
+      "(Day 14. You wake on a sofa that isn't a bed, his coat over you, the collar smelling of turpentine.)",
+    "（画室没开灯。那幅画已经挂在最里侧的墙上，灯是单独打的，玻璃擦得很干净。）":
+      "(The studio lights are off. The painting already hangs on the far wall, lit on its own, the glass wiped clean.)",
+    "醒了。水在桌上，温的。":
+      "Awake. Water's on the table. Still warm.",
+    "（他站在梯子上，正把标签钉平。标签上是两个印刷体：林夏。下面是他的名字。）":
+      "(He is on the ladder, pressing a label flat. Two printed characters on it: Lin Xia. His name below.)",
+    "今天不用摆姿势。你坐那儿就行。":
+      "No posing today. Just sit there.",
+    "你要不要开口。":
+      "Do you say something.",
+    "把标签改了。写我的名字。":
+      "Change the label. Put my name on it.",
+    "要一个署名":
+      "Ask for a credit",
+    "我要走了。":
+      "I'm leaving.",
+    "把门推开":
+      "Push the door open",
+    "标签是我写的。":
+      "I wrote the label.",
+    "字是我的，画是我的，模特也是我的。":
+      "The words are mine, the painting is mine, and the model is mine.",
+    "（他说这些的时候没有提高声音，像在讲一幅画的材质。）":
+      "(He says it without raising his voice, the way he'd describe the texture of a canvas.)",
+    "你要是想改，等你有一天画得比我好。":
+      "Change it when you can paint better than I do.",
+    "（你把外套叠好放在扶手上。他没拦，只是从梯子上下来，站到门口。）":
+      "(You fold the coat and leave it on the armrest. He doesn't stop you — just comes down from the ladder and stands in the doorway.)",
+    "外面在下雨。":
+      "It's raining outside.",
+    "你走出去，这画就永远是现在这样。磨砂的。":
+      "Walk out, and the painting stays exactly like this. Frosted.",
+    "（他把门让开半步，又停住。你们之间隔着一整个画框的距离。）":
+      "(He steps half aside, then stops. Between you is the width of a whole frame.)",
+    "（最后他转身，取下一块罩布，把画盖上。动作很轻，像在盖一件易碎的东西。）":
+      "(In the end he turns, takes a dust sheet, and covers the painting. Gently, as if covering something breakable.)",
+    "明天我还在这里。":
+      "I'll still be here tomorrow.",
+    "（你走到楼下，回头看了一眼。那扇窗的灯还亮着，磨砂的，什么也看不见。）":
+      "(Downstairs you look back once. The window is still lit, frosted, showing nothing.)",
+    "（第 14 天的雨停得很晚。）":
+      "(The rain on day 14 stops very late.)",
   });
 })();

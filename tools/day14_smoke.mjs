@@ -27,13 +27,34 @@ function check(name, ok, detail=''){
   else { fails.push(name + (detail ? ' :: ' + detail : '')); console.log('FAIL  ' + name + (detail ? ' :: ' + detail : '')); }
 }
 const wait = ms => page.waitForTimeout(ms);
+// 角色发来的选择会落在会话里（narrator 的才弹模态框），所以要像真人一样先打开那个聊天
 const clickChoice = async () => {
-  const sel = '.chat-opt, #narrator-choice-modal button:not([data-back]), .msg-choice button';
-  if(await page.locator(sel).count()){
-    await page.locator(sel).first().click({ timeout: 3000 }).catch(() => {});
-    return true;
+  const modal = '#narrator-choice-modal button:not([data-back])';
+  if(await page.locator(modal).count()){
+    await page.locator(modal).first().click({ timeout: 3000 }).catch(() => {});
+    return 'modal';
   }
-  return false;
+  if(await page.locator('.chat-opt').count()){
+    await page.locator('.chat-opt').first().click({ timeout: 3000 }).catch(() => {});
+    return 'chat';
+  }
+  const conv = await page.evaluate(() => {
+    const st = window.__neonTest.engine.state;
+    const hit = Object.entries(st.conversations || {}).find(([, c]) => c && c.pendingChoice);
+    return hit ? hit[0] : null;
+  });
+  if(conv){
+    await page.click('[data-app="messages"]').catch(() => {});
+    await wait(250);
+    const sel = `[data-conv="${conv}"]`;
+    if(await page.locator(sel).count()) await page.locator(sel).first().click().catch(() => {});
+    await wait(250);
+    if(await page.locator('.chat-opt').count()){
+      await page.locator('.chat-opt').first().click({ timeout: 3000 }).catch(() => {});
+      return 'conv';
+    }
+  }
+  return null;
 };
 
 await page.goto(BASE + '/index.html', { waitUntil: 'domcontentloaded' });
@@ -44,9 +65,12 @@ const ROUTES = [
   { route: 'luci', ending: 'luci_good' },
   { route: 'jiangyu', ending: 'jiangyu_good' },
   { route: 'solo', ending: 'solo_good' },
+  // v0.9.22：沈砚 BAD 有专属的第 14 天，必须走另一条开场
+  { route: 'shenyan', ending: 'shenyan_bad', startEvent: 'day14_shenyan_bad', forbid: 'day14_shenyan' },
 ];
 
-for(const { route, ending } of ROUTES){
+for(const { route, ending, startEvent, forbid } of ROUTES){
+  const tag = end14 => `[${route}/${end14}]`;
   await page.evaluate(({ route, ending }) => {
     const e = window.__neonTest.engine;
     e.newGame();
@@ -58,8 +82,8 @@ for(const { route, ending } of ROUTES){
   }, { route, ending });
   await wait(600);
 
-  check(`[${route}] 结局屏出现`, await page.locator('#ending-screen.active').count() > 0);
-  check(`[${route}] 「再过一天」可见`, await page.locator('#btn-day14:not([hidden])').count() === 1);
+  check(`${tag(ending)} 结局屏出现`, await page.locator('#ending-screen.active').count() > 0);
+  check(`${tag(ending)} 「再过一天」可见`, await page.locator('#btn-day14:not([hidden])').count() === 1);
   await page.click('#btn-day14');
   await wait(800);
   const after = await page.evaluate(() => ({
@@ -69,20 +93,35 @@ for(const { route, ending } of ROUTES){
     ended: window.__neonTest.engine.state.ended,
     afterEnding: window.__neonTest.engine.state.afterEnding,
   }));
-  check(`[${route}] 回到主屏 + 第 14 天 09:00`, after.screen.includes('home-screen') && after.day === 14 && after.minute === 540, JSON.stringify(after));
-  check(`[${route}] ended 关 / afterEnding 开`, after.ended === false && after.afterEnding === true);
+  check(`${tag(ending)} 回到主屏 + 第 14 天 09:00`, after.screen.includes('home-screen') && after.day === 14 && after.minute === 540, JSON.stringify(after));
+  check(`${tag(ending)} ended 关 / afterEnding 开`, after.ended === false && after.afterEnding === true);
+  if(startEvent){
+    const fired = await page.evaluate(({ startEvent, forbid }) => ({
+      start: !!window.__neonTest.engine.state.firedEvents[startEvent],
+      forbid: forbid ? !!window.__neonTest.engine.state.firedEvents[forbid] : false,
+    }), { startEvent, forbid });
+    check(`${tag(ending)} 走了专属开场且没串到通用开场`, fired.start && !fired.forbid, JSON.stringify(fired));
+  }
 
   let clicked = 0;
-  for(let i = 0; i < 40; i++){
+  // 专属链的选项在第 2 个事件里（前面还有一段旁白要打完），给足打字时间
+  for(let i = 0; i < 90; i++){
     if(await page.locator('#ending-screen.active').count()) break;
     if(await clickChoice()) clicked++;
     await wait(400);
   }
-  check(`[${route}] 点到了选项并收尾`, clicked >= 1 && await page.locator('#ending-screen.active').count() > 0, 'clicked=' + clicked);
+  if(!clicked){
+    const dbg = await page.evaluate(() => {
+      const e = window.__neonTest.engine.state;
+      return { pending: e.pendingMessages.length, fired: Object.keys(e.firedEvents).filter(k => k.startsWith('day14_')) };
+    });
+    console.log('    诊断：' + JSON.stringify(dbg));
+  }
+  check(`${tag(ending)} 点到了选项并收尾`, clicked >= 1 && await page.locator('#ending-screen.active').count() > 0, 'clicked=' + clicked);
   const epi = await page.locator('#ending-epilogue-text').innerText();
-  check(`[${route}] 后日谈多出「第 14 天也已经过去」`, /第 14 天也已经过去/.test(epi));
+  check(`${tag(ending)} 后日谈多出「第 14 天也已经过去」`, /第 14 天也已经过去/.test(epi));
   const st = await page.evaluate(() => ({ done: window.__neonTest.engine.state.day14Done, ended: window.__neonTest.engine.state.ended, id: window.__neonTest.engine.state.lastEndingId }));
-  check(`[${route}] 状态落定且结局 id 未被改`, st.done === true && st.ended === true && st.id === ending, JSON.stringify(st));
+  check(`${tag(ending)} 状态落定且结局 id 未被改`, st.done === true && st.ended === true && st.id === ending, JSON.stringify(st));
 }
 
 // 真结局不给按钮

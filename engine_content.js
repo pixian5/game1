@@ -627,12 +627,23 @@ Object.assign(PhoneEngine.prototype, {
     if(!id || !this.story.endings?.[id]) return false;
     if(id === 'true_ending') return false;          // 真结局的尾声本身就是收束，不再加一天
     if(!this.state.route) return false;
-    return !!this.story.events?.[`day14_${this.state.route}`];
+    return !!this.story.events?.[this._day14StartEventId()];
+  },
+
+  // v0.9.22：第 14 天的开场事件。默认是 day14_<route>；
+  // 某些线的坏结局需要另一场早晨（目前只有沈砚 BAD），存在专属事件时优先用专属。
+  _day14StartEventId(){
+    const route = this.state.route;
+    const id = this.state.lastEndingId || '';
+    if(/_bad$/.test(id)){
+      const bad = `day14_${route}_bad`;
+      if(this.story.events?.[bad]) return bad;
+    }
+    return `day14_${route}`;
   },
 
   enterDay14(){
     if(!this.canEnterDay14()) return false;
-    const route = this.state.route;
     this.state.ended = false;
     this.state.afterEnding = true;
     this.state.day = 14;
@@ -641,7 +652,7 @@ Object.assign(PhoneEngine.prototype, {
     this._scheduledEvents.clear();
     this.emit('timeChange', this.getTime());
     this.emit('stateChange', this.state);
-    this.scheduleEvent(`day14_${route}`);
+    this.scheduleEvent(this._day14StartEventId());
     this.autoSave(true);
     return true;
   },
