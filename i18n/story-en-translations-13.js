@@ -226,5 +226,94 @@
       "(You buy tomatoes and eggs. The pan is new and the oil gets too hot. After eating you wash the bowl, and the room suddenly feels like yours.)",
     "（关东煮的汤有点咸。你站在便利店门口吃完，把签子丢进垃圾桶，回去继续改方案。）":
       "(The oden broth is a little salty. You finish it standing outside the store, drop the skewer in the bin, and go back to revising the proposal.)",
+    // ===== v0.9.21：第 14 天（结局之后的第二天）=====
+    "（第 14 天的雨停在窗沿上。画室比平时早开了半小时——他在裱一张不大的纸。）":
+      "(The rain on day 14 stops against the windowsill. The studio opened half an hour early — he is mounting a small sheet of paper.)",
+    "醒了？水在那个箱子上，凉了。":
+      "Awake? Water's on that box. It's gone cold.",
+    "（他没抬头。纸边被他一点点压平，像在收拾昨天没说完的话。）":
+      "(He doesn't look up. He presses the edge of the paper flat, bit by bit, as if tidying the words he left unsaid yesterday.)",
+    "你要不要让他再说一次。":
+      "Do you want him to say it again.",
+    "刚才那句不算。你看着我说。":
+      "That one doesn't count. Say it looking at me.",
+    "让他重复一遍":
+      "Make him repeat it",
+    "不用了。我记住了。":
+      "No need. I remembered it.",
+    "把话留在昨天":
+      "Leave the words in yesterday",
+    "这张纸昨天夜里返潮了。今天再裱一次。":
+      "This sheet took damp overnight. I'll mount it again today.",
+    "（他说的是纸。你听懂了，也没拆穿。）":
+      "(He means the paper. You understand, and you don't call it out.)",
+    "明天送去装框。你要是有空，一起来。":
+      "It goes to the framer tomorrow. Come along, if you're free.",
+    "（第 14 天，暗房的红灯亮得比往常久。门开了一条缝，他在里面换药水。）":
+      "(Day 14. The darkroom's red light stays on longer than usual. The door is ajar; he is changing the developer inside.)",
+    "进来记得把门关严。光会坏底片。":
+      "Shut the door tight when you come in. Light ruins negatives.",
+    "（显影盘里浮着一张还没定影的相纸，人影模糊得只剩轮廓。）":
+      "(A sheet floats in the tray, not yet fixed. The figure on it has blurred down to an outline.)",
+    "这张要不要现在冲完。":
+      "Do you finish this one now.",
+    "我看看。":
+      "Let me see.",
+    "蹲下去看":
+      "Crouch down and look",
+    "先别冲，等我一起。":
+      "Not yet. Wait for me.",
+    "把这一张留到下午":
+      "Keep this one for the afternoon",
+    "昨天那卷，我只冲出来三张。剩下的……先留着。":
+      "From yesterday's roll I developed three. The rest... I'll keep them for now.",
+    "（他把相纸夹起来，水顺着边角滴回盘里，一滴一滴。）":
+      "(He clips the print up. Water runs down the corner and drips back into the tray, one drop at a time.)",
+    "留着，总比冲坏了强。":
+      "Keeping them beats ruining them.",
+    "（第 14 天早上，雾港没开门。卷帘门拉了一半，他蹲在门口擦杯子。）":
+      "(Morning of day 14. Fog Harbor isn't open. The shutter is half down and he is crouched at the door, wiping glasses.)",
+    "这么早。椅子还在里面，自己搬。":
+      "This early. Chairs are still inside. Get your own.",
+    "（吧台上放着两个杯子，一个已经倒好了，还冒着热气。）":
+      "(Two cups sit on the bar. One is already poured and still steaming.)",
+    "昨晚那句话，你要怎么算。":
+      "What do we do with what you said last night.",
+    "那就是真的。":
+      "Then it was real.",
+    "不给他退路":
+      "Leave him no way back",
+    "我当没听见。":
+      "I'll pretend I didn't hear it.",
+    "先把今天过完":
+      "Get through today first",
+    "今天不开门。就我们俩。":
+      "Closed today. Just us.",
+    "（他把擦干的杯子倒扣在架子上，动作比平时慢。）":
+      "(He sets the dried glass upside down on the rack, slower than usual.)",
+    "明天开。你还会来吗。":
+      "Open tomorrow. Will you still come.",
+    "（第 14 天，展厅开始撤。纸箱堆在门口，墙上还留着没撕干净的胶带。）":
+      "(Day 14. The gallery is coming down. Boxes pile by the door and tape still clings to the walls.)",
+    "我来帮你。别一个人弄，上次你弄到凌晨三点。":
+      "I'll help. Don't do it alone — last time you were at it till three.",
+    "（她把手套戴上，站在梯子下面，等你决定先拆哪面墙。）":
+      "(She pulls on gloves and stands under the ladder, waiting for you to pick the first wall.)",
+    "先拆哪一面。":
+      "Which wall first.",
+    "从最里面那面开始。":
+      "Start with the far wall.",
+    "按顺序来":
+      "Go in order",
+    "先留着主墙，等我想好。":
+      "Leave the main wall. I need to think.",
+    "再拖一天":
+      "Stall one more day",
+    "其实……你要是不想拆，也可以再放两天。":
+      "Actually... if you don't want to take it down, it can stay a couple more days.",
+    "（你把胶带撕下来，卷成一团，扔进纸箱。）":
+      "(You peel the tape off, roll it into a ball, and toss it in the box.)",
+    "（墙上留下一块比周围浅的方形。光从那里照进来。）":
+      "(A paler square is left on the wall. The light comes in through it.)",
   });
 })();

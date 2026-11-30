@@ -27,6 +27,18 @@
       showScreen('lock');
       return;
     }
+    // v0.9.21：第 14 天——从结局屏回到游戏，再过一天
+    const day14Btn = e.target.closest('#btn-day14');
+    if(day14Btn){
+      if(engine.enterDay14()){
+        const restored = afterLoadRefresh();
+        toast('第 14 天');
+        showScreen('home');
+        return;
+      }
+      toast('这一条线没有第 14 天');
+      return;
+    }
     const restartBtn = e.target.closest('[data-action="restart"]');
     if(restartBtn){
       engine.newGame();

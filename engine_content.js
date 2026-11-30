@@ -589,6 +589,9 @@ Object.assign(PhoneEngine.prototype, {
   triggerEnding(endingId){
     const ending = this.story.endings?.[endingId];
     if(this.state.ended || !ending) return false;
+    // v0.9.21：第 14 天进行中不再落结局（否则第 14 天里任何一次结局判定都会把人踢回结局屏）
+    if(this.state.afterEnding) return false;
+    this.state.lastEndingId = endingId;   // v0.9.21：记住是哪一个结局，第 14 天收尾时要原样再落一次
     this.state.ended = true;
     this.state.endingSeen[endingId] = true;
     // v0.5.0（E3）：结局时快照跨周目资产（持久化在 state，读档后点二周目依然可用）
@@ -607,6 +610,55 @@ Object.assign(PhoneEngine.prototype, {
     // 结局是最不能丢失的状态，绕过节流立即落盘。
     this.autoSave(true);
     this.emit('ending', {...ending, id: endingId});  // v0.5.2: 补 id 供 UI 挂 CG 映射
+    return true;
+  },
+
+  /* ===== v0.9.21：第 14 天（结局之后的第二天）=====
+   * 设计取舍：不去动 ended 那 10 处闸门（tick / 路线推进 / day 推进 / 群聊 / 消息投递 / 存档白名单……），
+   * 而是把「结束」和「正在过第 14 天」拆成两个状态：
+   *   ended=true   → 不能推进（原有语义，一字未改）
+   *   afterEnding  → 第 14 天进行中，引擎照常调度，但 triggerEnding 被挡
+   * 好处：17 个结局的可达性与分布不受影响，回滚只需删掉本方法链与两个 state 字段。
+   */
+  canEnterDay14(){
+    if(!this.state.ended) return false;
+    if(this.state.afterEnding || this.state.day14Done) return false;
+    const id = this.state.lastEndingId;
+    if(!id || !this.story.endings?.[id]) return false;
+    if(id === 'true_ending') return false;          // 真结局的尾声本身就是收束，不再加一天
+    if(!this.state.route) return false;
+    return !!this.story.events?.[`day14_${this.state.route}`];
+  },
+
+  enterDay14(){
+    if(!this.canEnterDay14()) return false;
+    const route = this.state.route;
+    this.state.ended = false;
+    this.state.afterEnding = true;
+    this.state.day = 14;
+    this.state.minute = 9 * 60;                     // 第 14 天 09:00
+    this.state.flags.day14_started = 1;
+    this._scheduledEvents.clear();
+    this.emit('timeChange', this.getTime());
+    this.emit('stateChange', this.state);
+    this.scheduleEvent(`day14_${route}`);
+    this.autoSave(true);
+    return true;
+  },
+
+  finishDay14(){
+    if(!this.state.afterEnding) return false;
+    this.state.afterEnding = false;
+    this.state.day14Done = true;
+    this.state.ended = true;
+    this.state.flags.day14_done = 1;
+    this._clearAllTimers();
+    this.emit('stateChange', this.state);
+    this.autoSave(true);
+    // 原样再落一次结局屏，多带一个 day14 标记让 UI 补一行「第 14 天也已经过去」
+    const id = this.state.lastEndingId;
+    const ending = (id && this.story.endings?.[id]) || {};
+    this.emit('ending', {...ending, id, day14: true});
     return true;
   },
 

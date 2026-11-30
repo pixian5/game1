@@ -855,6 +855,11 @@
 
     // v0.9.19：结局页「后日谈」小标题
     "后日谈": "Epilogue",
+    // v0.9.21：第 14 天
+    "再过一天": "One more day",
+    "第 14 天": "Day 14",
+    "（第 14 天也已经过去。）": "(Day 14 is over too.)",
+    "这一条线没有第 14 天": "This route has no day 14",
 
     "{text}\n（{time}）": "{text}\n({time})",
 

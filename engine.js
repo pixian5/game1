@@ -177,6 +177,12 @@ class PhoneEngine {
       route: null,
       // 游戏是否结束
       ended: false,
+      // v0.9.21：第 14 天（结局之后的第二天）
+      // ended 只表示「现在不能推进」，afterEnding 才表示「正在过第 14 天」，
+      // 两者分开是为了不在 10 处 ended 闸门里各加一个 && 条件。
+      lastEndingId: null,
+      afterEnding: false,
+      day14Done: false,
       // 朋友圈动态
       moments: [],
       // 朋友圈互动记录 {momentId: {liked, commented, commentIdx}}
@@ -658,6 +664,10 @@ class PhoneEngine {
       this._addInteraction({id:`route:${eventId}`, type:'route_choice', eventId});
       this.emit('routeChoiceReady', this.story.routeChoice);
       this.emit('stateChange', this.state);
+      return;
+    } else if(evt.type === 'after_ending'){
+      // v0.9.21：第 14 天的链尾——重新落结局（不走 triggerEnding，它已被 ended 挡住）
+      this.finishDay14();
       return;
     } else if(evt.type === 'ending'){
       // 支持动态结局判定：若事件带 _compute，根据 state 计算实际 endingId

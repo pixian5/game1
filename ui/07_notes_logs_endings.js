@@ -75,8 +75,13 @@
     $('ending-text').textContent = _t(ending.text) || '';
     // v0.9.19：后日谈——每个结局配一小段「之后」的短场景，随结局正文一起展示；没有配置就整块隐藏
     const epi = _t(ending.epilogue) || '';
-    $('ending-epilogue-text').textContent = epi;
-    $('ending-epilogue').hidden = !epi;
+    // v0.9.21：第 14 天收尾后再落一次结局屏，正文后面补一句「第 14 天也已经过去」。
+    const day14Line = ending.day14 ? _t('（第 14 天也已经过去。）') : '';
+    $('ending-epilogue-text').textContent = day14Line ? (epi ? `${epi}\n${day14Line}` : day14Line) : epi;
+    $('ending-epilogue').hidden = !(epi || day14Line);
+    // v0.9.21：只有「非真结局 + 还没过第 14 天」才给「再过一天」
+    const day14Btn = $('btn-day14');
+    if(day14Btn) day14Btn.hidden = !(engine.canEnterDay14 && engine.canEnterDay14()) || !!ending.day14;
     const cg = ENDING_CG[ending.id || ''];
     $('ending-cg').src = cg ? `assets/cg/${cg}.jpg` : '';
     $('ending-cg').hidden = !cg;

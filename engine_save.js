@@ -206,6 +206,17 @@ Object.assign(PhoneEngine.prototype, {
     out.day = asInt(source.day, def.day, 1, 999);   // v0.8.6：收紧上限（商业级）
     out.minute = asInt(source.minute, def.minute, 0, 1439);
     out.ended = asBool(source.ended);
+    // v0.9.21：第 14 天的三个字段。ending id 用白名单校验（只认 STORY.endings 里真有的），
+    // 避免存档里塞一个任意字符串把结局屏的文案查空。
+    {
+      const eid = typeof source.lastEndingId === 'string' ? source.lastEndingId : '';
+      out.lastEndingId = (eid && this.story.endings && Object.prototype.hasOwnProperty.call(this.story.endings, eid)) ? eid : null;
+      out.day14Done = asBool(source.day14Done);
+      // 读档时的关键纠偏：存档落在「第 14 天进行中」时，读回来直接回到结局屏（可以再点一次再过一天），
+      // 否则会出现「没结局、也没有任何事件可触发」的死局。
+      out.afterEnding = asBool(source.afterEnding) && !out.day14Done;
+      if(out.afterEnding){ out.afterEnding = false; out.ended = true; out.day14Done = false; }
+    }
     out.route = ['shenyan','luci','jiangyu','solo'].includes(source.route) ? source.route : null;
     // v0.9.7（D2-A′）：被日期门槛拦下的最终抉择要能跨刷新存活
     {

@@ -59,12 +59,13 @@ function boot(day, hour, route){
   clock.flush();
 }
 
-test('TC-INF-01/02 剧情入口加载 363 条且含 01b/01c', () => {
+test('TC-INF-01/02 剧情入口加载 372 条且含 01b/01c', () => {
   // 这个数字是「剧情文件全加载」的绊线：漏加载一个文件就会变少，宁可每次内容轮手动改，
   // 也不要改成 >= 之类的软断言（那样漏文件也照样绿）。
   // v0.9.13：+7 day5/day10–12 过渡事件，338 → 345
   // v0.9.20：+6 江屿身份摊牌（01f）、+12 day10–12 密度补齐（01d），345 → 363
-  assert.equal(Object.keys(STORY.events).length, 363);
+  // v0.9.21：+9 第 14 天（01l，四线各 2 段 + 共用收尾），363 → 372
+  assert.equal(Object.keys(STORY.events).length, 372);
   assert.ok(STORY.events.day5_solo_window, '缺 day5_solo_window（01b 未加载）');
   assert.ok(STORY.events.day7_shenyan_review, '缺 day7_shenyan_review（01c 未加载）');
 });
@@ -279,3 +280,110 @@ if (failures.length){
   for (const f of failures) console.error('\n--- ' + f.name + '\n' + f.err.stack);
   process.exit(1);
 }
+
+/* ===== v0.9.21：第 14 天（再过一天）===== */
+test('TC-D14-01 结局后进第 14 天：ended 关、afterEnding 开、时钟落在 14 日 09:00', ()=>{
+  boot(13, 22, 'shenyan');
+  e.state.lastEndingId = 'shenyan_good';
+  e.state.ended = true;
+  assert.equal(e.canEnterDay14(), true);
+  assert.equal(e.enterDay14(), true);
+  assert.equal(e.state.ended, false);
+  assert.equal(e.state.afterEnding, true);
+  assert.equal(e.state.day14Done, false);
+  assert.equal(e.state.day, 14);
+  assert.equal(e.state.minute, 9 * 60);
+  assert.ok(e.state.firedEvents['day14_shenyan'], '没派发 day14_shenyan');
+});
+
+test('TC-D14-02 链尾重新落结局：ended 回真、day14Done 标记、结局 id 原样不变', ()=>{
+  const seen = [];
+  e.on('ending', x => seen.push(x));
+  e.scheduleEvent('day14_shenyan_close');
+  // 链尾靠 then 的定时派发；虚拟时钟要分几拍前进——每一拍推进时新排的定时器
+  // 是「当前虚拟时刻 + 延迟」，同一拍里不会立刻到期（flush 只跑已到期的）。
+  for(let i = 0; i < 6; i++){ clock.flush(); clock.advance(10000); }
+  assert.equal(e.state.ended, true);
+  assert.equal(e.state.day14Done, true);
+  assert.equal(e.state.afterEnding, false);
+  assert.equal(seen.length, 1, '结局屏应只再落一次');
+  assert.equal(seen[0].id, 'shenyan_good');
+  assert.equal(seen[0].day14, true);
+});
+
+test('TC-D14-03 真结局、无路线、已过第 14 天都不给入口', ()=>{
+  boot(13, 22, 'shenyan');
+  e.state.lastEndingId = 'true_ending';
+  e.state.ended = true;
+  assert.equal(e.canEnterDay14(), false, '真结局不该再加一天');
+
+  boot(13, 22, 'shenyan');
+  e.state.lastEndingId = 'shenyan_good';
+  e.state.ended = true;
+  e.state.day14Done = true;
+  assert.equal(e.canEnterDay14(), false, '已经过一次就不该再来');
+
+  boot(13, 22, null);
+  e.state.lastEndingId = 'solo_good';
+  e.state.ended = true;
+  assert.equal(e.canEnterDay14(), false, '没有路线时没有 day14_solo 的归属');
+});
+
+test('TC-D14-04 第 14 天进行中再触发结局会被挡住', ()=>{
+  boot(13, 22, 'jiangyu');
+  e.state.lastEndingId = 'jiangyu_good';
+  e.state.ended = true;
+  assert.equal(e.enterDay14(), true);
+  assert.equal(e.triggerEnding('jiangyu_bad'), false, '进行中不该被别的结局判定踢回结局屏');
+  assert.equal(e.state.ended, false);
+  assert.equal(e.state.afterEnding, true);
+});
+
+test('TC-D14-05 四线各两段且都汇到共用收尾，选项只写叙述性 flag', ()=>{
+  for(const route of ['shenyan','luci','jiangyu','solo']){
+    const start = STORY.events[`day14_${route}`];
+    const close = STORY.events[`day14_${route}_close`];
+    assert.ok(start && close, `${route} 缺第 14 天事件`);
+    assert.equal(start.trigger, undefined, `${route} 不该有 trigger（否则会被时间扫描重复命中）`);
+    const opts = start.messages[start.messages.length - 1].choice.options;
+    assert.equal(opts.length, 2, `${route} 应有 2 个选项`);
+    for(const o of opts){
+      assert.equal(o.effects.thenEvent, `day14_${route}_close`);
+      assert.equal(o.effects.affection, undefined, '第 14 天不改好感');
+      const flags = Object.keys(o.effects.flags || {});
+      assert.equal(flags.length, 1);
+      assert.ok(flags[0].startsWith('day14_'), '只允许写 day14_* 叙述性 flag');
+    }
+    assert.equal(close.messages[close.messages.length - 1].then, 'day14_finish');
+  }
+  assert.equal(STORY.events.day14_finish.type, 'after_ending');
+});
+
+test('TC-D14-06 day14_* flag 不参与 computeEnding（17 结局分布不动）', ()=>{
+  const base = e.defaultState();
+  base.route = 'shenyan';
+  base.affection = {shenyan: 60, luci: 10, jiangyu: 10, solo: 10};
+  base.flags = {shenyan_truth: 1};
+  const before = STORY.computeEnding(JSON.parse(JSON.stringify(base)), 'shenyan');
+  base.flags.day14_started = 1; base.flags.day14_shenyan_again = 1; base.flags.day14_done = 1;
+  const after = STORY.computeEnding(JSON.parse(JSON.stringify(base)), 'shenyan');
+  assert.equal(after, before, `day14 flag 改变了结局：${before} → ${after}`);
+});
+
+test('TC-D14-07 存档往返：过完的第 14 天留住，进行中的第 14 天读回结局屏', ()=>{
+  // 过完：ended + day14Done + lastEndingId 都要留在存档里
+  const finished = e._sanitizeLoadedState({...JSON.parse(JSON.stringify(e.state)), ended: true, day14Done: true, afterEnding: false, lastEndingId: 'shenyan_good'});
+  assert.equal(finished.ended, true);
+  assert.equal(finished.day14Done, true);
+  assert.equal(finished.lastEndingId, 'shenyan_good');
+
+  // 进行中：读回来必须回到结局屏，而不是「没结局也没事件」的死局
+  const midway = e._sanitizeLoadedState({...JSON.parse(JSON.stringify(e.state)), ended: false, day14Done: false, afterEnding: true, lastEndingId: 'shenyan_good'});
+  assert.equal(midway.ended, true, '进行中读档要回到已结局状态');
+  assert.equal(midway.afterEnding, false);
+  assert.equal(midway.day14Done, false, '可以再点一次再过一天');
+
+  // 伪造的 ending id 要被丢掉
+  const forged = e._sanitizeLoadedState({...JSON.parse(JSON.stringify(e.state)), lastEndingId: 'not_an_ending'});
+  assert.equal(forged.lastEndingId, null);
+});

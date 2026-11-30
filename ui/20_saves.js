@@ -50,6 +50,13 @@
     currentDateScene = null;
     if(screens.dateScene) screens.dateScene.classList.remove('active');
     if(screens.nightmare) screens.nightmare.classList.remove('active');
+    // v0.9.21：读回「已经落过结局」的存档时直接回到结局屏。
+    // 旧版本这里是个死局：ended=true、没有事件、也没有任何入口，玩家只能干看着手机界面。
+    if(engine.state && engine.state.ended && engine.state.lastEndingId){
+      const e = (STORY.endings || {})[engine.state.lastEndingId] || {};
+      engine.emit('ending', {...e, id: engine.state.lastEndingId, day14: !!engine.state.day14Done});
+      return false;
+    }
     return restorePendingUi();
   }
   function renderSaves(){
