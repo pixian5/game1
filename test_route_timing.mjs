@@ -59,14 +59,15 @@ function boot(day, hour, route){
   clock.flush();
 }
 
-test('TC-INF-01/02 剧情入口加载 380 条且含 01b/01c', () => {
+test('TC-INF-01/02 剧情入口加载 404 条且含 01b/01c', () => {
   // 这个数字是「剧情文件全加载」的绊线：漏加载一个文件就会变少，宁可每次内容轮手动改，
   // 也不要改成 >= 之类的软断言（那样漏文件也照样绿）。
   // v0.9.13：+7 day5/day10–12 过渡事件，338 → 345
   // v0.9.20：+6 江屿身份摊牌（01f）、+12 day10–12 密度补齐（01d），345 → 363
   // v0.9.21：+9 第 14 天（01l，四线各 2 段 + 共用收尾），363 → 372
   // v0.9.22：+8 沈砚 BAD 专属第 14 天（01l），372 → 380
-  assert.equal(Object.keys(STORY.events).length, 380);
+  // v0.9.23：+24 陆辞 / 江屿 / 独行 BAD 专属第 14 天（各 8），380 → 404
+  assert.equal(Object.keys(STORY.events).length, 404);
   assert.ok(STORY.events.day5_solo_window, '缺 day5_solo_window（01b 未加载）');
   assert.ok(STORY.events.day7_shenyan_review, '缺 day7_shenyan_review（01c 未加载）');
 });
@@ -410,24 +411,34 @@ test('TC-D14-08 沈砚 BAD 走专属开场，链尾仍回到同一个结局 id',
   assert.equal(seen[0].day14, true);
 });
 
-test('TC-D14-09 只有沈砚 BAD 换开场，其余结局与三条线照旧', ()=>{
+test('TC-D14-09 四条线的 BAD 都换专属开场，好 / 普通 / 隐藏结局仍走共用早晨', ()=>{
   const pick = (route, ending) => {
     boot(13, 22, route);
     e.state.lastEndingId = ending;
     e.state.ended = true;
     return e._day14StartEventId();
   };
-  // 沈砚的另外三个结局仍是共用早晨
+  // 四条线的 BAD：各走各的专属链
+  assert.equal(pick('shenyan', 'shenyan_bad'), 'day14_shenyan_bad');
+  assert.equal(pick('luci', 'luci_bad'), 'day14_luci_bad');
+  assert.equal(pick('jiangyu', 'jiangyu_bad'), 'day14_jiangyu_bad');
+  assert.equal(pick('solo', 'solo_bad'), 'day14_solo_bad');
+  // 同一批线的其它结局仍是共用早晨
   for(const id of ['shenyan_good','shenyan_normal','shenyan_hidden']){
     assert.equal(pick('shenyan', id), 'day14_shenyan', id + ' 不该用专属开场');
   }
-  // 本轮只做沈砚：其它线的 BAD 仍走通用链
-  assert.equal(pick('luci', 'luci_bad'), 'day14_luci');
-  assert.equal(pick('jiangyu', 'jiangyu_bad'), 'day14_jiangyu');
-  assert.equal(pick('solo', 'solo_bad'), 'day14_solo');
+  for(const id of ['luci_good','luci_normal','luci_hidden']){
+    assert.equal(pick('luci', id), 'day14_luci', id + ' 不该用专属开场');
+  }
+  for(const id of ['jiangyu_good','jiangyu_normal','jiangyu_hidden']){
+    assert.equal(pick('jiangyu', id), 'day14_jiangyu', id + ' 不该用专属开场');
+  }
+  for(const id of ['solo_good','solo_normal','solo_hidden','true_ending']){
+    assert.equal(pick('solo', id), 'day14_solo', id + ' 不该用专属开场');
+  }
 });
 
-test('TC-D14-10 沈砚 BAD 链的每条分支都能走到 day14_finish，且不写非 day14 flag', ()=>{
+test('TC-D14-10 四条 BAD 链的每条分支都能走到 day14_finish，且不写非 day14 flag', ()=>{
   const evt = id => STORY.events[id];
   const edges = id => {
     const x = evt(id);
@@ -447,24 +458,31 @@ test('TC-D14-10 沈砚 BAD 链的每条分支都能走到 day14_finish，且不�
     });
     return out;
   };
-  const seen = new Set();
-  const stack = ['day14_shenyan_bad'];
-  let ends = 0;
-  while(stack.length){
-    const id = stack.pop();
-    if(seen.has(id)) continue;
-    seen.add(id);
-    assert.equal(evt(id).trigger, undefined, id + ' 不该有 trigger');
-    const next = edges(id);
-    if(!next.length){
-      assert.equal(evt(id).type, 'after_ending', id + ' 是死路但不是收尾事件');
-      ends++;
-      continue;
+  for(const [start, label] of [
+    ['day14_shenyan_bad', '沈砚'],
+    ['day14_luci_bad', '陆辞'],
+    ['day14_jiangyu_bad', '江屿'],
+    ['day14_solo_bad', '独行线'],
+  ]){
+    const seen = new Set();
+    const stack = [start];
+    let ends = 0;
+    while(stack.length){
+      const id = stack.pop();
+      if(seen.has(id)) continue;
+      seen.add(id);
+      assert.equal(evt(id).trigger, undefined, id + ' 不该有 trigger');
+      const next = edges(id);
+      if(!next.length){
+        assert.equal(evt(id).type, 'after_ending', `${label}的 ${id} 是死路但不是收尾事件`);
+        ends++;
+        continue;
+      }
+      next.forEach(n => stack.push(n));
     }
-    next.forEach(n => stack.push(n));
+    assert.equal(ends, 1, `${label}应当只有 day14_finish 一个出口`);
+    assert.ok(seen.has('day14_finish'), label + ' 没有汇回共用收尾');
+    // 8 个专属事件 + 与通用链共用的 day14_finish
+    assert.equal(seen.size, 9, `${label} BAD 链应为 9 个节点（8 专属 + 共用收尾），实际 ${seen.size}`);
   }
-  assert.equal(ends, 1, '应当只有 day14_finish 一个出口');
-  assert.ok(seen.has('day14_finish'));
-  // 8 个专属事件 + 与通用链共用的 day14_finish
-  assert.equal(seen.size, 9, '沈砚 BAD 链应为 9 个节点（8 专属 + 共用收尾），实际 ' + seen.size);
 });

@@ -192,3 +192,226 @@ STORY.events['day14_shenyan_bad_close'] = {
     {from:'narrator', text:'（第 14 天的雨停得很晚。）', then:'day14_finish'}
   ]
 };
+
+/* ===== v0.9.23：陆辞 / 江屿 / 独行线 BAD END 的第 14 天 =====
+ * 与沈砚（v0.9.22）同一套做法：引擎的 _day14StartEventId() 只按「结局 id 以 _bad 结尾 + 专属事件存在」
+ * 选路，因此这一轮**不需要改引擎**，只把三条专属链补上，写好即生效，没写就自动回落通用早晨。
+ * 结构统一：bad（两拍）→ room（三拍 + 二选一）→ 两个分支各两拍 → mid（两拍）→ close（两拍）→ day14_finish
+ * 约束统一：全程无 trigger、只写 day14_* 叙述性 flag、不改好感、两条分支都汇回共用收尾。
+ */
+
+// —— 陆辞：他走了，留下一卷没冲的底片（对应《未送出的底片》）——
+STORY.events['day14_luci_bad'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（第 14 天。暗房的门锁着，钥匙还在脚垫下面，位置一点没变。）'},
+    {from:'narrator', text:'（红灯没开。显影盘是干的，盘底留着一圈药水干掉的白印。）', then:'day14_luci_bad_room'}
+  ]
+};
+
+STORY.events['day14_luci_bad_room'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（工作台上压着一个牛皮纸袋。上面是他的字：这一卷，我没冲。）'},
+    {from:'luci', text:'这条是昨天设的定时。你看到的时候，我大概已经在车上了。'},
+    {from:'narrator', text:'（你的杯子在旁边，洗干净的，倒扣着。杯底的水还没干。）', choice:{
+      prompt:'你要不要冲这一卷。',
+      options:[
+        {text:'冲。我想看看他拍了什么。', effects:{flags:{day14_luci_bad_develop:1}, thenEvent:'day14_luci_bad_develop'}, hint:'把红灯打开'},
+        {text:'不冲。原样收进抽屉。', effects:{flags:{day14_luci_bad_keep:1}, thenEvent:'day14_luci_bad_keep'}, hint:'让它保持没发生'}
+      ]
+    }}
+  ]
+};
+
+STORY.events['day14_luci_bad_develop'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（你锁上门，关了灯。红灯亮起来的时候，暗房里只剩下你一个人的影子。）'},
+    {from:'narrator', text:'（药水是新配的。他连这个都替你想好了。）', then:'day14_luci_bad_develop_2'}
+  ]
+};
+
+STORY.events['day14_luci_bad_develop_2'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（第一张浮出来，你就知道不用再往下看了——每一张都是你。等公交的、低着头的、没睡醒的。）'},
+    {from:'narrator', text:'（最后一张的背面有铅笔字，很轻：我练了九年的告白，最终输给了一句再见。）', then:'day14_luci_bad_mid'}
+  ]
+};
+
+STORY.events['day14_luci_bad_keep'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（你把纸袋放进抽屉最里面，压在一叠旧相纸下面，推到推不动为止。）'},
+    {from:'narrator', text:'（外面有人敲门。是隔壁的住户，问你有没有看见他搬走。）', then:'day14_luci_bad_keep_2'}
+  ]
+};
+
+STORY.events['day14_luci_bad_keep_2'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（你说没有。门关上以后，暗房里安静得能听见冰箱的压缩机。）'},
+    {from:'narrator', text:'（你把杯子拿起来，看了看，又倒扣回原来的位置。）', then:'day14_luci_bad_mid'}
+  ]
+};
+
+STORY.events['day14_luci_bad_mid'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（中午，你拨了一次他的号码。听筒里说：您拨打的号码是空号。）'},
+    {from:'narrator', text:'（你没有拨第二次。）', then:'day14_luci_bad_close'}
+  ]
+};
+
+STORY.events['day14_luci_bad_close'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（走之前，你把钥匙放回脚垫下面，和昨天一样的位置。）'},
+    {from:'narrator', text:'（第 14 天，暗房的红灯一次也没有亮过。）', then:'day14_finish'}
+  ]
+};
+
+// —— 江屿：酒吧关了，他在搬东西，但已经不在等你了（对应《最后一首歌》）——
+STORY.events['day14_jiangyu_bad'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（第 14 天，雾港的卷帘门拉到底。招牌卸下来了，靠在墙边，字朝里。）'},
+    {from:'narrator', text:'（台阶上的烟灰缸还在，烟头被雨泡开了，浮着一层黄。）', then:'day14_jiangyu_bad_room'}
+  ]
+};
+
+STORY.events['day14_jiangyu_bad_room'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（门没锁。里面有人在量尺寸——新租客准备开一家便利店。）'},
+    {from:'narrator', text:'（吧台上的酒全没了，杯垫收进一个纸箱，箱子上写着「杂物」。）'},
+    {from:'jiangyu', text:'来拿杯子？在纸箱里，自己翻。', choice:{
+      prompt:'你要不要开口。',
+      options:[
+        {text:'那台点唱机，你要带走吗。', effects:{flags:{day14_jiangyu_bad_buy:1}, thenEvent:'day14_jiangyu_bad_buy'}, hint:'问一句多的'},
+        {text:'嗯。拿完就走。', effects:{flags:{day14_jiangyu_bad_cup:1}, thenEvent:'day14_jiangyu_bad_cup'}, hint:'只拿自己的东西'}
+      ]
+    }}
+  ]
+};
+
+STORY.events['day14_jiangyu_bad_buy'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（他直起腰，看了一眼墙角那台点唱机。）'},
+    {from:'jiangyu', text:'老板的。你要，跟他说。', then:'day14_jiangyu_bad_buy_2'}
+  ]
+};
+
+STORY.events['day14_jiangyu_bad_buy_2'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（他说完就往后面走，走到一半停住，没有回头。）'},
+    {from:'jiangyu', text:'林夏。那天那句，不是气话。', then:'day14_jiangyu_bad_mid'}
+  ]
+};
+
+STORY.events['day14_jiangyu_bad_cup'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（你在纸箱里翻到自己的杯子。杯底有一圈洗不掉的茶渍。）'},
+    {from:'jiangyu', text:'拿走吧。放这儿也是扔。', then:'day14_jiangyu_bad_cup_2'}
+  ]
+};
+
+STORY.events['day14_jiangyu_bad_cup_2'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（你用纸巾把杯子包起来，放进包里。）'},
+    {from:'jiangyu', text:'以后别来了。这儿的歌，唱完了。', then:'day14_jiangyu_bad_mid'}
+  ]
+};
+
+STORY.events['day14_jiangyu_bad_mid'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（你走到门外。招牌上的「雾港」被拆成两半，靠在垃圾桶边上。）'},
+    {from:'narrator', text:'（你在对话框里打了一行字，看了很久，删掉了。）', then:'day14_jiangyu_bad_close'}
+  ]
+};
+
+STORY.events['day14_jiangyu_bad_close'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（新租客把卷帘门拉下来，锁上。你在门外站了一会儿，雨停了。）'},
+    {from:'narrator', text:'（第 14 天，雾港的灯没有再亮。）', then:'day14_finish'}
+  ]
+};
+
+// —— 独行线：展厅撤空，三个没回的号码（对应《空房间》）——
+STORY.events['day14_solo_bad'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（第 14 天。展厅只开了应急的那排灯，地板上留着展台压出来的四个方块。）'},
+    {from:'narrator', text:'（你把最后一箱画册封上，胶带的声音在空房间里很响。）', then:'day14_solo_bad_room'}
+  ]
+};
+
+STORY.events['day14_solo_bad_room'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（手机在口袋里震了三次。苏苏一条，陆辞一条，江屿一条，都是昨夜发的。）'},
+    {from:'narrator', text:'（苏苏：撤完跟我说一声。陆辞：一张照片，空展厅的窗外。江屿：一段十七秒的语音。）'},
+    {from:'narrator', text:'（你没有点开语音。屏幕自己暗下去。）', choice:{
+      prompt:'你要不要回一条。',
+      options:[
+        {text:'回苏苏：我没事。', effects:{flags:{day14_solo_bad_reply:1}, thenEvent:'day14_solo_bad_reply'}, hint:'至少回一个人'},
+        {text:'一条都不回，先把钥匙交了。', effects:{flags:{day14_solo_bad_silent:1}, thenEvent:'day14_solo_bad_silent'}, hint:'先把事情做完'}
+      ]
+    }}
+  ]
+};
+
+STORY.events['day14_solo_bad_reply'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（你打了「我没事」三个字，看了很久，才按发送。）'},
+    {from:'narrator', text:'（苏苏几乎立刻回：你在展厅？我过来。）', then:'day14_solo_bad_reply_2'}
+  ]
+};
+
+STORY.events['day14_solo_bad_reply_2'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（你说不用。她回了一个「好」，后面跟着三个点，没有下文。）'},
+    {from:'narrator', text:'（你把手机扣在箱子上，屏幕朝下。）', then:'day14_solo_bad_mid'}
+  ]
+};
+
+STORY.events['day14_solo_bad_silent'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（你把三个对话框都划掉了，语音没有点开。）'},
+    {from:'narrator', text:'（物业的人在门口等钥匙，手里的登记表被风吹得翻页。）', then:'day14_solo_bad_silent_2'}
+  ]
+};
+
+STORY.events['day14_solo_bad_silent_2'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（你把钥匙交出去，签了字。他说，你脸色不太好。你说没事，昨晚没睡。）'},
+    {from:'narrator', text:'（门在身后合上，锁舌落下去的声音很干脆。）', then:'day14_solo_bad_mid'}
+  ]
+};
+
+STORY.events['day14_solo_bad_mid'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（你在大厅的台阶上坐了一会儿。玻璃门里映着你自己，后面是一整片空展厅。）'},
+    {from:'narrator', text:'（霓城的灯一盏一盏亮起来，没有一盏是为这个展厅亮的。）', then:'day14_solo_bad_close'}
+  ]
+};
+
+STORY.events['day14_solo_bad_close'] = {
+  type:'message_batch', delay:1,
+  messages:[
+    {from:'narrator', text:'（你站起来，拍掉裤子上的灰。手机还剩百分之九的电。）'},
+    {from:'narrator', text:'（第 14 天，你一个人走完了回住处的那条路。）', then:'day14_finish'}
+  ]
+};

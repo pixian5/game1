@@ -67,6 +67,10 @@ const ROUTES = [
   { route: 'solo', ending: 'solo_good' },
   // v0.9.22：沈砚 BAD 有专属的第 14 天，必须走另一条开场
   { route: 'shenyan', ending: 'shenyan_bad', startEvent: 'day14_shenyan_bad', forbid: 'day14_shenyan' },
+  // v0.9.23：陆辞 / 江屿 / 独行线的 BAD 也各有专属开场
+  { route: 'luci', ending: 'luci_bad', startEvent: 'day14_luci_bad', forbid: 'day14_luci' },
+  { route: 'jiangyu', ending: 'jiangyu_bad', startEvent: 'day14_jiangyu_bad', forbid: 'day14_jiangyu' },
+  { route: 'solo', ending: 'solo_bad', startEvent: 'day14_solo_bad', forbid: 'day14_solo' },
 ];
 
 for(const { route, ending, startEvent, forbid } of ROUTES){

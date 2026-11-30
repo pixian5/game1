@@ -360,5 +360,137 @@
       "(Downstairs you look back once. The window is still lit, frosted, showing nothing.)",
     "（第 14 天的雨停得很晚。）":
       "(The rain on day 14 stops very late.)",
+
+    // ===== v0.9.23：陆辞 / 江屿 / 独行线 BAD END 的第二场早晨 =====
+    "（第 14 天。暗房的门锁着，钥匙还在脚垫下面，位置一点没变。）":
+      "(Day 14. The darkroom door is locked. The key is still under the mat, in exactly the same spot.)",
+    "（红灯没开。显影盘是干的，盘底留着一圈药水干掉的白印。）":
+      "(The red light is off. The developing trays are dry, each with a pale ring where the chemicals dried.)",
+    "（工作台上压着一个牛皮纸袋。上面是他的字：这一卷，我没冲。）":
+      "(A brown paper envelope lies on the workbench. His handwriting on it: This roll, I didn't develop.)",
+    "这条是昨天设的定时。你看到的时候，我大概已经在车上了。":
+      "This was scheduled yesterday. By the time you read it, I'm probably already on the bus.",
+    "（你的杯子在旁边，洗干净的，倒扣着。杯底的水还没干。）":
+      "(Your cup is beside it, washed, upside down. The water underneath hasn't dried yet.)",
+    "你要不要冲这一卷。":
+      "Do you develop this roll.",
+    "冲。我想看看他拍了什么。":
+      "Develop it. I want to see what he shot.",
+    "把红灯打开":
+      "Turn on the red light",
+    "不冲。原样收进抽屉。":
+      "Don't. Put it away as it is.",
+    "让它保持没发生":
+      "Let it stay undeveloped",
+    "（你锁上门，关了灯。红灯亮起来的时候，暗房里只剩下你一个人的影子。）":
+      "(You lock the door and kill the lights. When the red light comes on, yours is the only shadow in the darkroom.)",
+    "（药水是新配的。他连这个都替你想好了。）":
+      "(The chemicals are freshly mixed. He thought even this through for you.)",
+    "（第一张浮出来，你就知道不用再往下看了——每一张都是你。等公交的、低着头的、没睡醒的。）":
+      "(The first print surfaces and you know there's no need to look further — every frame is you. Waiting for a bus. Head down. Not yet awake.)",
+    "（最后一张的背面有铅笔字，很轻：我练了九年的告白，最终输给了一句再见。）":
+      "(On the back of the last one, faint pencil: Nine years of rehearsing a confession, lost to a single goodbye.)",
+    "（你把纸袋放进抽屉最里面，压在一叠旧相纸下面，推到推不动为止。）":
+      "(You put the envelope at the back of the drawer, under a stack of old paper, and push it until it won't go further.)",
+    "（外面有人敲门。是隔壁的住户，问你有没有看见他搬走。）":
+      "(A knock. The neighbor, asking if you saw him move out.)",
+    "（你说没有。门关上以后，暗房里安静得能听见冰箱的压缩机。）":
+      "(You say no. After the door closes, the darkroom is quiet enough to hear the fridge compressor.)",
+    "（你把杯子拿起来，看了看，又倒扣回原来的位置。）":
+      "(You pick up the cup, look at it, and set it back upside down where it was.)",
+    "（中午，你拨了一次他的号码。听筒里说：您拨打的号码是空号。）":
+      "(At noon you dial his number once. The line says: the number you have dialed is no longer in service.)",
+    "（你没有拨第二次。）":
+      "(You don't dial twice.)",
+    "（走之前，你把钥匙放回脚垫下面，和昨天一样的位置。）":
+      "(Before leaving, you put the key back under the mat, in the same spot as yesterday.)",
+    "（第 14 天，暗房的红灯一次也没有亮过。）":
+      "(On day 14, the red light in the darkroom never came on.)",
+    "（第 14 天，雾港的卷帘门拉到底。招牌卸下来了，靠在墙边，字朝里。）":
+      "(Day 14. The shutter at Fog Harbor is all the way down. The sign is off, leaning against the wall, its letters facing in.)",
+    "（台阶上的烟灰缸还在，烟头被雨泡开了，浮着一层黄。）":
+      "(The ashtray is still on the step, the butts soaked open by rain, a yellow film on top.)",
+    "（门没锁。里面有人在量尺寸——新租客准备开一家便利店。）":
+      "(The door isn't locked. Someone inside is measuring — the new tenant is opening a convenience store.)",
+    "（吧台上的酒全没了，杯垫收进一个纸箱，箱子上写着「杂物」。）":
+      "(The bottles are gone from the bar. The coasters are in a cardboard box marked Misc.)",
+    "来拿杯子？在纸箱里，自己翻。":
+      "Here for your cup? It's in the box. Dig it out yourself.",
+    "那台点唱机，你要带走吗。":
+      "That jukebox — are you taking it?",
+    "问一句多的":
+      "Ask one question too many",
+    "嗯。拿完就走。":
+      "Yeah. I'll take it and go.",
+    "只拿自己的东西":
+      "Take only what's yours",
+    "（他直起腰，看了一眼墙角那台点唱机。）":
+      "(He straightens up and glances at the jukebox in the corner.)",
+    "老板的。你要，跟他说。":
+      "The owner's. You want it, ask him.",
+    "（他说完就往后面走，走到一半停住，没有回头。）":
+      "(He heads for the back, stops halfway, doesn't turn around.)",
+    "林夏。那天那句，不是气话。":
+      "Lin Xia. What I said that night — it wasn't said in anger.",
+    "（你在纸箱里翻到自己的杯子。杯底有一圈洗不掉的茶渍。）":
+      "(You find your cup in the box. A tea stain at the bottom that won't wash out.)",
+    "拿走吧。放这儿也是扔。":
+      "Take it. Leaving it here is the same as throwing it out.",
+    "（你用纸巾把杯子包起来，放进包里。）":
+      "(You wrap the cup in a napkin and put it in your bag.)",
+    "以后别来了。这儿的歌，唱完了。":
+      "Don't come here anymore. The songs here are done.",
+    "（你走到门外。招牌上的「雾港」被拆成两半，靠在垃圾桶边上。）":
+      "(You step outside. The name Fog Harbor has been split in two and leans against the trash bin.)",
+    "（你在对话框里打了一行字，看了很久，删掉了。）":
+      "(You type a line into the chat, look at it a long time, and delete it.)",
+    "（新租客把卷帘门拉下来，锁上。你在门外站了一会儿，雨停了。）":
+      "(The new tenant pulls the shutter down and locks it. You stand outside a while. The rain has stopped.)",
+    "（第 14 天，雾港的灯没有再亮。）":
+      "(On day 14, the lights at Fog Harbor didn't come on again.)",
+    "（第 14 天。展厅只开了应急的那排灯，地板上留着展台压出来的四个方块。）":
+      "(Day 14. Only the emergency row of lights is on in the gallery; four squares pressed into the floor where the plinths stood.)",
+    "（你把最后一箱画册封上，胶带的声音在空房间里很响。）":
+      "(You seal the last box of catalogs. The tape sounds very loud in the empty room.)",
+    "（手机在口袋里震了三次。苏苏一条，陆辞一条，江屿一条，都是昨夜发的。）":
+      "(Your phone buzzes three times in your pocket. One from Susu, one from Lu Ci, one from Jiang Yu — all sent last night.)",
+    "（苏苏：撤完跟我说一声。陆辞：一张照片，空展厅的窗外。江屿：一段十七秒的语音。）":
+      "(Susu: tell me when the takedown's done. Lu Ci: a photo, out the window of the empty gallery. Jiang Yu: a seventeen-second voice message.)",
+    "（你没有点开语音。屏幕自己暗下去。）":
+      "(You don't open the voice message. The screen dims on its own.)",
+    "你要不要回一条。":
+      "Do you answer one.",
+    "回苏苏：我没事。":
+      "Reply to Susu: I'm fine.",
+    "至少回一个人":
+      "Answer at least one person",
+    "一条都不回，先把钥匙交了。":
+      "Answer none. Hand in the keys first.",
+    "先把事情做完":
+      "Finish the job first",
+    "（你打了「我没事」三个字，看了很久，才按发送。）":
+      "(You type I'm fine, look at it for a long time, then hit send.)",
+    "（苏苏几乎立刻回：你在展厅？我过来。）":
+      "(Susu answers almost at once: You're at the gallery? I'm coming.)",
+    "（你说不用。她回了一个「好」，后面跟着三个点，没有下文。）":
+      "(You say there's no need. She replies okay, then three dots, and nothing more.)",
+    "（你把手机扣在箱子上，屏幕朝下。）":
+      "(You set the phone face down on the box.)",
+    "（你把三个对话框都划掉了，语音没有点开。）":
+      "(You swipe all three chats away. The voice message stays unopened.)",
+    "（物业的人在门口等钥匙，手里的登记表被风吹得翻页。）":
+      "(The building manager waits at the door for the keys, the sign-out sheet flapping in the wind.)",
+    "（你把钥匙交出去，签了字。他说，你脸色不太好。你说没事，昨晚没睡。）":
+      "(You hand over the keys and sign. He says you look pale. You say it's nothing, you didn't sleep.)",
+    "（门在身后合上，锁舌落下去的声音很干脆。）":
+      "(The door closes behind you, the bolt dropping with a clean click.)",
+    "（你在大厅的台阶上坐了一会儿。玻璃门里映着你自己，后面是一整片空展厅。）":
+      "(You sit on the steps of the lobby for a while. The glass door holds your reflection, and behind it the whole empty gallery.)",
+    "（霓城的灯一盏一盏亮起来，没有一盏是为这个展厅亮的。）":
+      "(The lights of Neon City come on one by one. Not one of them is for this gallery.)",
+    "（你站起来，拍掉裤子上的灰。手机还剩百分之九的电。）":
+      "(You stand and brush the dust off your trousers. The phone has nine percent left.)",
+    "（第 14 天，你一个人走完了回住处的那条路。）":
+      "(On day 14, you walk the road home alone.)",
   });
 })();
