@@ -622,7 +622,8 @@ Object.assign(PhoneEngine.prototype, {
    */
   canEnterDay14(){
     if(!this.state.ended) return false;
-    if(this.state.afterEnding || this.state.day14Done) return false;
+    // v0.9.25：过完第 15 天以后，第 14 天也不许再进（否则「再过一天」可以无限刷）
+    if(this.state.afterEnding || this.state.day14Done || this.state.day15Done) return false;
     const id = this.state.lastEndingId;
     if(!id || !this.story.endings?.[id]) return false;
     if(id === 'true_ending') return false;          // 真结局的尾声本身就是收束，不再加一天
@@ -646,6 +647,7 @@ Object.assign(PhoneEngine.prototype, {
     if(!this.canEnterDay14()) return false;
     this.state.ended = false;
     this.state.afterEnding = true;
+    this.state.afterEndingDay = 14;                 // v0.9.25：收尾时据此决定落哪一天
     this.state.day = 14;
     this.state.minute = 9 * 60;                     // 第 14 天 09:00
     this.state.flags.day14_started = 1;
@@ -660,6 +662,7 @@ Object.assign(PhoneEngine.prototype, {
   finishDay14(){
     if(!this.state.afterEnding) return false;
     this.state.afterEnding = false;
+    this.state.afterEndingDay = 0;
     this.state.day14Done = true;
     this.state.ended = true;
     this.state.flags.day14_done = 1;
@@ -670,6 +673,69 @@ Object.assign(PhoneEngine.prototype, {
     const id = this.state.lastEndingId;
     const ending = (id && this.story.endings?.[id]) || {};
     this.emit('ending', {...ending, id, day14: true});
+    return true;
+  },
+
+  /* ===== v0.9.25：第 15 天（结局之后的第三天）=====
+   * 和 v0.9.22 的 day14 选路同一套思路：只按「结局 id 后缀 + 专属事件存在」决定开场，
+   * 不改 ended 的十处闸门，也不碰 computeEnding。
+   * 与第 14 天的关系：必须先过完第 14 天（day14Done），过完第 15 天（day15Done）之后按钮不再出现。
+   */
+  canEnterDay15(){
+    if(!this.state.ended) return false;
+    if(this.state.afterEnding || this.state.day15Done) return false;
+    if(!this.state.day14Done) return false;         // 第 15 天必须接在第 14 天后面
+    const id = this.state.lastEndingId;
+    if(!id || !this.story.endings?.[id]) return false;
+    if(id === 'true_ending') return false;          // 真结局不给第三天
+    if(!this.state.route) return false;
+    return !!this.story.events?.[this._day15StartEventId()];
+  },
+
+  // UI 只有一个按钮：先给第 14 天，过完再给第 15 天
+  canEnterNextDay(){
+    return this.canEnterDay14() || this.canEnterDay15();
+  },
+
+  _day15StartEventId(){
+    const route = this.state.route;
+    const id = this.state.lastEndingId || '';
+    if(/_bad$/.test(id)){
+      const bad = `day15_${route}_bad`;
+      if(this.story.events?.[bad]) return bad;
+    }
+    return `day15_${route}`;
+  },
+
+  enterDay15(){
+    if(!this.canEnterDay15()) return false;
+    this.state.ended = false;
+    this.state.afterEnding = true;
+    this.state.afterEndingDay = 15;
+    this.state.day = 15;
+    this.state.minute = 9 * 60;                     // 第 15 天 09:00
+    this.state.flags.day15_started = 1;
+    this._scheduledEvents.clear();
+    this.emit('timeChange', this.getTime());
+    this.emit('stateChange', this.state);
+    this.scheduleEvent(this._day15StartEventId());
+    this.autoSave(true);
+    return true;
+  },
+
+  finishDay15(){
+    if(!this.state.afterEnding) return false;
+    this.state.afterEnding = false;
+    this.state.afterEndingDay = 0;
+    this.state.day15Done = true;
+    this.state.ended = true;
+    this.state.flags.day15_done = 1;
+    this._clearAllTimers();
+    this.emit('stateChange', this.state);
+    this.autoSave(true);
+    const id = this.state.lastEndingId;
+    const ending = (id && this.story.endings?.[id]) || {};
+    this.emit('ending', {...ending, id, day15: true});
     return true;
   },
 

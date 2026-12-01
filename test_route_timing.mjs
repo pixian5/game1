@@ -59,7 +59,7 @@ function boot(day, hour, route){
   clock.flush();
 }
 
-test('TC-INF-01/02 剧情入口加载 404 条且含 01b/01c', () => {
+test('TC-INF-01/02 剧情入口加载 415 条且含 01b/01c', () => {
   // 这个数字是「剧情文件全加载」的绊线：漏加载一个文件就会变少，宁可每次内容轮手动改，
   // 也不要改成 >= 之类的软断言（那样漏文件也照样绿）。
   // v0.9.13：+7 day5/day10–12 过渡事件，338 → 345
@@ -67,7 +67,8 @@ test('TC-INF-01/02 剧情入口加载 404 条且含 01b/01c', () => {
   // v0.9.21：+9 第 14 天（01l，四线各 2 段 + 共用收尾），363 → 372
   // v0.9.22：+8 沈砚 BAD 专属第 14 天（01l），372 → 380
   // v0.9.23：+24 陆辞 / 江屿 / 独行 BAD 专属第 14 天（各 8），380 → 404
-  assert.equal(Object.keys(STORY.events).length, 404);
+  // v0.9.25：+11 第 15 天（沈砚通用 5 + 沈砚 BAD 5 + 共用 day15_finish），404 → 415
+  assert.equal(Object.keys(STORY.events).length, 415);
   assert.ok(STORY.events.day5_solo_window, '缺 day5_solo_window（01b 未加载）');
   assert.ok(STORY.events.day7_shenyan_review, '缺 day7_shenyan_review（01c 未加载）');
 });
@@ -275,6 +276,152 @@ test('TC-GATE-03 被门槛拦下的最终抉择随存档往返', () => {
     assert.equal(e.load('slot3'), true);
     assert.deepEqual(e.state.pendingFinale, held);
   } finally { STORY.finaleGate = null; }
+});
+
+
+/* ===== v0.9.25：第 15 天（结局之后的第三天）===== */
+const cloneState = () => JSON.parse(JSON.stringify(e.state));
+function bootDay15(ending='shenyan_good', route='shenyan'){
+  boot(14, 22, route);
+  e.state.ended = true;
+  e.state.afterEnding = false;
+  e.state.afterEndingDay = 0;
+  e.state.day14Done = true;
+  e.state.day15Done = false;
+  e.state.lastEndingId = ending;
+}
+
+test('TC-D15-01 第 15 天必须接在第 14 天之后，过完就不再给', ()=>{
+  bootDay15();
+  e.state.day14Done = false;
+  assert.equal(e.canEnterDay15(), false, '没过第 14 天不该能进第 15 天');
+  assert.equal(e.canEnterNextDay(), true, '这时按钮应该指向第 14 天');
+
+  bootDay15();
+  assert.equal(e.canEnterDay15(), true);
+
+  bootDay15();
+  e.state.day15Done = true;
+  assert.equal(e.canEnterDay15(), false, '过完第 15 天不该再进');
+  assert.equal(e.canEnterDay14(), false, '过完第 15 天也不该退回第 14 天');
+  assert.equal(e.canEnterNextDay(), false, '按钮必须彻底消失');
+
+  bootDay15('true_ending');
+  assert.equal(e.canEnterDay15(), false, '真结局不给第三天');
+});
+
+test('TC-D15-02 第 15 天选路：沈砚 BAD 走专属，其它结局走通用；没内容的线不给进', ()=>{
+  const pick = (ending, route='shenyan') => {
+    bootDay15(ending, route);
+    return e._day15StartEventId();
+  };
+  for(const id of ['shenyan_good','shenyan_normal','shenyan_hidden']){
+    assert.equal(pick(id), 'day15_shenyan', id + ' 应该走通用第 15 天');
+  }
+  assert.equal(pick('shenyan_bad'), 'day15_shenyan_bad');
+
+  // 其它三条线还没有第 15 天内容：选路会返回 id，但 canEnterDay15 必须挡住
+  for(const [route, ending] of [['luci','luci_good'],['jiangyu','jiangyu_good'],['solo','solo_good']]){
+    bootDay15(ending, route);
+    assert.equal(e.canEnterDay15(), false, route + ' 没有第 15 天事件时不该放行');
+  }
+});
+
+test('TC-D15-03 沈砚两条第 15 天链：无 trigger、单出口、只写 day15 flag', ()=>{
+  const evt = id => STORY.events[id];
+  const edges = id => {
+    const x = evt(id);
+    assert.ok(x, '缺事件：' + id);
+    const out = [];
+    if(x.then) out.push(x.then);
+    (x.messages || []).forEach(m => {
+      if(m.then) out.push(m.then);
+      ((m.choice && m.choice.options) || []).forEach(o => {
+        const t = o.thenEvent || (o.effects && o.effects.thenEvent);
+        if(t) out.push(t);
+        Object.keys((o.effects && o.effects.flags) || {}).forEach(f => {
+          assert.ok(f.startsWith('day15_'), `${id} 写了非 day15 flag：${f}`);
+        });
+        assert.equal(o.effects && o.effects.affection, undefined, `${id} 不该改好感`);
+      });
+    });
+    return out;
+  };
+  for(const [start, label] of [['day15_shenyan','沈砚通用'], ['day15_shenyan_bad','沈砚 BAD']]){
+    const seen = new Set();
+    const stack = [start];
+    let ends = 0;
+    while(stack.length){
+      const id = stack.pop();
+      if(seen.has(id)) continue;
+      seen.add(id);
+      assert.equal(evt(id).trigger, undefined, id + ' 不该有 trigger');
+      const next = edges(id);
+      if(!next.length){
+        assert.equal(evt(id).type, 'after_ending', `${label}的 ${id} 是死路但不是收尾事件`);
+        ends++;
+        continue;
+      }
+      next.forEach(n => stack.push(n));
+    }
+    assert.equal(ends, 1, `${label}应当只有 day15_finish 一个出口`);
+    assert.ok(seen.has('day15_finish'), label + ' 没有汇回共用收尾');
+    // 5 个专属事件 + 共用 day15_finish
+    assert.equal(seen.size, 6, `${label} 第 15 天链应为 6 个节点（5 专属 + 共用收尾），实际 ${seen.size}`);
+  }
+});
+
+test('TC-D15-04 进第 15 天、走完收尾：day15Done、结局 id 不变、按钮消失', ()=>{
+  bootDay15();
+  assert.equal(e.enterDay15(), true);
+  assert.equal(e.state.day, 15);
+  assert.equal(e.state.minute, 9 * 60);
+  assert.equal(e.state.afterEndingDay, 15);
+  assert.ok(e.state.firedEvents['day15_shenyan'], '没派发第 15 天开场');
+  assert.ok(!e.state.firedEvents['day15_shenyan_bad']);
+
+  const seen = [];
+  e.on('ending', x => seen.push(x));
+  e.scheduleEvent('day15_shenyan_close');
+  for(let i = 0; i < 6; i++){ clock.flush(); clock.advance(10000); }
+  assert.equal(e.state.day15Done, true);
+  assert.equal(e.state.ended, true);
+  assert.equal(e.state.afterEndingDay, 0);
+  assert.equal(seen.length, 1, '结局屏只该落一次');
+  assert.equal(seen[0].id, 'shenyan_good', '收尾必须还是原来那个结局');
+  assert.equal(seen[0].day15, true);
+  assert.equal(seen[0].day14, undefined);
+  assert.equal(e.canEnterNextDay(), false, '两天都过完后按钮必须消失');
+});
+
+test('TC-D15-05 存档往返：第 15 天进行中回结局屏，老存档（只有 day14Done）仍能进第 15 天', ()=>{
+  bootDay15();
+  // 过完第 15 天：两个 Done 都留住
+  const finished = e._sanitizeLoadedState({...cloneState(), ended: true, day14Done: true, day15Done: true, afterEnding: false, afterEndingDay: 0});
+  assert.equal(finished.day14Done, true);
+  assert.equal(finished.day15Done, true);
+
+  // 第 15 天进行中：读回来回结局屏，但 day14Done 不能被清掉（否则会退回第 14 天）
+  e.state.ended = false;
+  e.state.afterEnding = true;
+  e.state.afterEndingDay = 15;
+  const midway = e._sanitizeLoadedState(cloneState());
+  assert.equal(midway.ended, true);
+  assert.equal(midway.afterEnding, false);
+  assert.equal(midway.day14Done, true, '第 15 天进行中读档不能退回第 14 天');
+  assert.equal(midway.day15Done, false);
+  e.state = midway;
+  assert.equal(e.canEnterDay15(), true, '读回后应该还能再点一次「再往后一天」');
+
+  // 老存档：完全没有 day15 字段
+  const legacy = cloneState();
+  delete legacy.day15Done;
+  delete legacy.afterEndingDay;
+  const oldSave = e._sanitizeLoadedState(legacy);
+  assert.equal(oldSave.day15Done, false);
+  assert.equal(oldSave.afterEndingDay, 0);
+  e.state = oldSave;
+  assert.equal(e.canEnterDay15(), true, '只过完第 14 天的老存档必须能进第 15 天');
 });
 
 console.log('\n' + pass + ' passed, ' + failures.length + ' failed');

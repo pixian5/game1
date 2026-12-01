@@ -56,8 +56,9 @@ out.swControlled = await page.evaluate(() => !!(navigator.serviceWorker && navig
 // v0.9.24：把「四条线的坏结局第 14 天」变成线上可核对的标记。
 // 背景：这些内容是纯数据，部署时 bundle.js 没换、或换了旧的，页面照样能开，玩家只是看不到新早晨；
 // 光看版本号不够（版本号在 index.html 与 /api/health 里，bundle 可能是旧的）。
-// 这里直接在被服务的 bundle 文本里找开场事件与三组分支 flag，缺一个就记进 failed。
-const DAY14_BAD_MARKERS = [
+// 这里直接在被服务的 bundle 文本里找开场事件与分支 flag，缺一个就记进 failed。
+// v0.9.25：第 15 天的两条沈砚链也纳入同一份清单。
+const CONTENT_MARKERS = [
   'day14_shenyan_bad',
   'day14_luci_bad_develop',
   'day14_luci_bad_keep',
@@ -65,6 +66,8 @@ const DAY14_BAD_MARKERS = [
   'day14_jiangyu_bad_cup',
   'day14_solo_bad_reply',
   'day14_solo_bad_silent',
+  'day15_shenyan',
+  'day15_shenyan_bad',
 ];
 out.storySync = null;
 out.bundle = null;
@@ -80,9 +83,9 @@ if (bundleSrc) {
       out.bundle = { url: new URL(bundleSrc, BASE).href, size: buf.length, hash: hash.slice(0, 16), localHash: localHash && localHash.slice(0, 16), match: localHash ? hash === localHash : null };
       const text = buf.toString('utf8');
       const found = {};
-      for (const m of DAY14_BAD_MARKERS) found[m] = text.includes(m);
-      const missing = DAY14_BAD_MARKERS.filter(m => !found[m]);
-      out.storySync = { checked: DAY14_BAD_MARKERS.length, markers: found, missing, ok: missing.length === 0 };
+      for (const m of CONTENT_MARKERS) found[m] = text.includes(m);
+      const missing = CONTENT_MARKERS.filter(m => !found[m]);
+      out.storySync = { checked: CONTENT_MARKERS.length, markers: found, missing, ok: missing.length === 0 };
     }
   } catch (_) {}
 }
@@ -148,7 +151,8 @@ try {
     healthMatch: healthVersion && out.localVersion ? healthVersion === out.localVersion : null,
     readmeMatch: declared && healthVersion ? declared === healthVersion : null,
     // v0.9.24：版本对得上、内容却是旧的，是这个项目最容易漏的一种「假同步」——这里一并报出来
-    badDay14: out.storySync ? { ok: out.storySync.ok, missing: out.storySync.missing } : null,
+    // v0.9.25：标记清单扩到第 15 天，字段名从 badDay14 改成 contentMarkers
+    contentMarkers: out.storySync ? { ok: out.storySync.ok, missing: out.storySync.missing } : null,
   };
 } catch (_) { out.versionSync = null; }
 

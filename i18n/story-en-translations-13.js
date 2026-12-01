@@ -492,5 +492,71 @@
       "(You stand and brush the dust off your trousers. The phone has nine percent left.)",
     "（第 14 天，你一个人走完了回住处的那条路。）":
       "(On day 14, you walk the road home alone.)",
+
+    // ===== v0.9.25：第 15 天（沈砚 good/normal/hidden 合用 + BAD 专属）=====
+    "（第 15 天。装框店在巷子最里面，卷帘门刚开一半，老板蹲在门口抽烟。）":
+      "(Day 15. The frame shop is at the back of an alley. The shutter is half up and the owner is squatting at the door, smoking.)",
+    "（画用毯子包着，靠在墙边。他站在旁边，没有催。）":
+      "(The painting is wrapped in a blanket, leaning against the wall. He stands beside it, not rushing you.)",
+    "（老板把毯子掀开一角，看了很久，烟忘了弹。）":
+      "(The owner lifts a corner of the blanket and looks for a long time, forgetting to flick his ash.)",
+    "（「这画的是谁？」他问。）":
+      "(Who is this? he asks.)",
+    "（沈砚看了你一眼，没有立刻回答。）":
+      "(Shen Yan glances at you and doesn't answer at once.)",
+    "你要不要先开口。":
+      "Do you speak first.",
+    "让他说。":
+      "Let him say it.",
+    "把这句话交给他":
+      "Leave this line to him",
+    "我自己说。":
+      "I'll say it myself.",
+    "先报自己的名字":
+      "Say your own name first",
+    "这是林夏。":
+      "This is Lin Xia.",
+    "（老板点点头，说画得好，人也站在旁边呢。他没有再补一句「我的模特」。）":
+      "(The owner nods and says it's well painted — and the person is standing right here. He doesn't add my model.)",
+    "（「是我。」你说。）":
+      "(It's me, you say.)",
+    "她叫林夏。":
+      "Her name is Lin Xia.",
+    "（老板量了尺寸，问挂在哪面墙。沈砚说，她自己决定。）":
+      "(The owner measures it and asks which wall it will hang on. Shen Yan says, she decides.)",
+    "（你接过单子，在落款那一栏签了自己的名字。）":
+      "(You take the slip and sign your own name on the line for the client.)",
+    "（第 15 天。画室空出一面墙，钉子还留在上面，画昨天被取走了。）":
+      "(Day 15. A wall in the studio stands empty, the nail still in it. The painting was taken away yesterday.)",
+    "（买家的地址压在桌上。他把车钥匙放在地址旁边，没有拦你。）":
+      "(The buyer's address is held down on the desk. He sets the car keys beside it and doesn't stop you.)",
+    "（买家的客厅很大，画挂在壁炉上方，灯打得比画室里还讲究。）":
+      "(The buyer's living room is large. The painting hangs above the fireplace, lit more carefully than in the studio.)",
+    "（标签是一块铜牌，刻着他的名字和年份。没有你。）":
+      "(The label is a brass plate engraved with his name and the year. Not yours.)",
+    "（他站在旁边，像在等你说点什么。）":
+      "(He stands beside you, as if waiting for you to say something.)",
+    "你要不要看完。":
+      "Do you look your fill.",
+    "看完再走。":
+      "Look, then leave.",
+    "在画前多站一会儿":
+      "Stand before it a little longer",
+    "现在就走。":
+      "Leave now.",
+    "不在别人家里停":
+      "Don't linger in someone else's house",
+    "（你在画前站了很久。画里的你比现在年轻，眼睛看着画外的某个地方。）":
+      "(You stand before it for a long time. The you in the painting is younger, eyes on something outside the frame.)",
+    "（收藏家过来握手，说沈先生很少画人。你说，我知道。）":
+      "(The collector comes over to shake hands, saying Mr. Shen rarely paints people. You say, I know.)",
+    "（你转身往外走。他在门口叫了一声你的名字，你没有回头。）":
+      "(You turn and walk out. He calls your name at the door. You don't look back.)",
+    "（门厅的镜子照出你，也照出客厅里那幅画的一角。）":
+      "(The hallway mirror holds you, and a corner of the painting in the living room.)",
+    "标签可以改。":
+      "The label can be changed.",
+    "（你看着那行字，看了一会儿，把对话框删掉了。）":
+      "(You look at the line for a while, then delete the conversation.)",
   });
 })();

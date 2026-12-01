@@ -76,12 +76,23 @@
     // v0.9.19：后日谈——每个结局配一小段「之后」的短场景，随结局正文一起展示；没有配置就整块隐藏
     const epi = _t(ending.epilogue) || '';
     // v0.9.21：第 14 天收尾后再落一次结局屏，正文后面补一句「第 14 天也已经过去」。
-    const day14Line = ending.day14 ? _t('（第 14 天也已经过去。）') : '';
-    $('ending-epilogue-text').textContent = day14Line ? (epi ? `${epi}\n${day14Line}` : day14Line) : epi;
-    $('ending-epilogue').hidden = !(epi || day14Line);
-    // v0.9.21：只有「非真结局 + 还没过第 14 天」才给「再过一天」
-    const day14Btn = $('btn-day14');
-    if(day14Btn) day14Btn.hidden = !(engine.canEnterDay14 && engine.canEnterDay14()) || !!ending.day14;
+    // v0.9.25：第 15 天同理，补的是「第 15 天也已经过去」。
+    const dayLine = ending.day15 ? _t('（第 15 天也已经过去。）') : ending.day14 ? _t('（第 14 天也已经过去。）') : '';
+    $('ending-epilogue-text').textContent = dayLine ? (epi ? `${epi}\n${dayLine}` : dayLine) : epi;
+    $('ending-epilogue').hidden = !(epi || dayLine);
+    // v0.9.25：只有一个按钮。还没过第 14 天时是「再过一天」，过完第 14 天变成「再往后一天」，
+    // 过完第 15 天按钮彻底消失（canEnterNextDay 两边都为 false）。
+    const nextBtn = $('btn-day14');
+    if(nextBtn){
+      const canNext = !!(engine.canEnterNextDay && engine.canEnterNextDay()) && !ending.day14 && !ending.day15;
+      nextBtn.hidden = !canNext;
+      if(canNext){
+        const label = engine.state.day14Done ? '再往后一天' : '再过一天';
+        const span = nextBtn.querySelector('[data-i18n]') || nextBtn;
+        span.setAttribute('data-i18n', label);
+        span.textContent = _t(label);
+      }
+    }
     const cg = ENDING_CG[ending.id || ''];
     $('ending-cg').src = cg ? `assets/cg/${cg}.jpg` : '';
     $('ending-cg').hidden = !cg;

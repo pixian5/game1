@@ -860,6 +860,9 @@
     "第 14 天": "Day 14",
     "（第 14 天也已经过去。）": "(Day 14 is over too.)",
     "这一条线没有第 14 天": "This route has no day 14",
+    "再往后一天": "One more day after that",
+    "第 15 天": "Day 15",
+    "（第 15 天也已经过去。）": "(Day 15 is over too.)",
 
     "{text}\n（{time}）": "{text}\n({time})",
 

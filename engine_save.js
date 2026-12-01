@@ -212,10 +212,24 @@ Object.assign(PhoneEngine.prototype, {
       const eid = typeof source.lastEndingId === 'string' ? source.lastEndingId : '';
       out.lastEndingId = (eid && this.story.endings && Object.prototype.hasOwnProperty.call(this.story.endings, eid)) ? eid : null;
       out.day14Done = asBool(source.day14Done);
-      // 读档时的关键纠偏：存档落在「第 14 天进行中」时，读回来直接回到结局屏（可以再点一次再过一天），
+      // v0.9.25：第 15 天的两个字段。没做过第 14 天就不可能有第 15 天，这条不变量在读档时兜住。
+      out.day15Done = asBool(source.day15Done) && out.day14Done;
+      // afterEndingDay 只认 0 / 14 / 15，老存档没有这个字段时按 0 处理（下面的纠偏会按 afterEnding 推断）
+      const extraDay = asInt(source.afterEndingDay, 0, 0, 15);
+      out.afterEndingDay = extraDay === 15 ? 15 : extraDay === 14 ? 14 : 0;
+      // 读档时的关键纠偏：存档落在「额外日进行中」时，读回来直接回到结局屏（可以再点一次），
       // 否则会出现「没结局、也没有任何事件可触发」的死局。
-      out.afterEnding = asBool(source.afterEnding) && !out.day14Done;
-      if(out.afterEnding){ out.afterEnding = false; out.ended = true; out.day14Done = false; }
+      out.afterEnding = asBool(source.afterEnding);
+      if(out.afterEnding){
+        const wasDay15 = out.afterEndingDay === 15;
+        out.afterEnding = false;
+        out.ended = true;
+        out.afterEndingDay = 0;
+        if(wasDay15){ out.day14Done = true; out.day15Done = false; }
+        else { out.day14Done = false; }
+      } else {
+        out.afterEndingDay = 0;
+      }
     }
     out.route = ['shenyan','luci','jiangyu','solo'].includes(source.route) ? source.route : null;
     // v0.9.7（D2-A′）：被日期门槛拦下的最终抉择要能跨刷新存活

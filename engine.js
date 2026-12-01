@@ -182,7 +182,9 @@ class PhoneEngine {
       // 两者分开是为了不在 10 处 ended 闸门里各加一个 && 条件。
       lastEndingId: null,
       afterEnding: false,
+      afterEndingDay: 0,        // v0.9.25：0=不在额外日；14 / 15=正在过哪一天
       day14Done: false,
+      day15Done: false,
       // 朋友圈动态
       moments: [],
       // 朋友圈互动记录 {momentId: {liked, commented, commentIdx}}
@@ -667,7 +669,9 @@ class PhoneEngine {
       return;
     } else if(evt.type === 'after_ending'){
       // v0.9.21：第 14 天的链尾——重新落结局（不走 triggerEnding，它已被 ended 挡住）
-      this.finishDay14();
+      // v0.9.25：第 15 天共用同一个 after_ending 类型，按 afterEndingDay 决定落哪一天
+      if(this.state.afterEndingDay === 15) this.finishDay15();
+      else this.finishDay14();
       return;
     } else if(evt.type === 'ending'){
       // 支持动态结局判定：若事件带 _compute，根据 state 计算实际 endingId

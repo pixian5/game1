@@ -54,7 +54,7 @@
     // 旧版本这里是个死局：ended=true、没有事件、也没有任何入口，玩家只能干看着手机界面。
     if(engine.state && engine.state.ended && engine.state.lastEndingId){
       const e = (STORY.endings || {})[engine.state.lastEndingId] || {};
-      engine.emit('ending', {...e, id: engine.state.lastEndingId, day14: !!engine.state.day14Done});
+      engine.emit('ending', {...e, id: engine.state.lastEndingId, day14: !!engine.state.day14Done, day15: !!engine.state.day15Done});
       return false;
     }
     return restorePendingUi();

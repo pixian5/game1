@@ -30,9 +30,12 @@
     // v0.9.21：第 14 天——从结局屏回到游戏，再过一天
     const day14Btn = e.target.closest('#btn-day14');
     if(day14Btn){
-      if(engine.enterDay14()){
-        const restored = afterLoadRefresh();
-        toast('第 14 天');
+      // v0.9.25：同一个按钮先给第 14 天、过完再给第 15 天
+      const toDay15 = !!(engine.canEnterDay15 && engine.canEnterDay15());
+      const entered = toDay15 ? engine.enterDay15() : engine.enterDay14();
+      if(entered){
+        afterLoadRefresh();
+        toast(toDay15 ? '第 15 天' : '第 14 天');
         showScreen('home');
         return;
       }
