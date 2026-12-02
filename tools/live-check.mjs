@@ -71,6 +71,10 @@ const CONTENT_MARKERS = [
   // v0.9.26：第 15 天第二期（陆辞通用 + BAD）
   'day15_luci',
   'day15_luci_bad',
+  // v0.9.27：第 15 天第三期（江屿通用 + BAD + 独行）
+  'day15_jiangyu',
+  'day15_jiangyu_bad',
+  'day15_solo',
 ];
 out.storySync = null;
 out.bundle = null;

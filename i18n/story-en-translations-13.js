@@ -621,5 +621,76 @@
       "(That night, your phone buzzes. It's the studio's pickup reminder: You have one roll of film waiting.)",
     "（你看着那行字，没有回复。）":
       "(You look at the line for a while, and don't reply.)",
+    // ===== v0.9.27：第 15 天（江屿 good/normal/hidden 合用 + BAD 专属 + 独行线）=====
+    "（第 15 天。雾港的卷帘门拉到一半，门口堆着拆下来的吧台板。）":
+      "(Day 15. The shutter at Fog Harbor is half up, and the dismantled bar counter lies in pieces by the door.)",
+    "（隔壁便利店今天开业，花篮一直摆到台阶上。他蹲在门口，往一块新木牌上拧螺丝。）":
+      "(The convenience store next door opens today, its flower baskets spilling down the steps. He squats at the door, driving screws into a new wooden sign.)",
+    "（木牌上刻着「雾港·排练室」，漆还没干。他让你帮忙扶一下。）":
+      "(The sign reads \"Fog Harbor · Rehearsal Room.\" The paint is still wet. He asks you to hold it steady.)",
+    "（便利店店员端来两杯试喝的咖啡，说以后就是邻居了。）":
+      "(The store clerk brings over two sample coffees and says you'll be neighbors from now on.)",
+    "（他接过咖啡，问你要不要加糖。）":
+      "(He takes the coffee and asks if you want sugar.)",
+    "先做哪一件。":
+      "Which comes first.",
+    "先挂牌子。":
+      "Hang the sign first.",
+    "把牌子扶正":
+      "Hold the sign straight",
+    "先喝咖啡。":
+      "Drink the coffee first.",
+    "接过来喝一口":
+      "Take it and have a sip",
+    "（你把牌子扶正，他拧上最后一颗螺丝。卷帘门被推上去，里面空了，但灯全亮着。）":
+      "(You hold the sign straight while he drives the last screw. The shutter goes up. The room is empty, but every light is on.)",
+    "以后不卖酒了。排练，谁来都行。":
+      "No more liquor. Rehearsals. Anyone's welcome.",
+    "（你接过咖啡，烫得换了一只手。他笑了一下，把螺丝先放下。）":
+      "(You take the coffee, hot enough to make you switch hands. He smiles and sets the screwdriver down.)",
+    "（店员问牌子要不要挂在门口。他说，挂，今天就挂。）":
+      "(The clerk asks if the sign should go up outside. He says yes, today.)",
+    "（中午，便利店的开业广播响了三遍。他站在门口，没有把卷帘门拉下来。）":
+      "(At noon the store's opening announcement plays three times. He stands in the doorway and doesn't pull the shutter down.)",
+    "明天也开。":
+      "Open tomorrow too.",
+    "（第 15 天。雾港的招牌靠在墙边，字朝里。点唱机昨天被拉走了。）":
+      "(Day 15. The Fog Harbor sign leans against the wall, its lettering turned inward. The jukebox was hauled away yesterday.)",
+    "（新租客在量门宽，准备装便利店的灯箱。他站在台阶上，手里是一串钥匙。）":
+      "(The new tenant measures the doorway for a convenience-store light box. He stands on the steps with a ring of keys.)",
+    "（钥匙一把一把从环上卸下来：卷帘门、后门、仓库。卸到最后一把，他停了一下。）":
+      "(He takes the keys off the ring one by one: shutter, back door, storeroom. At the last one, he pauses.)",
+    "（店员问他要不要留一把。）":
+      "(The clerk asks if he wants to keep one.)",
+    "最后一把怎么办。":
+      "What about the last one.",
+    "留着。":
+      "Keep it.",
+    "万一还有东西没拿":
+      "In case something's still inside",
+    "都交了吧。":
+      "Hand them all over.",
+    "一把也不留":
+      "Not a single one",
+    "（他把最后一把放回口袋，说万一还有东西没拿。其实仓库昨天就清空了。）":
+      "(He puts the last key back in his pocket, saying he might have left something. The storeroom was cleared out yesterday.)",
+    "（新租客给灯箱通上电，白光落在他脸上，他眯了一下眼。）":
+      "(The new tenant powers up the light box. White light falls across his face, and he squints.)",
+    "（他把整串钥匙放进新租客手里，说卷帘门有点卡，往上抬的时候要托一下。）":
+      "(He puts the whole ring in the new tenant's hand, says the shutter sticks and needs a lift when you raise it.)",
+    "（新租客说谢谢。他说不客气，像在说别人的事。）":
+      "(The new tenant thanks him. He says you're welcome, as if talking about someone else.)",
+    "（你走出两条街，手机响了一声。是他发来的：钥匙交了。）":
+      "(Two streets away, your phone buzzes. A message from him: Keys handed over.)",
+    "（你站在便利店门口，听见里面在放一首很吵的歌。）":
+      "(You stand outside the convenience store and hear a very loud song playing inside.)",
+    "（第 15 天。展厅在布下一场展，门口堆着别人拆下来的展板。）":
+      "(Day 15. The gallery is setting up its next show, other people's dismantled panels stacked by the door.)",
+    "（物业让你今天把储物柜里的纸箱拿走。）":
+      "(Building management tells you to clear the box out of your locker today.)",
+    "（箱子里是旧展签、一卷胶带、半包名片。你把写着自己名字的那张留在柜子里。）":
+      "(Inside: old exhibition labels, a roll of tape, half a box of business cards. You leave the one with your name in the locker.)",
+    "（出门时，新展的灯正好亮起来。你站在台阶下看了一会儿，走了。）":
+      "(On your way out, the new show's lights come on. You stand below the steps for a while, then go.)",
   });
 })();
