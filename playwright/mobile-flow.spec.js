@@ -1,13 +1,17 @@
 const { test, expect } = require('@playwright/test');
 
-// v0.9.36：390×844 移动端全流程回归。
+// v0.9.37：390×844 移动端全流程回归。
 // 每条路线固定 6 步：新游戏 → 选路线 → 最终关键选择 → 结局 → 手动存档 → 刷新后读档。
-// 用真实 UI 按钮（锁屏、路线弹窗、旁白选项、存档 App、继续/读取）推进；
-// 只在选路线后把 day 拨到最终抉择的保底日，避免跑满 21 天，其余状态仍由剧情事件真实生成。
-const ROUTES = [
-  { id: 'shenyan', name: '沈砚之', finalEvent: 'route_shenyan_end_check' },
-  { id: 'luci', name: '陆辞', finalEvent: 'route_luci_end_check' },
-  { id: 'jiangyu', name: '江屿', finalEvent: 'route_jiangyu_end_check' },
+// 前三条路线只锁结局前缀，随后两条锁具体 GOOD/TRUE：
+// - 沈砚之 GOOD：预置 shenyan_resist / shenyan_awaken，清掉负面 flag 与隐藏收集品；
+// - 真结局 TRUE：预置 9 个成就（15 个的 60% 向上取整），路线 solo。
+// 只预置「玩家正常游玩也能拿到的前置状态」，不改剧情正文、不改结局阈值。
+const SCENARIOS = [
+  { name: '沈砚之线', id: 'shenyan', finalEvent: 'route_shenyan_end_check', prefix: 'shenyan_' },
+  { name: '陆辞线', id: 'luci', finalEvent: 'route_luci_end_check', prefix: 'luci_' },
+  { name: '江屿线', id: 'jiangyu', finalEvent: 'route_jiangyu_end_check', prefix: 'jiangyu_' },
+  { name: '沈砚之 GOOD', id: 'shenyan', finalEvent: 'route_shenyan_end_check', ending: 'shenyan_good', seed: 'shenyan_good' },
+  { name: '真结局 TRUE', id: 'solo', finalEvent: 'route_solo_end_choice', ending: 'true_ending', seed: 'true_ending' },
 ];
 
 test.describe('移动端全流程（390×844）', () => {
@@ -20,8 +24,8 @@ test.describe('移动端全流程（390×844）', () => {
     hasTouch: true,
   });
 
-  for (const route of ROUTES) {
-    test(`${route.name}线：新游戏→选路线→关键选择→结局→存档→读档`, async ({ page }) => {
+  for (const scenario of SCENARIOS) {
+    test(`${scenario.name}：新游戏→选路线→关键选择→结局→存档→读档`, async ({ page }) => {
       const pageErrors = [];
       page.on('pageerror', error => pageErrors.push(String(error).slice(0, 300)));
       let passed = 0;
@@ -36,26 +40,71 @@ test.describe('移动端全流程（390×844）', () => {
       // 选路线：调度真实 route_choice_trigger，点击路线弹窗按钮。
       await page.evaluate(() => window.__neonTest.engine.scheduleEvent('route_choice_trigger'));
       await expect(page.locator('#route-choice-modal')).toBeVisible({ timeout: 5000 });
-      await page.locator(`#route-choice-modal [data-route="${route.id}"]`).click();
-      await expect.poll(() => page.evaluate(() => window.__neonTest.engine.state.route)).toBe(route.id);
+      await page.locator(`#route-choice-modal [data-route="${scenario.id}"]`).click();
+      await expect.poll(() => page.evaluate(() => window.__neonTest.engine.state.route)).toBe(scenario.id);
       passed++;
 
-      // 关键选择：把日期拨到 finaleGate，再调度真实最终抉择事件；选择 GOOD 分支。
+      // 具体结局的前置状态：只补正常玩法可获得的 flag / 成就，不改正文。
+      if(scenario.seed === 'shenyan_good'){
+        await page.evaluate(() => {
+          const s = window.__neonTest.engine.state;
+          s.flags.shenyan_resist = 1;
+          s.flags.shenyan_awaken = 1;
+          delete s.flags.shenyan_obey;
+          delete s.flags.shenyan_deny;
+          s.affection.shenyan = 0;
+          s.collected = (s.collected || []).filter(id => id !== 'memento_pen');
+        });
+      }
+      if(scenario.seed === 'true_ending'){
+        await page.evaluate(() => {
+          const engine = window.__neonTest.engine;
+          const keys = Object.keys(engine.story.achievements).slice(0, 9);
+          const achievements = {};
+          keys.forEach(key => { achievements[key] = true; });
+          engine.state.achievements = achievements;
+        });
+      }
+
+      // 关键选择：把日期拨到 finaleGate，再调度真实最终抉择事件；点击第一项。
       await page.evaluate(({ eventId }) => {
         const engine = window.__neonTest.engine;
         engine.state.day = Number(engine.story.finaleGate) || 13;
         engine.scheduleEvent(eventId);
-      }, { eventId: route.finalEvent });
+      }, { eventId: scenario.finalEvent });
       const narratorModal = page.locator('#narrator-choice-modal');
       await expect(narratorModal).toBeVisible({ timeout: 10000 });
       await expect(narratorModal).toContainText('你的最后抉择');
       await narratorModal.locator('[data-narrator-choice="0"]').click();
       passed++;
 
-      // 结局：真实 __*_end_judge 事件应落到 GOOD END。
+      // 结局：前缀场景锁前缀；具体场景锁 ending id 与关键 flag。
       await expect(page.locator('#ending-screen')).toHaveClass(/active/, { timeout: 10000 });
       const endingId = await page.evaluate(() => window.__neonTest.engine.state.lastEndingId);
-      expect(endingId).toMatch(new RegExp(`^${route.id}_`));
+      if(scenario.ending) expect(endingId).toBe(scenario.ending);
+      else expect(endingId).toMatch(new RegExp(`^${scenario.prefix}`));
+
+      const assertKeyState = async () => {
+        const state = await page.evaluate(() => ({
+          route: window.__neonTest.engine.state.route,
+          ending: window.__neonTest.engine.state.lastEndingId,
+          flags: { ...window.__neonTest.engine.state.flags },
+          achievementCount: Object.keys(window.__neonTest.engine.state.achievements || {}).length,
+        }));
+        expect(state.ending).toBe(endingId);
+        if(scenario.seed === 'shenyan_good'){
+          expect(state.flags.shenyan_choice).toBe('confront');
+          expect(state.flags.shenyan_resist).toBe(1);
+          expect(state.flags.shenyan_awaken).toBe(1);
+        }
+        if(scenario.seed === 'true_ending'){
+          expect(state.route).toBe('solo');
+          expect(state.flags.solo_independent).toBe(1);
+          expect(state.achievementCount).toBeGreaterThanOrEqual(9);
+        }
+        return state;
+      };
+      await assertKeyState();
       passed++;
 
       // 存档：从结局屏回主屏，用存档 App 的「写入」按钮写 slot1。
@@ -69,7 +118,7 @@ test.describe('移动端全流程（390×844）', () => {
       await expect.poll(() => page.evaluate(() => window.__neonTest.engine.hasSave('slot1'))).toBe(true);
       passed++;
 
-      // 读档：刷新后从存档 App 读取 slot1，应恢复同一路线与同一结局。
+      // 读档：刷新后从存档 App 读取 slot1，应恢复同一路线、同一结局与关键 flag。
       await page.reload();
       await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
       // 存档发生在结局后，读回时可能还有路线遗留的来电。这里只做「有就挂断」，
@@ -89,16 +138,12 @@ test.describe('移动端全流程（390×844）', () => {
         await page.locator('[data-call="decline"]').click();
       }
       await expect(page.locator('#ending-screen')).toHaveClass(/active/, { timeout: 10000 });
-      const loaded = await page.evaluate(() => ({
-        route: window.__neonTest.engine.state.route,
-        ending: window.__neonTest.engine.state.lastEndingId,
-        ended: window.__neonTest.engine.state.ended,
-      }));
-      expect(loaded).toEqual({ route: route.id, ending: endingId, ended: true });
+      const loaded = await assertKeyState();
+      expect(loaded.route).toBe(scenario.id);
       passed++;
 
       expect(pageErrors, `pageerror: ${pageErrors.join(' | ')}`).toEqual([]);
-      console.log(`[mobile-flow] ${route.name} 通过 ${passed}/6，ending=${endingId}，pageerror=${pageErrors.length}`);
+      console.log(`[mobile-flow] ${scenario.name} 通过 ${passed}/6，ending=${endingId}，pageerror=${pageErrors.length}`);
     });
   }
 });
