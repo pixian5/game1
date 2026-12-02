@@ -78,8 +78,11 @@
     // v0.9.21：第 14 天收尾后再落一次结局屏，正文后面补一句「第 14 天也已经过去」。
     // v0.9.25：第 15 天同理，补的是「第 15 天也已经过去」。
     const dayLine = ending.day15 ? _t('（第 15 天也已经过去。）') : ending.day14 ? _t('（第 14 天也已经过去。）') : '';
-    $('ending-epilogue-text').textContent = dayLine ? (epi ? `${epi}\n${dayLine}` : dayLine) : epi;
-    $('ending-epilogue').hidden = !(epi || dayLine);
+    // v0.9.28：江屿 / 陆辞 BAD 在第 15 天补一段专属后日谈（正文字句不动，只追加）
+    const day15Epi = ending.day15 && ending.day15Epilogue ? _t(ending.day15Epilogue) : '';
+    const epiParts = [epi, day15Epi, dayLine].filter(Boolean);
+    $('ending-epilogue-text').textContent = epiParts.join('\n');
+    $('ending-epilogue').hidden = epiParts.length === 0;
     // v0.9.25：只有一个按钮。还没过第 14 天时是「再过一天」，过完第 14 天变成「再往后一天」，
     // 过完第 15 天按钮彻底消失（canEnterNextDay 两边都为 false）。
     const nextBtn = $('btn-day14');

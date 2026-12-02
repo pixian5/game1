@@ -1,7 +1,7 @@
 {
   "name": "neon-heart-game",
   "private": true,
-  "version": "0.9.27",
+  "version": "0.9.28",
   "scripts": {
     "test:regressions": "node test_regressions.js",
     "test:story": "node test_story.js",
@@ -45,7 +45,8 @@
     "backup:list": "node tools/pull_backup.mjs --list",
     "errors:tail": "node tools/errors_tail.mjs",
     "errors:report": "node server/errors_report.mjs",
-    "selfheal": "bash deploy/backup/selfheal.sh"
+    "selfheal": "bash deploy/backup/selfheal.sh",
+    "smoke:day15": "node tools/day15_all_smoke.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.52.0",

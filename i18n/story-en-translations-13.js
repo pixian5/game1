@@ -109,6 +109,11 @@
     "天亮之后，他把妹妹的照片摆上了吧台。\n没解释，也没哭，只给你倒了杯热的。\n你听见他说：以后这首歌，可以点给别人听了。":
       "After dawn he set his sister's photo on the bar.\nNo explanation, no tears — just a hot drink poured for you.\nYou heard him say: from now on, anyone can request that song.",
 
+    // ===== v0.9.28：江屿 / 陆辞 BAD 的第 15 天专属后日谈 =====
+    "暗房的红灯后来没有再亮过。\n显影盘里的药水干成一层白印，谁也没有去洗。\n你偶尔路过那条街，会想起他说「留着，总比冲坏了强」。":
+      "The red light in the darkroom never came on again.\nThe developer dried to a white ring in the tray, and no one washed it out.\nSometimes you pass that street and remember him saying: keep it, better than ruining it.",
+    "新租客把灯箱擦得很亮，夜里整条街都能看见。\n卷帘门换成了自动的，不再需要人托一下。\n你有时会想，那串钥匙最后到底留没留一把——但你没有问。":
+      "The new tenant polished the light box until the whole street could see it at night.\nThe shutter is automatic now; no one has to lift it for it.\nSometimes you wonder whether he kept one key in the end — but you never ask.",
     // 真结局
     "闭展那天，你把展厅的灯一盏盏关掉。\n没有谁在门外等，手机也很安静。\n你锁上门，走进霓城的夜里，第一次觉得「一个人」不是句坏话。":
       "On closing day you turned off the gallery lights one by one.\nNo one waited outside; the phone stayed quiet.\nYou locked the door and walked into the Nicheng night, and for the first time \"alone\" didn't sound like an insult.",
