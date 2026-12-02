@@ -1,16 +1,45 @@
 const { test, expect } = require('@playwright/test');
 
-// v0.9.37：390×844 移动端全流程回归。
+// v0.9.38：390×844 移动端全流程回归。
 // 每条路线固定 6 步：新游戏 → 选路线 → 最终关键选择 → 结局 → 手动存档 → 刷新后读档。
-// 前三条路线只锁结局前缀，随后两条锁具体 GOOD/TRUE：
+// 前三条路线只锁结局前缀，随后四条锁具体 GOOD/TRUE：
 // - 沈砚之 GOOD：预置 shenyan_resist / shenyan_awaken，清掉负面 flag 与隐藏收集品；
+// - 陆辞 GOOD：预置 luci_confess / luci_stop，清掉负面 flag、隐藏收集品与好感；
+// - 江屿 GOOD：预置 jiangyu_hold / jiangyu_stand，清掉负面 flag、隐藏收集品与好感；
 // - 真结局 TRUE：预置 9 个成就（15 个的 60% 向上取整），路线 solo。
 // 只预置「玩家正常游玩也能拿到的前置状态」，不改剧情正文、不改结局阈值。
+// 读档后可能还有路线遗留的来电，且来电可能晚于结局屏出现。
+// 等到「结局屏 active 且连续 3 秒没有来电」再断言，避免被后续来电盖住。
+async function waitForStableEnding(page){
+  const deadline = Date.now() + 25000;
+  let stableMs = 0;
+  while(Date.now() < deadline){
+    const call = page.locator('#incoming-call.active');
+    if(await call.isVisible().catch(() => false)){
+      await page.locator('[data-call="decline"]').click().catch(() => {});
+      stableMs = 0;
+      await page.waitForTimeout(200);
+      continue;
+    }
+    const active = await page.locator('#ending-screen').evaluate(el => el.classList.contains('active')).catch(() => false);
+    if(active){
+      stableMs += 200;
+      if(stableMs >= 3000) return;
+    } else {
+      stableMs = 0;
+    }
+    await page.waitForTimeout(200);
+  }
+  throw new Error('读档后结局屏未稳定，可能仍有来电覆盖');
+}
+
 const SCENARIOS = [
   { name: '沈砚之线', id: 'shenyan', finalEvent: 'route_shenyan_end_check', prefix: 'shenyan_' },
   { name: '陆辞线', id: 'luci', finalEvent: 'route_luci_end_check', prefix: 'luci_' },
   { name: '江屿线', id: 'jiangyu', finalEvent: 'route_jiangyu_end_check', prefix: 'jiangyu_' },
   { name: '沈砚之 GOOD', id: 'shenyan', finalEvent: 'route_shenyan_end_check', ending: 'shenyan_good', seed: 'shenyan_good' },
+  { name: '陆辞 GOOD', id: 'luci', finalEvent: 'route_luci_end_check', ending: 'luci_good', seed: 'luci_good' },
+  { name: '江屿 GOOD', id: 'jiangyu', finalEvent: 'route_jiangyu_end_check', ending: 'jiangyu_good', seed: 'jiangyu_good' },
   { name: '真结局 TRUE', id: 'solo', finalEvent: 'route_solo_end_choice', ending: 'true_ending', seed: 'true_ending' },
 ];
 
@@ -56,6 +85,29 @@ test.describe('移动端全流程（390×844）', () => {
           s.collected = (s.collected || []).filter(id => id !== 'memento_pen');
         });
       }
+      if(scenario.seed === 'luci_good'){
+        await page.evaluate(() => {
+          const s = window.__neonTest.engine.state;
+          s.flags.luci_confess = 1;
+          s.flags.luci_stop = 1;
+          delete s.flags.luci_avoid;
+          delete s.flags.luci_letgo;
+          delete s.flags.luci_giveup;
+          s.affection.luci = 0;
+          s.collected = (s.collected || []).filter(id => id !== 'evidence_letter');
+        });
+      }
+      if(scenario.seed === 'jiangyu_good'){
+        await page.evaluate(() => {
+          const s = window.__neonTest.engine.state;
+          s.flags.jiangyu_hold = 1;
+          s.flags.jiangyu_stand = 1;
+          delete s.flags.jiangyu_leave;
+          delete s.flags.jiangyu_silent;
+          s.affection.jiangyu = 0;
+          s.collected = (s.collected || []).filter(id => id !== 'evidence_lyrics');
+        });
+      }
       if(scenario.seed === 'true_ending'){
         await page.evaluate(() => {
           const engine = window.__neonTest.engine;
@@ -97,6 +149,16 @@ test.describe('移动端全流程（390×844）', () => {
           expect(state.flags.shenyan_resist).toBe(1);
           expect(state.flags.shenyan_awaken).toBe(1);
         }
+        if(scenario.seed === 'luci_good'){
+          expect(state.flags.luci_choice).toBe('accept');
+          expect(state.flags.luci_confess).toBe(1);
+          expect(state.flags.luci_stop).toBe(1);
+        }
+        if(scenario.seed === 'jiangyu_good'){
+          expect(state.flags.jiangyu_choice).toBe('stay');
+          expect(state.flags.jiangyu_hold).toBe(1);
+          expect(state.flags.jiangyu_stand).toBe(1);
+        }
         if(scenario.seed === 'true_ending'){
           expect(state.route).toBe('solo');
           expect(state.flags.solo_independent).toBe(1);
@@ -132,11 +194,8 @@ test.describe('移动端全流程（390×844）', () => {
       await expect(page.locator('#home-screen')).toHaveClass(/active/);
       await page.locator('#app-grid [data-app="saves"]').click();
       await page.locator('[data-save-action="load"][data-slot="slot1"]').click();
-      // 读档恢复的 pending interactions 里可能还有来电；等来电/结局屏出现后再挂断。
-      await page.waitForFunction(() => document.querySelector('#incoming-call.active') || document.querySelector('#ending-screen.active'), null, { timeout: 15000 }).catch(() => {});
-      if(await page.locator('#incoming-call.active').isVisible().catch(() => false)){
-        await page.locator('[data-call="decline"]').click();
-      }
+      // 读档恢复的 pending interactions 里可能还有来电；来电可能晚于结局屏出现。
+      await waitForStableEnding(page);
       await expect(page.locator('#ending-screen')).toHaveClass(/active/, { timeout: 10000 });
       const loaded = await assertKeyState();
       expect(loaded.route).toBe(scenario.id);
