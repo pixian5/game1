@@ -25,7 +25,10 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify({ ok: false, service: 'static-only' }));
     return;
   }
-  const relative = requestPath === '/' ? 'index.html' : requestPath.replace(/^\/+/, '');
+  // v0.9.41：Service Worker 预缓存里有 './'，本地测试服务器要像生产静态站一样
+  // 把目录请求落到 index.html，否则 cache.addAll 会因 404 导致 SW 安装失败。
+  let relative = requestPath === '/' ? 'index.html' : requestPath.replace(/^\/+/, '');
+  if(relative.endsWith('/')) relative += 'index.html';
   const file = path.resolve(root, relative);
   if(!file.startsWith(root + path.sep)){
     res.writeHead(403); res.end('Forbidden'); return;

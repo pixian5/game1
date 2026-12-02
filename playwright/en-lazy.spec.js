@@ -11,18 +11,25 @@ const path = require('path');
  *   3. 已选英文的回归玩家刷新后，空闲预取并自动切回英文；
  *   4. 英文模式能走完「选路线 → 最终抉择 → 结局 → 存档 → 读档」，pageerror 为 0。
  */
+// 总闸/本地跑用例前重新构建一次，保证测的是当前工作区的 dist，而不是上一版残留。
+test.beforeAll(() => {
+  execFileSync(process.execPath, ['tools/build_bundle.mjs'], {
+    cwd: path.resolve(__dirname, '..'),
+    stdio: 'inherit',
+  });
+});
+
+async function openLanguageSettings(page){
+  await page.locator('#lock-screen').click();
+  await expect(page.locator('#home-screen')).toHaveClass(/active/);
+  await page.evaluate(() => window.openApp('settings'));
+  await expect(page.locator('#settings-app')).toHaveClass(/active/);
+}
+
 test.describe('英文译包懒加载与英文全流程（dist）', () => {
   test.setTimeout(90000);
   // 懒加载用例只看 dist 的脚本行为，不让上一轮的 Service Worker 缓存干扰 404 / 预取断言。
   test.use({ serviceWorkers: 'block' });
-
-  test.beforeAll(() => {
-    // 总闸/本地跑用例前重新构建一次，保证测的是当前工作区的 dist，而不是上一版残留。
-    execFileSync(process.execPath, ['tools/build_bundle.mjs'], {
-      cwd: path.resolve(__dirname, '..'),
-      stdio: 'inherit',
-    });
-  });
 
   test('中文首屏零英文请求，首次切英文再加载，英文全流程 pageerror 0', async ({ page }) => {
     const pageErrors = [];
@@ -157,6 +164,78 @@ test.describe('英文译包懒加载与英文全流程（dist）', () => {
     await expect(page.locator('#settings-body')).toContainText('Language');
     expect(pageErrors, `pageerror: ${pageErrors.join(' | ')}`).toEqual([]);
     console.log(`[en-lazy] 冷启动自动切英文通过，英文请求 ${enRequests.length} 次，pageerror=0`);
+  });
+});
+
+// v0.9.41：PWA 离线首次切英文必须允许 Service Worker；
+// 不能沿用上面 describe 的 block，否则测不到真实 PWA 的缓存未命中路径。
+test.describe('英文包失败边界（PWA 离线）', () => {
+  test.setTimeout(90000);
+
+  async function waitForController(page){
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.waitForFunction(() => !!(navigator.serviceWorker && navigator.serviceWorker.controller), null, { timeout: 30000 });
+  }
+
+  test('PWA 离线首次切英文：回退中文 + toast，不白屏', async ({ page, context }) => {
+    const pageErrors = [];
+    page.on('pageerror', error => pageErrors.push(String(error).slice(0, 300)));
+
+    await page.goto('/dist/index.html');
+    await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+    // 先让 SW 安装并接管本页；英文单包不在 PRECACHE，离线时首次切换一定走网络失败。
+    await waitForController(page);
+    await context.setOffline(true);
+    await openLanguageSettings(page);
+
+    await page.locator('input[name="set-lang"][value="en-US"]').click();
+    await expect(page.locator('#toast')).toContainText('英文包加载失败，已保留中文', { timeout: 10000 });
+    expect(await page.evaluate(() => window.I18N.getLang())).toBe('zh-CN');
+    expect(await page.evaluate(() => window.I18N.hasPack('en-US'))).toBe(false);
+    // 设置页仍完整可见，证明没有因为脚本加载失败白屏/停在半渲染。
+    await expect(page.locator('#settings-app')).toHaveClass(/active/);
+    await expect(page.locator('#settings-body')).toContainText('语言');
+    expect(pageErrors, `pageerror: ${pageErrors.join(' | ')}`).toEqual([]);
+    await context.setOffline(false);
+    console.log('[en-lazy] PWA 离线首次切英文：回退中文 + toast 通过，pageerror=0');
+  });
+});
+
+// 404 重试必须禁用 SW：Playwright 的 page.route 拦不到 Service Worker 内部的 fetch，
+// 否则 SW 会直接回源拿到真实英文包，模拟不出 404。
+test.describe('英文包 404 后重试（禁用 SW）', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('英文包 404 后重试 English：成功切英文，旧 toast 不残留', async ({ page }) => {
+    const pageErrors = [];
+    let attempts = 0;
+    page.on('pageerror', error => pageErrors.push(String(error).slice(0, 300)));
+    await page.route('**/i18n/en-US.bundle.js', route => {
+      attempts += 1;
+      if(attempts === 1) return route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' });
+      return route.continue();
+    });
+
+    await page.goto('/dist/index.html');
+    await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+    await openLanguageSettings(page);
+
+    await page.locator('input[name="set-lang"][value="en-US"]').click();
+    await expect(page.locator('#toast')).toContainText('英文包加载失败，已保留中文', { timeout: 10000 });
+    expect(await page.evaluate(() => window.I18N.getLang())).toBe('zh-CN');
+    await expect(page.locator('input[name="set-lang"][value="zh-CN"]')).toBeChecked();
+
+    // 等失败 toast 自然退场，再点一次 English；第二次请求放行，加载器应重置 pending 并成功。
+    await expect(page.locator('#toast')).toBeHidden({ timeout: 5000 });
+    await page.locator('input[name="set-lang"][value="en-US"]').click();
+    await page.waitForFunction(() => window.I18N.getLang() === 'en-US', null, { timeout: 15000 });
+    expect(await page.evaluate(() => window.I18N.hasPack('en-US'))).toBe(true);
+    expect(attempts).toBe(2);
+    // 成功切换不应残留失败文案；设置页应显示英文 Language。
+    await expect(page.locator('#toast')).toBeHidden({ timeout: 3000 });
+    await expect(page.locator('#settings-body')).toContainText('Language');
+    expect(pageErrors, `pageerror: ${pageErrors.join(' | ')}`).toEqual([]);
+    console.log('[en-lazy] 404 后重试 English：语言与 toast 一致，pageerror=0');
   });
 });
 
