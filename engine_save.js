@@ -264,6 +264,16 @@ Object.assign(PhoneEngine.prototype, {
     out.playerQuizDone = asBool(source.playerQuizDone);
     out.mood = this.story.moods?.[source.mood] ? source.mood : def.mood;
     out.flags = record(source.flags, 500, value => typeof value === 'string' ? value.slice(0, 100) : (Number.isFinite(value) ? Math.max(-999999, Math.min(999999, value)) : asBool(value)));
+    // v0.9.31：`_visited_set` 是「地点 id -> true」的对象，不是标量 flag。
+    // 旧的白名单归一化会把它当布尔值压成 false，读档后六处地点全变未访问；这里按 locations 白名单原样保留。
+    const visitedSet = source.flags && source.flags._visited_set;
+    if(visitedSet && typeof visitedSet === 'object' && !Array.isArray(visitedSet)){
+      const cleanVisited = {};
+      Object.keys(visitedSet).forEach(loc => {
+        if(this.story.locations?.[loc] && visitedSet[loc]) cleanVisited[loc] = true;
+      });
+      out.flags._visited_set = cleanVisited;
+    }
     out.firedEvents = record(source.firedEvents, 500, (_value, key) => eventIds.has(key));
     Object.keys(out.firedEvents).forEach(key=>{ if(!out.firedEvents[key]) delete out.firedEvents[key]; });
     const chars = Object.keys(def.conversations);

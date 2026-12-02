@@ -40,6 +40,8 @@ export const CHOICE_TEXT = {
 
 export function runTrueEndingPath(e, clock, STORY, opts = {}){
   const finalChoice = opts.finalChoice || CHOICE_TEXT['你的最后抉择：'];
+  const saveRoundTrip = !!opts.saveRoundTrip;
+  let roundTrip = null;
   const seenChoices = [];
   const seenPrompts = new Set();
   // 固定随机源：抽塔罗的牌面/偶遇分支不再随每次运行改变；偶遇统一取消，不进入主路径。
@@ -58,6 +60,12 @@ export function runTrueEndingPath(e, clock, STORY, opts = {}){
     if(!opt) throw new Error(`选项「${want}」不存在于：${prompt}`);
     return opt;
   };
+
+  const snapshot = () => ({
+    flags: JSON.parse(JSON.stringify(e.state.flags || {})),
+    achievements: Object.keys(e.state.achievements || {}).sort(),
+  });
+  const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
   e._disableAutoSave = true;
   e.newGame();
@@ -88,6 +96,32 @@ export function runTrueEndingPath(e, clock, STORY, opts = {}){
       if(it.type === 'route_choice'){
         e.chooseRoute('solo');
       } else if(it.type === 'narrator_choice'){
+        // v0.9.31：最终抉择前存档 → 读档 → 再从读档状态选，证明真结局不依赖内存态。
+        if(saveRoundTrip && !roundTrip && it.choice.prompt === '你的最后抉择：'){
+          const before = snapshot();
+          const saved = e.save('slot1', {note:'true_ending_before_final'});
+          const loaded = saved && e.load('slot1');
+          const after = snapshot();
+          roundTrip = {
+            saved: !!saved,
+            loaded: !!loaded,
+            before,
+            after,
+            flagsSame: sameJson(before.flags, after.flags),
+            achievementsSame: sameJson(before.achievements, after.achievements),
+            beforeFlags: Object.keys(before.flags).length,
+            afterFlags: Object.keys(after.flags).length,
+            beforeAchievements: before.achievements.length,
+            afterAchievements: after.achievements.length,
+            flagDiff: [...new Set([...Object.keys(before.flags), ...Object.keys(after.flags)])]
+              .filter(k => JSON.stringify(before.flags[k]) !== JSON.stringify(after.flags[k])),
+            flagDiffValues: Object.fromEntries([...new Set([...Object.keys(before.flags), ...Object.keys(after.flags)])]
+              .filter(k => JSON.stringify(before.flags[k]) !== JSON.stringify(after.flags[k]))
+              .map(k => [k, {before: before.flags[k], after: after.flags[k]}])),
+          };
+          advance(2000);
+          return true;   // 读档后重新取 pendingInteractions，避免继续用旧引用
+        }
         const opt = choose(it.choice.prompt, it.choice.options);
         seenChoices.push({prompt:it.choice.prompt, text:opt.text});
         e.sendMessage('narrator', opt.text, e.normalizeOptionEffects(opt));
@@ -180,5 +214,6 @@ export function runTrueEndingPath(e, clock, STORY, opts = {}){
     exploreDone,
     choices: seenChoices,
     prompts: [...seenPrompts],
+    roundTrip,
   };
 }

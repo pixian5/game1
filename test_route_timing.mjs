@@ -682,7 +682,7 @@ test('TC-D15-09 老存档跨版本矩阵：加载不丢进度，true_ending 守�
  * 固定选项写在 tools/lib/true_ending_path.mjs，文案一变就会失败，逼后续修改复核。
  */
 test('TC-TRUE-01 从第 1 天走到 true_ending：成就 ≥9、独行线、最终抉择真落地', ()=>{
-  const r = runTrueEndingPath(e, clock, STORY);
+  const r = runTrueEndingPath(e, clock, STORY, {saveRoundTrip:true});
   assert.equal(r.ended, true, '没有走到结局');
   assert.equal(r.route, 'solo', '真结局必须走独行线');
   assert.equal(r.endingId, 'true_ending', '最终 ID 不是 true_ending');
@@ -691,15 +691,22 @@ test('TC-TRUE-01 从第 1 天走到 true_ending：成就 ≥9、独行线、最�
   assert.ok(r.achievements.includes('first_reply'), '缺少 first_reply');
   assert.ok(r.prompts.includes('你的最后抉择：'), '没有走到最终抉择');
   assert.ok(r.choices.some(c => c.prompt === '你的最后抉择：' && c.text === '感谢，但婉拒所有暧昧'), '最终抉择选项未记录');
-  console.log(`  路径：${r.choices.length} 个选择 / ${r.achievementCount} 个成就 / 第 ${r.day} 天 / ${r.endingId}`);
+  assert.ok(r.roundTrip && r.roundTrip.saved && r.roundTrip.loaded, '最终抉择前的存档/读档失败');
+  if(!r.roundTrip.flagsSame) console.log('  flagDiffValues', JSON.stringify(r.roundTrip.flagDiffValues));
+  assert.equal(r.roundTrip.flagsSame, true, `存档前后 flags 不一致：${r.roundTrip.beforeFlags} → ${r.roundTrip.afterFlags}，差异 ${r.roundTrip.flagDiff.join(',')}`);
+  assert.equal(r.roundTrip.achievementsSame, true, `存档前后成就列表不一致：${r.roundTrip.beforeAchievements} → ${r.roundTrip.afterAchievements}`);
+  console.log(`  路径：${r.choices.length} 个选择 / ${r.achievementCount} 个成就 / 第 ${r.day} 天 / ${r.endingId} / 存档往返 flags ${r.roundTrip.beforeFlags}→${r.roundTrip.afterFlags}、成就 ${r.roundTrip.beforeAchievements}→${r.roundTrip.afterAchievements}`);
 });
 
 
 test('TC-TRUE-02 最终抉择第二分支「接受帮助，保持距离」同样落到 true_ending', ()=>{
-  const r = runTrueEndingPath(e, clock, STORY, {finalChoice:'接受帮助，保持距离'});
+  const r = runTrueEndingPath(e, clock, STORY, {finalChoice:'接受帮助，保持距离', saveRoundTrip:true});
   assert.equal(r.endingId, 'true_ending', '第二分支没有落到 true_ending');
   assert.ok(r.choices.some(c => c.prompt === '你的最后抉择：' && c.text === '接受帮助，保持距离'), '第二分支选项未记录');
-  console.log(`  路径：${r.choices.length} 个选择 / ${r.achievementCount} 个成就 / 第 ${r.day} 天 / ${r.endingId}`);
+  assert.ok(r.roundTrip && r.roundTrip.saved && r.roundTrip.loaded, '第二分支最终抉择前的存档/读档失败');
+  assert.equal(r.roundTrip.flagsSame, true, `第二分支存档前后 flags 不一致：${r.roundTrip.beforeFlags} → ${r.roundTrip.afterFlags}，差异 ${r.roundTrip.flagDiff.join(',')}`);
+  assert.equal(r.roundTrip.achievementsSame, true, `第二分支存档前后成就列表不一致：${r.roundTrip.beforeAchievements} → ${r.roundTrip.afterAchievements}`);
+  console.log(`  路径：${r.choices.length} 个选择 / ${r.achievementCount} 个成就 / 第 ${r.day} 天 / ${r.endingId} / 存档往返 flags ${r.roundTrip.beforeFlags}→${r.roundTrip.afterFlags}、成就 ${r.roundTrip.beforeAchievements}→${r.roundTrip.afterAchievements}`);
 });
 
 console.log('\n' + pass + ' passed, ' + failures.length + ' failed');
