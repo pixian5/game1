@@ -1,0 +1,37 @@
+{
+  "version": "0.9.46",
+  "generatedAt": "2026-12-02T22:24:20.725Z",
+  "note": "六文件部署清单：线上 md5 必须逐项一致，缺任一或字节数不符即失败。",
+  "files": [
+    {
+      "path": "VERSION",
+      "bytes": 6,
+      "md5": "d0f592589192dd2e7ad9b76114a61bff"
+    },
+    {
+      "path": "index.html",
+      "bytes": 36929,
+      "md5": "8f1ea1a7b8efab425cc230ab4cc1c5a3"
+    },
+    {
+      "path": "bundle.js",
+      "bytes": 817819,
+      "md5": "361844b08837912ba366aa543bb6312d"
+    },
+    {
+      "path": "sw.js",
+      "bytes": 3298,
+      "md5": "016992710686921699a2ad20d857b00c"
+    },
+    {
+      "path": "i18n/en-US.bundle.js",
+      "bytes": 313696,
+      "md5": "7fd24eb4b85091b5a548454e9b695a66"
+    },
+    {
+      "path": "style.css",
+      "bytes": 99423,
+      "md5": "9f8728a0da9f73e803a3d88ec2de2ff7"
+    }
+  ]
+}
