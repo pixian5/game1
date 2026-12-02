@@ -1,9 +1,9 @@
-/* ===== v0.9.32：结局可达性矩阵（纯引擎，零浏览器）=====
+/* ===== v0.9.33：结局可达性矩阵（纯引擎，零浏览器）=====
  * 目的：不是「把状态写成某个 ending」，而是对 computeEnding 的条件做穷举：
  *   - 每条路线枚举关键 flag / 收集品 / 好感阈值 / 成就数的组合；
  *   - 看目标结局有没有可写组合（不可达）；
- *   - 看是不是只有唯一有效组合（唯一路径）；
- *   - 看是否只有写不进去的快捷 flag（_route_hidden）才能触发（不可能 flag 组合）。
+ *   - 看是不是只有唯一有效组合（唯一路径）。
+ * v0.9.33 已删除 _route_hidden 死引用；未写入 flag 由 check:unwritten-flags 单独守。
  *
  * 「最短路径长度」口径：route 选择计 1，之后每个有效 flag / 收集品 / 好感阈值 / 成就 / 独立值
  * 各计 1；这是触发条件的下界，不是实际天数。真结局另注明实跑 28 个选择。
@@ -23,15 +23,15 @@ const MALE = {
 };
 
 const CONDITION = {
-  shenyan_hidden: 'route=shenyan 且 [_shenyan_hidden（剧情无写入点）或 (shenyan_choice=confront 且（收集 memento_pen 或 affection.shenyan>=19）)]',
+  shenyan_hidden: 'route=shenyan 且 shenyan_choice=confront 且（收集 memento_pen 或 affection.shenyan>=19）',
   shenyan_good: 'route=shenyan 且 shenyan_choice=confront 且 positives > negatives',
   shenyan_bad: 'route=shenyan 且 shenyan_choice=endure 且 negatives >= positives',
   shenyan_normal: 'route=shenyan 且其余分支',
-  luci_hidden: 'route=luci 且 [_luci_hidden（剧情无写入点）或 (luci_choice=accept 且（收集 evidence_letter 或 affection.luci>=19）)]',
+  luci_hidden: 'route=luci 且 luci_choice=accept 且（收集 evidence_letter 或 affection.luci>=19）',
   luci_good: 'route=luci 且 luci_choice=accept 且 positives > negatives',
   luci_bad: 'route=luci 且 luci_choice=miss 且 negatives >= positives',
   luci_normal: 'route=luci 且其余分支',
-  jiangyu_hidden: 'route=jiangyu 且 [_jiangyu_hidden（剧情无写入点）或 (jiangyu_choice=stay 且（收集 evidence_lyrics 或 affection.jiangyu>=19）)]',
+  jiangyu_hidden: 'route=jiangyu 且 jiangyu_choice=stay 且（收集 evidence_lyrics 或 affection.jiangyu>=19）',
   jiangyu_good: 'route=jiangyu 且 jiangyu_choice=stay 且 positives > negatives',
   jiangyu_bad: 'route=jiangyu 且 jiangyu_choice=leave 且 negatives >= positives',
   jiangyu_normal: 'route=jiangyu 且其余分支',
@@ -43,38 +43,34 @@ const CONDITION = {
 };
 
 const bitCount = n => { let c = 0; while(n){ c += n & 1; n >>= 1; } return c; };
-const matches = (state, route, target) => STORY.computeEnding(state, route) === target;
 
 function enumerateMale(route, cfg){
   const targets = [route + '_hidden', route + '_good', route + '_bad', route + '_normal'];
-  const rows = new Map(targets.map(id => [id, { all: 0, writable: 0, impossible: 0, combos: [] }]));
+  const rows = new Map(targets.map(id => [id, { all: 0, writable: 0, combos: [] }]));
   for(const choice of [cfg.good, cfg.bad, null]){
-    for(const hiddenShortcut of [false, true]){
-      for(const hasItem of [false, true]){
-        for(const affectionHigh of [false, true]){
-          for(let pm = 0; pm < (1 << cfg.positives.length); pm++){
-            for(let nm = 0; nm < (1 << cfg.negatives.length); nm++){
-              const flags = {};
-              if(choice) flags[route + '_choice'] = choice;
-              if(hiddenShortcut) flags['_' + route + '_hidden'] = 1;
-              cfg.positives.forEach((k, i) => { if(pm & (1 << i)) flags[k] = 1; });
-              cfg.negatives.forEach((k, i) => { if(nm & (1 << i)) flags[k] = 1; });
-              const state = {
-                route,
-                flags,
-                collected: hasItem ? [cfg.item] : [],
-                affection: { [route]: affectionHigh ? 19 : 0 },
-              };
-              const id = STORY.computeEnding(state, route);
-              const row = rows.get(id);
-              if(!row) continue;
-              const cost = 1 + (choice ? 1 : 0) + (hiddenShortcut ? 1 : 0) + (hasItem ? 1 : 0)
-                + (affectionHigh ? 1 : 0) + bitCount(pm) + bitCount(nm);
-              const combo = { cost, choice, hiddenShortcut, hasItem, affectionHigh, pm, nm };
-              row.all++;
-              if(hiddenShortcut) row.impossible++;
-              else { row.writable++; row.combos.push(combo); }
-            }
+    for(const hasItem of [false, true]){
+      for(const affectionHigh of [false, true]){
+        for(let pm = 0; pm < (1 << cfg.positives.length); pm++){
+          for(let nm = 0; nm < (1 << cfg.negatives.length); nm++){
+            const flags = {};
+            if(choice) flags[route + '_choice'] = choice;
+            cfg.positives.forEach((k, i) => { if(pm & (1 << i)) flags[k] = 1; });
+            cfg.negatives.forEach((k, i) => { if(nm & (1 << i)) flags[k] = 1; });
+            const state = {
+              route,
+              flags,
+              collected: hasItem ? [cfg.item] : [],
+              affection: { [route]: affectionHigh ? 19 : 0 },
+            };
+            const id = STORY.computeEnding(state, route);
+            const row = rows.get(id);
+            if(!row) continue;
+            const cost = 1 + (choice ? 1 : 0) + (hasItem ? 1 : 0)
+              + (affectionHigh ? 1 : 0) + bitCount(pm) + bitCount(nm);
+            const combo = { cost, choice, hasItem, affectionHigh, pm, nm };
+            row.all++;
+            row.writable++;
+            row.combos.push(combo);
           }
         }
       }
@@ -85,7 +81,7 @@ function enumerateMale(route, cfg){
 
 function enumerateSolo(){
   const targets = ['true_ending', 'solo_hidden', 'solo_good', 'solo_normal', 'solo_bad'];
-  const rows = new Map(targets.map(id => [id, { all: 0, writable: 0, impossible: 0, combos: [] }]));
+  const rows = new Map(targets.map(id => [id, { all: 0, writable: 0, combos: [] }]));
   const achNames = Object.keys(STORY.achievements);
   for(let ach = 0; ach <= achNames.length; ach++){
     for(const collected of [0, 10]){
@@ -125,25 +121,10 @@ function summarize(id, row){
     condition: CONDITION[id] || '',
     reachable: row.writable > 0,
     writableCombos: row.writable,
-    impossibleShortcutCombos: row.impossible,
     onlyOneValid: row.writable === 1,
-    onlyOneShortest: cheapest.length === 1,
     minCost,
     cheapestCombos: cheapest.length,
-    shortestSample: cheapest[0] || null,
   };
-}
-
-const writtenFlags = new Set();
-{
-  const seen = new Set();
-  const walk = v => {
-    if(!v || typeof v !== 'object' || seen.has(v)) return;
-    seen.add(v);
-    if(v.flags && typeof v.flags === 'object') Object.keys(v.flags).forEach(k => writtenFlags.add(k));
-    Object.values(v).forEach(walk);
-  };
-  walk(STORY);
 }
 
 const results = [];
@@ -158,11 +139,6 @@ for(const [route, cfg] of Object.entries(MALE)){
 
 const unreachable = results.filter(r => !r.reachable);
 const unique = results.filter(r => r.reachable && r.onlyOneValid);
-const impossible = results.filter(r => {
-  const route = r.id.replace(/_(hidden|good|bad|normal)$/, '');
-  return r.reachable && r.impossibleShortcutCombos > 0 && r.writableCombos > 0 && !writtenFlags.has('_' + route + '_hidden');
-});
-
 const six = results.filter(r => KEY_SIX.includes(r.id));
 const summary = {
   keySix: KEY_SIX,
@@ -171,7 +147,6 @@ const summary = {
   totalReachable: results.filter(r => r.reachable).length,
   unreachable: unreachable.map(r => r.id),
   unique: unique.map(r => r.id),
-  impossibleShortcut: impossible.map(r => r.id),
   results,
 };
 
@@ -182,7 +157,6 @@ fs.writeFileSync(path.join(outDir, 'summary.json'), JSON.stringify(summary, null
 console.log(`[结局可达性矩阵] 重点 6 结局可达 ${summary.keySixReachable}/6；全量 ${summary.totalReachable}/${summary.total}`);
 console.log(`不可达：${unreachable.length ? unreachable.map(r => r.id).join(', ') : '无'}`);
 console.log(`只有唯一有效组合：${unique.length ? unique.map(r => `${r.id}(最短 ${r.minCost})`).join(', ') : '无'}`);
-console.log(`存在不可能快捷 flag 组合：${impossible.length ? impossible.map(r => `${r.id}(${r.impossibleShortcutCombos} 组)`).join(', ') : '无'}`);
 for(const r of six){
-  console.log(`  ${r.id}: reachable=${r.reachable} 有效组合=${r.writableCombos} 最短=${r.minCost} 不可能快捷=${r.impossibleShortcutCombos} 条件=${r.condition}`);
+  console.log(`  ${r.id}: reachable=${r.reachable} 有效组合=${r.writableCombos} 最短=${r.minCost} 条件=${r.condition}`);
 }

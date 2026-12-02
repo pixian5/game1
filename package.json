@@ -1,7 +1,7 @@
 {
   "name": "neon-heart-game",
   "private": true,
-  "version": "0.9.32",
+  "version": "0.9.33",
   "scripts": {
     "test:regressions": "node test_regressions.js",
     "test:story": "node test_story.js",
@@ -20,7 +20,7 @@
     "test:route": "node test_route_timing.mjs",
     "matrix:route": "node tools/route_matrix.mjs",
     "probe:finale": "node tools/finale_gate_probe.mjs",
-    "verify:offline": "npm run check:i18n-syntax && npm run check:version && npm run check:true-choices && npm run validate:story && npm run check:ui && npm run test:regressions && npm run test:story && npm run test:route && npm run matrix:route && npm run probe:choice && npm run test:i18n && npm run check:i18n-choices && npm run check:i18n-literals && npm run test:oldsave",
+    "verify:offline": "npm run check:i18n-syntax && npm run check:version && npm run check:true-choices && npm run check:unwritten-flags && npm run validate:story && npm run check:ui && npm run test:regressions && npm run test:story && npm run test:route && npm run matrix:route && npm run probe:choice && npm run test:i18n && npm run check:i18n-choices && npm run check:i18n-literals && npm run test:oldsave",
     "serve:account": "node server/index.mjs",
     "test:account-api": "node server/test_api.mjs",
     "probe:choice": "node tools/choice_override_probe.mjs",
@@ -50,7 +50,8 @@
     "smoke:report": "node tools/smoke_report.mjs",
     "check:true-choices": "node tools/check_true_ending_choices.mjs",
     "matrix:endings": "node tools/ending_reachability_matrix.mjs",
-    "test:oldsave": "node tools/old_save_compat.mjs"
+    "test:oldsave": "node tools/old_save_compat.mjs",
+    "check:unwritten-flags": "node tools/check_unwritten_flags.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.52.0",

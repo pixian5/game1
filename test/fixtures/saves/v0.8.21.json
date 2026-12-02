@@ -1,0 +1,24 @@
+{
+  "app": "neon-heart",
+  "v": 1,
+  "slot": "slot1",
+  "time": "2026-11-21T01:30:00.000Z",
+  "note": "v0.8.21 旧档（陆辞线第 6 天，v1 结构）",
+  "label": "第6天 · 09:30",
+  "state": {
+    "day": 6,
+    "minute": 570,
+    "route": "luci",
+    "currentLocation": "school",
+    "flags": {
+      "luci_choice": "accept",
+      "luci_confess": 1,
+      "_weather": "clear",
+      "_visited_set": { "home": true, "school": true }
+    },
+    "achievements": { "first_reply": true, "moment_star": true },
+    "collected": ["postcard_neon"],
+    "affection": { "shenyan": 1, "luci": 5, "jiangyu": 2 },
+    "personality": { "independent": 2, "active": 3 }
+  }
+}

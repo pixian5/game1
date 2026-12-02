@@ -1,12 +1,13 @@
-/* ===== v0.9.32：0.8.x 旧档兼容回归 =====
- * 0.8.20 / 0.8.25 / 0.8.28 三份旧档按当时 schema 构造（仓库与线上均无真实旧档）：
- *   - 0.8.20：v1，无 pending 数组；
- *   - 0.8.25：v3，有 pending 数组；
- *   - 0.8.28：v3，独行线六地点全访问。
- * 在 0.9.31 引擎上 importSave + load，检查：
- *   flags 补齐数（新增 key，不含 _visited_set）、成就保留数、_visited_set 恢复地点数。
+/* ===== v0.9.33：0.8.x 旧档兼容回归（表驱动）=====
+ * 仓库、线上 saves 表、Mac 项目均没有真实 0.8.x 存档；6 份样件按当时 v1/v3 schema 构造：
+ *   - v1 三份：0.8.20 / 0.8.21 / 0.8.22，无 pending 数组；
+ *   - v3 三份：0.8.25 / 0.8.26 / 0.8.28，有 pending 数组；
+ *   - 第 7 例 unknown-field：在 v3 样件里塞入未知 state 字段，验证 load → save → export 不丢。
+ * 检查：载入、flags 补齐数（新增 key，不含 _visited_set）、成就保留、_visited_set 恢复、
+ * 未知字段保留。命中失败退出码 1。
  */
 import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 const fs = require('node:fs');
 const path = require('node:path');
@@ -28,14 +29,33 @@ globalThis.localStorage = {
 for(const f of ['../engine_domains.js','../interaction_queue.js','../save_migrations.js','../engine.js','../engine_social.js','../engine_content.js','../engine_progress.js','../engine_save.js']) require('./' + f);
 const { STORY } = await import('../story/index.mjs');
 const e = new window.PhoneEngine(STORY);
-const files = ['v0.8.20', 'v0.8.25', 'v0.8.28'];
+
+const UNKNOWN_FIELD = {
+  schemaVersion: 99,
+  future: { keep: 'me', nested: [1, 'two', true] },
+};
+
+const CASES = [
+  { name: 'v0.8.20', version: 1, fixture: 'v0.8.20' },
+  { name: 'v0.8.21', version: 1, fixture: 'v0.8.21' },
+  { name: 'v0.8.22', version: 1, fixture: 'v0.8.22' },
+  { name: 'v0.8.25', version: 3, fixture: 'v0.8.25' },
+  { name: 'v0.8.26', version: 3, fixture: 'v0.8.26' },
+  { name: 'v0.8.28', version: 3, fixture: 'v0.8.28' },
+  {
+    name: 'unknown-field', version: 3, fixture: 'v0.8.28', unknown: true,
+    mutate: raw => { raw.state.future_schema = UNKNOWN_FIELD; },
+  },
+];
+
 const rows = [];
 let passed = 0;
-for(const name of files){
+for(const c of CASES){
   localStorage.clear();
   e.newGame();
   clock.advance(5000);
-  const raw = JSON.parse(fs.readFileSync(path.join('test/fixtures/saves', name + '.json'), 'utf8'));
+  const raw = JSON.parse(fs.readFileSync(path.join('test/fixtures/saves', c.fixture + '.json'), 'utf8'));
+  if(c.mutate) c.mutate(raw);
   const preFlags = { ...(raw.state.flags || {}) };
   delete preFlags._visited_set;
   const preAch = Object.keys(raw.state.achievements || {});
@@ -49,17 +69,44 @@ for(const name of files){
   const filled = Object.keys(postFlags).filter(k => !(k in preFlags));
   const kept = preAch.filter(k => postAch.includes(k));
   const visited = preVisited.filter(k => postVisited.includes(k));
+  let unknownOk = null;
+  if(c.unknown){
+    // 第一次 load 后保存/导出，再读回：未知字段必须原样还在，而不是只在内存里擦肩而过。
+    const saved = e.save('slot1');
+    const exported = JSON.parse(e.exportSave('slot1'));
+    const exportedUnknown = exported?.save?.state?.future_schema;
+    const reloaded = e.load('slot1');
+    unknownOk = saved && reloaded
+      && JSON.stringify(exportedUnknown) === JSON.stringify(UNKNOWN_FIELD)
+      && JSON.stringify(e.state.future_schema) === JSON.stringify(UNKNOWN_FIELD);
+    try { assert.deepEqual(exportedUnknown, UNKNOWN_FIELD); } catch(_) { unknownOk = false; }
+  }
   const ok = loaded
     && Object.keys(preFlags).every(k => postFlags[k] === preFlags[k])
     && visited.length === preVisited.length
-    && kept.length === preAch.length;
-  rows.push({ name, loaded, flagsFilled: filled.length, flagsFilledNames: filled, achievementsKept: kept.length, achievementsTotal: preAch.length, visitedRestored: visited.length, visitedTotal: preVisited.length, ok });
+    && kept.length === preAch.length
+    && (unknownOk === null || unknownOk === true);
+  rows.push({
+    name: c.name, version: c.version, loaded,
+    flagsFilled: filled.length, flagsFilledNames: filled,
+    achievementsKept: kept.length, achievementsTotal: preAch.length,
+    visitedRestored: visited.length, visitedTotal: preVisited.length,
+    unknown: !!c.unknown, unknownPreserved: unknownOk, ok,
+  });
   if(ok) passed++;
-  console.log(`${name}: 载入=${loaded ? '通过' : '失败'} flags补齐=${filled.length}（${filled.join(',') || '无'}） 成就保留=${kept.length}/${preAch.length} visited恢复=${visited.length}/${preVisited.length}`);
+  console.log(`${c.name}: 载入=${loaded ? '通过' : '失败'} flags补齐=${filled.length}（${filled.join(',') || '无'}） 成就保留=${kept.length}/${preAch.length} visited恢复=${visited.length}/${preVisited.length}${c.unknown ? ` 未知字段=${unknownOk ? '保留' : '丢失'}` : ''}`);
 }
-const summary = { testedOn: '0.9.31', passed, total: files.length, rows };
+
+const summary = {
+  testedOn: '0.9.31 引擎基线；0.9.33 loader 复跑',
+  migrationCases: CASES.length,
+  versionCases: CASES.filter(c => !c.unknown).length,
+  versionCounts: { v1: CASES.filter(c => !c.unknown && c.version === 1).length, v3: CASES.filter(c => !c.unknown && c.version === 3).length },
+  unknownFieldPreserved: rows.filter(r => r.unknown).every(r => r.unknownPreserved === true),
+  passed, total: CASES.length, rows,
+};
 const outDir = path.join(process.cwd(), 'qa-shots', 'old-save');
 fs.mkdirSync(outDir, { recursive: true });
 fs.writeFileSync(path.join(outDir, 'summary.json'), JSON.stringify(summary, null, 2));
-console.log(`[旧档兼容] ${passed}/${files.length} 通过`);
-if(passed !== files.length) process.exit(1);
+console.log(`[旧档兼容] ${passed}/${CASES.length} 通过；版本样件 v1=${summary.versionCounts.v1} v3=${summary.versionCounts.v3}；未知字段保留=${summary.unknownFieldPreserved ? '通过' : '失败'}`);
+if(passed !== CASES.length) process.exit(1);

@@ -1,0 +1,27 @@
+{
+  "app": "neon-heart",
+  "v": 3,
+  "slot": "slot1",
+  "time": "2026-11-26T02:30:00.000Z",
+  "note": "v0.8.26 旧档（沈砚线第 10 天，v3 结构）",
+  "label": "第10天 · 10:30",
+  "state": {
+    "day": 10,
+    "minute": 630,
+    "route": "shenyan",
+    "currentLocation": "gallery",
+    "flags": {
+      "shenyan_choice": "confront",
+      "shenyan_awaken": 1,
+      "_weather": "clear",
+      "_visited_set": { "home": true, "bar": true, "rooftop": true }
+    },
+    "achievements": { "first_reply": true, "tarot_believer": true, "explorer": true },
+    "collected": ["memento_pen", "ticket_gallery"],
+    "affection": { "shenyan": 7, "luci": 2, "jiangyu": 1 },
+    "personality": { "independent": 4, "active": 3 },
+    "pendingInteractions": [],
+    "pendingFollowups": [],
+    "pendingTimeAdvances": []
+  }
+}

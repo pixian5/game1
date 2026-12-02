@@ -447,6 +447,33 @@ Object.assign(PhoneEngine.prototype, {
       ? source.pendingInteractions
       : (source.pendingInteraction ? [source.pendingInteraction] : []);
     out.pendingInteractions = pendingRaw.slice(0, 50).map(sanitizePendingInteraction).filter(Boolean);
+    // v0.9.33：未知字段保留。以后 schema 新增 state 字段时，旧 loader 不能把它静默丢掉，
+    // 否则「导入旧档 → 保存」会把新字段洗掉。只保留安全 key 与 JSON 基础类型，限制深度/数量，
+    // 避免未知字段变成原型污染或超大对象的入口。
+    const cloneUnknown = (value, depth = 0) => {
+      if(depth > 4 || value === undefined || typeof value === 'function' || typeof value === 'symbol') return undefined;
+      if(value === null || typeof value === 'boolean') return value;
+      if(typeof value === 'string') return value.slice(0, 1000);
+      if(typeof value === 'number') return Number.isFinite(value) ? value : undefined;
+      if(Array.isArray(value)) return value.slice(0, 50).map(item => cloneUnknown(item, depth + 1)).filter(item => item !== undefined);
+      if(typeof value === 'object'){
+        const copy = {};
+        Object.entries(value).slice(0, 100).forEach(([key, item]) => {
+          if(!safeKey(key)) return;
+          const cloned = cloneUnknown(item, depth + 1);
+          if(cloned !== undefined) copy[key] = cloned;
+        });
+        return copy;
+      }
+      return undefined;
+    };
+    const knownKeys = new Set(Object.keys(out));
+    let unknownCount = 0;
+    Object.keys(source).forEach(key => {
+      if(knownKeys.has(key) || !safeKey(key) || unknownCount >= 100) return;
+      const cloned = cloneUnknown(source[key]);
+      if(cloned !== undefined){ out[key] = cloned; unknownCount++; }
+    });
     InteractionQueue.syncLegacy(out);
     return out;
   },

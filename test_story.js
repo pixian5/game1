@@ -1071,10 +1071,11 @@ async function run(){
   eng_e.state.flags = {shenyan_choice:'endure', shenyan_obey:true};
   const ending3 = eng_e.computeCurrentEnding();
   check('v0.1.0: 沈砚之线负向选择→shenyan_bad', ending3 === 'shenyan_bad', `结果:${ending3}`);
-  // 隐藏结局优先
-  eng_e.state.flags._shenyan_hidden = true;
+  // 隐藏结局优先：v0.9.33 起不再认 _shenyan_hidden（剧情无写入点），改为真实收集品路径
+  eng_e.state.flags = {shenyan_choice:'confront'};
+  eng_e.state.collected = ['memento_pen'];
   const ending4 = eng_e.computeCurrentEnding();
-  check('v0.0.15: hidden flag优先→shenyan_hidden', ending4 === 'shenyan_hidden', `结果:${ending4}`);
+  check('v0.0.15: 隐藏收集品优先→shenyan_hidden', ending4 === 'shenyan_hidden', `结果:${ending4}`);
 
   // ===== v0.0.15 约会系统测试 =====
   const eng_d = new PhoneEngine(STORY);

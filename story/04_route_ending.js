@@ -76,7 +76,9 @@ STORY.computeEnding = function(state, route){
   const hiddenRequired = {shenyan:'memento_pen',luci:'evidence_letter',jiangyu:'evidence_lyrics'}[route];
   // v0.1.8: 数值闭环——选了好结局分支且该线好感达标，也能解锁隐藏结局（与隐藏收集品二选一，只增不拦）
   // v0.9.7: 阈值 15 → 19。实测 good 玩法沈 17 / 陆 18，旧阈值下三局两 HIDDEN，隐藏结局被数值淹没。
-  if(flags['_' + route + '_hidden'] || (flags[choiceKey] === goodChoice && ((state.collected||[]).includes(hiddenRequired) || (state.affection?.[route] || 0) >= 19))) return route + '_hidden';
+  // v0.9.33：删除 _route_hidden 死引用——剧情数据从未写入该 flag；
+  // 隐藏结局只保留「好结局分支 + 隐藏收集品 / 好感 19」这一条真实路径，不改正文与阈值。
+  if(flags[choiceKey] === goodChoice && ((state.collected||[]).includes(hiddenRequired) || (state.affection?.[route] || 0) >= 19)) return route + '_hidden';
   const positives = {shenyan:['shenyan_resist','shenyan_awaken'],luci:['luci_confess','luci_stop','luci_chase'],jiangyu:['jiangyu_hold','jiangyu_stand']}[route];
   const negatives = {shenyan:['shenyan_obey','shenyan_deny'],luci:['luci_avoid','luci_letgo','luci_giveup'],jiangyu:['jiangyu_leave','jiangyu_silent']}[route];
   const goodCount = positives.filter(key=>flags[key]).length;
