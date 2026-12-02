@@ -116,6 +116,14 @@ try {
   if(enSources.length !== 14){
     failures.push('✗ 英文译包清单应为 14 个，实际 ' + enSources.length + ' 个');
   }
+  // 负向断言：英文源包应整体拆到 en-US.bundle.js，主包不能残留任何英文源文件头。
+  // 只查源文件头，不查译文 key 或 lazy loader 文案，避免把合法加载器误伤。
+  const leakedHeaders = enSources.filter(src => mainBundle.includes('/* ===== ' + src + ' ===== */'));
+  if(leakedHeaders.length){
+    failures.push('✗ 主 bundle 含英文译包源文件头: ' + leakedHeaders.join(', '));
+  }else{
+    ok('主 bundle 不含英文译包源文件头');
+  }
   const enMissing = enSources.filter(src => !enBundle.includes('/* ===== ' + src + ' ===== */'));
   if(enMissing.length){
     failures.push('✗ 英文单包缺少译包: ' + enMissing.join(', '));

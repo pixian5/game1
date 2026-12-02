@@ -1,7 +1,7 @@
 {
   "name": "neon-heart-game",
   "private": true,
-  "version": "0.9.41",
+  "version": "0.9.42",
   "scripts": {
     "test:regressions": "node test_regressions.js",
     "test:story": "node test_story.js",
@@ -55,6 +55,7 @@
     "check:unwritten-flags": "node tools/check_unwritten_flags.mjs",
     "check:ending-paths": "node tools/ending_paths.mjs",
     "perf:4g": "node tools/perf-4g.mjs",
+    "perf:en-prefetch-6x": "node tools/perf-en-prefetch-6x.mjs",
     "test:public-sw": "playwright test playwright/public-sw.spec.js --project=chromium"
   },
   "devDependencies": {

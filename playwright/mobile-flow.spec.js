@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test');
 
 // v0.9.39：390×844 移动端全流程回归。
 // 每条路线固定 6 步：新游戏 → 选路线 → 最终关键选择 → 结局 → 手动存档 → 刷新后读档。
-// 前三条路线只锁结局前缀，随后十条锁具体 GOOD/BAD/HIDDEN/NORMAL/TRUE：
+// 前三条路线只锁结局前缀，随后十二条锁具体 GOOD/BAD/HIDDEN/NORMAL/TRUE：
 // - 沈砚之 GOOD：预置 shenyan_resist / shenyan_awaken，清掉负面 flag 与隐藏收集品；
 // - 陆辞 GOOD：预置 luci_confess / luci_stop，清掉负面 flag、隐藏收集品与好感；
 // - 江屿 GOOD：预置 jiangyu_hold / jiangyu_stand，清掉负面 flag、隐藏收集品与好感；
@@ -12,6 +12,8 @@ const { test, expect } = require('@playwright/test');
 // - 陆辞 NORMAL：预置两条正面 flag，但最终选「错过时机」，正负相抵落到 NORMAL；
 // - 沈砚之 NORMAL：预置正常游玩可得的 shenyan_obey，最终仍选「confront」，正负相抵落到 NORMAL；
 // - 陆辞 HIDDEN：预置好结局两条 flag 并带上隐藏收集品 evidence_letter；
+// - 江屿 NORMAL：预置正常游玩可得的 jiangyu_leave，最终仍选「留下」，正负相抵落到 NORMAL；
+// - 江屿 BAD：预置 jiangyu_leave，最终选「离开」，负面 flag 直接落到 BAD；
 // - 真结局 TRUE：预置 9 个成就（15 个的 60% 向上取整），路线 solo。
 // 只预置「玩家正常游玩也能拿到的前置状态」，不改剧情正文、不改结局阈值。
 // 读档后可能还有路线遗留的来电，且来电可能晚于结局屏出现。
@@ -52,6 +54,8 @@ const SCENARIOS = [
   { name: '陆辞 NORMAL', id: 'luci', finalEvent: 'route_luci_end_check', ending: 'luci_normal', seed: 'luci_normal', choiceIndex: 1 },
   { name: '沈砚之 NORMAL', id: 'shenyan', finalEvent: 'route_shenyan_end_check', ending: 'shenyan_normal', seed: 'shenyan_normal', choiceIndex: 0 },
   { name: '陆辞 HIDDEN', id: 'luci', finalEvent: 'route_luci_end_check', ending: 'luci_hidden', seed: 'luci_hidden', choiceIndex: 0 },
+  { name: '江屿 NORMAL', id: 'jiangyu', finalEvent: 'route_jiangyu_end_check', ending: 'jiangyu_normal', seed: 'jiangyu_normal', choiceIndex: 0 },
+  { name: '江屿 BAD', id: 'jiangyu', finalEvent: 'route_jiangyu_end_check', ending: 'jiangyu_bad', seed: 'jiangyu_bad', choiceIndex: 1 },
   { name: '真结局 TRUE', id: 'solo', finalEvent: 'route_solo_end_choice', ending: 'true_ending', seed: 'true_ending' },
 ];
 
@@ -201,6 +205,31 @@ test.describe('移动端全流程（390×844）', () => {
           if(!s.collected.includes('evidence_letter')) s.collected.push('evidence_letter');
         });
       }
+      if(scenario.seed === 'jiangyu_normal'){
+        await page.evaluate(() => {
+          const s = window.__neonTest.engine.state;
+          // 正常游玩可达：先在排练室让他一个人静一静（leave），最后仍选择留下；
+          // 一正一负相抵且没有歌词手稿，按 computeEnding 落到 NORMAL。
+          s.flags.jiangyu_leave = 1;
+          delete s.flags.jiangyu_hold;
+          delete s.flags.jiangyu_stand;
+          delete s.flags.jiangyu_silent;
+          s.affection.jiangyu = 0;
+          s.collected = (s.collected || []).filter(id => id !== 'evidence_lyrics');
+        });
+      }
+      if(scenario.seed === 'jiangyu_bad'){
+        await page.evaluate(() => {
+          const s = window.__neonTest.engine.state;
+          // 正常游玩可达：同一条负面 flag，最终选择离开，badCount >= goodCount 落到 BAD。
+          s.flags.jiangyu_leave = 1;
+          delete s.flags.jiangyu_hold;
+          delete s.flags.jiangyu_stand;
+          delete s.flags.jiangyu_silent;
+          s.affection.jiangyu = 0;
+          s.collected = (s.collected || []).filter(id => id !== 'evidence_lyrics');
+        });
+      }
       if(scenario.seed === 'true_ending'){
         await page.evaluate(() => {
           const engine = window.__neonTest.engine;
@@ -289,6 +318,19 @@ test.describe('移动端全流程（390×844）', () => {
           expect(state.flags.luci_confess).toBe(1);
           expect(state.flags.luci_stop).toBe(1);
           expect(state.collected).toContain('evidence_letter');
+        }
+        if(scenario.seed === 'jiangyu_normal'){
+          expect(state.flags.jiangyu_choice).toBe('stay');
+          expect(state.flags.jiangyu_leave).toBe(1);
+          expect(state.flags.jiangyu_hold).toBeUndefined();
+          expect(state.flags.jiangyu_stand).toBeUndefined();
+          expect(state.collected).not.toContain('evidence_lyrics');
+        }
+        if(scenario.seed === 'jiangyu_bad'){
+          expect(state.flags.jiangyu_choice).toBe('leave');
+          expect(state.flags.jiangyu_leave).toBe(1);
+          expect(state.flags.jiangyu_hold).toBeUndefined();
+          expect(state.flags.jiangyu_stand).toBeUndefined();
         }
         if(scenario.seed === 'true_ending'){
           expect(state.route).toBe('solo');
