@@ -43,6 +43,17 @@ for(const file of packs) require(path.join(ROOT, 'i18n', file));
 const PACK = (globalThis.window.I18N_PACKS && globalThis.window.I18N_PACKS['en-US']) || {};
 const hasTr = s => Object.prototype.hasOwnProperty.call(PACK, s);
 
+// v0.9.46：专有名词白名单（与 playwright/en-all-endings.spec.js 共用）。
+// 只做「原文包含」过滤；白名单为空时行为与旧版一致：任何中文都算残留。
+const DOM_ALLOW = fs.existsSync(path.join(ROOT, 'tools', 'i18n-dom-allow.txt'))
+  ? fs.readFileSync(path.join(ROOT, 'tools', 'i18n-dom-allow.txt'), 'utf8').split(/\r?\n/).map(line => line.replace(/\s+#.*$/, '').trim()).filter(line => line && !line.startsWith('#'))
+  : [];
+const residualChinese = text => {
+  let out = String(text);
+  for(const item of DOM_ALLOW) out = out.split(item).join('');
+  return /[\u4e00-\u9fff]/.test(out);
+};
+
 const browser = await launchBrowser({ headless: true });
 const page = await browser.newPage({ viewport: { width: 430, height: 932 } });
 await page.goto(BASE + '/?debug=1', { waitUntil: 'load', timeout: 60000 });
@@ -177,9 +188,10 @@ let appTotal = 0, appLeak = 0, lineTotal = 0, charTotal = 0;
 for(const [app, info] of Object.entries(result.perApp)){
   if(!info || app.startsWith('selftest-')) continue;
   appTotal++;
-  if(!info.lines.length) continue;
-  appLeak++; lineTotal += info.lines.length;
-  for(const text of info.lines){
+  const leaks = info.lines.filter(residualChinese);
+  if(!leaks.length) continue;
+  appLeak++; lineTotal += leaks.length;
+  for(const text of leaks){
     charTotal += cjkCount(text);
     if(!strings.has(text)) strings.set(text, { apps: new Set(), hasTr: hasTr(text) });
     strings.get(text).apps.add(app);
@@ -192,7 +204,7 @@ const selftestCaught = !SELFTEST || ['outer', 'inner'].every(k => (result.perApp
 
 console.log(`英文模式中文残留：${appTotal} 个应用里 ${appLeak} 个有残留，共 ${lineTotal} 行、${charTotal} 个汉字`);
 console.log(`去重后 ${strings.size} 种文字：字典里已有译文但界面没用上的 ${withTr} 种；字典里没有译文的 ${without} 种`);
-console.log(`扫描范围：${appTotal} 个应用${SCAN.live ? '（线上模式：未补全游戏状态，只含当前已解锁的应用）' : ''}${DEEP ? `，共点击 ${SCAN.clicks} 次` : ''}；同一时刻最多看到 ${SCAN.texts} 条可见文字；页面异常 ${SCAN.errors} 次`
+console.log(`扫描范围：${appTotal} 个应用${SCAN.live ? '（线上模式：未补全游戏状态，只含当前已解锁的应用）' : ''}${DEEP ? `，共点击 ${SCAN.clicks} 次` : ''}；同一时刻最多看到 ${SCAN.texts} 条可见文字；页面异常 ${SCAN.errors} 次；专有名词白名单 ${DOM_ALLOW.length} 条`
   + (SELFTEST ? `；对照自检${selftestCaught ? '通过' : '失败'}（故意放入的两条中文${selftestCaught ? '都被抓到' : '没有被全部抓到'}）` : ''));
 for(const [app, info] of Object.entries(result.perApp)){
   if(!info || app.startsWith('selftest-') || !info.lines.length) continue;

@@ -1,0 +1,3 @@
+# 英文模式 DOM 中文白名单（playwright/en-all-endings.spec.js 与 tools/i18n-leak-scan.mjs）
+# 一行一条，只做「原文包含」过滤；只有确认必须保留中文的专有名词/品牌名才可加入。
+# 留空表示：英文模式下任何可见中文都算残留。新增条目必须写明原因。
