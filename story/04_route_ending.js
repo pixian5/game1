@@ -67,6 +67,8 @@ STORY.computeEnding = function(state, route){
     if((state.collected||[]).length >= 10 || (state.personality?.independent || 0) >= 12) return 'solo_hidden';
     if(state.flags.solo_independent) return 'solo_good';
     if(state.flags.solo_accept) return 'solo_normal';
+    // v0.9.35：最终抉择新增「那我先走了」写入 solo_bad；这里显式识别，保留无 flag 的兜底分支。
+    if(state.flags.solo_bad) return 'solo_bad';
     return 'solo_bad';
   }
   const flags = state.flags || {};

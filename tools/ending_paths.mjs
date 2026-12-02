@@ -9,12 +9,11 @@
  *   - *_hidden：主线图里没有隐藏收集品，前置条件用对应谜题奖励建模（只写文档，不改剧情）；
  *   - solo_hidden：前置为 10 件收集品；主线图只保留最终抉择；
  *   - true_ending：用 tools/lib/true_ending_path.mjs 实跑玩家路径（成就 ≥9 不能靠静态图伪造）。
- *   - solo_bad：当前最终抉择两个选项都会写 solo_independent / solo_accept，
- *     computeEnding 的无 flag 分支没有正常入口，按断链记录（不在本轮改正文）。
+ *   - solo_bad：v0.9.35 起由最终抉择第三条「那我先走了」写入 solo_bad；
+ *     路径图应 17/17 全部可达，不再按技术债放行。
  *
  * 用法：node tools/ending_paths.mjs [--strict]
- *   默认：已知断链 solo_bad 不阻塞（作为技术债登记），新增断链退出码 1；
- *   --strict：任何断链都退出码 1。
+ *   默认：任何断链都退出码 1；--strict 保留为兼容参数。
  * 产物：docs/ending-paths.md、qa-shots/ending-paths/summary.json
  */
 import fs from 'node:fs';
@@ -27,7 +26,6 @@ const require = createRequire(import.meta.url);
 const ROOT = process.cwd();
 const OUT_MD = path.join(ROOT, 'docs', 'ending-paths.md');
 const OUT_JSON = path.join(ROOT, 'qa-shots', 'ending-paths', 'summary.json');
-const STRICT = process.argv.includes('--strict');
 
 // 引擎只在 true_ending 实跑时用到；静态路径不需要启动浏览器/数据库。
 globalThis.window = globalThis;
@@ -204,15 +202,6 @@ try {
   broken.push({ id:'true_ending', from:'true_ending_path', reason:'实跑失败：' + e.message });
 }
 
-// 5) 已知断链：solo_bad 的最终抉择没有无 flag 选项
-if(!best.has('solo_bad')){
-  broken.push({
-    id: 'solo_bad',
-    from: 'route_solo_end_choice',
-    reason: '最终抉择两个选项分别写 solo_independent / solo_accept；computeEnding 的 solo_bad 分支没有正常入口',
-  });
-}
-
 // 去重断链（同一节点可能被多条路径重复报告）
 const uniqueBroken = [];
 const brokenSeen = new Set();
@@ -269,7 +258,7 @@ for(const ending of ALL_ENDINGS){
 
 const pathCount = rows.filter(r => r.status === 'reachable').length;
 const brokenRows = rows.filter(r => r.status === 'broken');
-const knownBroken = ['solo_bad'];
+const knownBroken = [];
 const newBroken = brokenRows.filter(r => !knownBroken.includes(r.ending));
 
 function mdEscape(s){
@@ -370,8 +359,8 @@ console.log(`[结局路径] ${ALL_ENDINGS.length} 个结局；可达 ${pathCount
 if(brokenRows.length){
   for(const r of brokenRows) console.log(`  - ${r.ending}: ${r.reason}`);
 }
-if(newBroken.length || (STRICT && brokenRows.length)){
-  console.error(`✗ 新增/严格断链：${(newBroken.length ? newBroken : brokenRows).map(r => r.ending).join(', ')}`);
+if(brokenRows.length){
+  console.error(`✗ 断链：${brokenRows.map(r => r.ending).join(', ')}`);
   process.exit(1);
 }
-console.log('✓ 没有新增断链（已登记技术债：solo_bad）');
+console.log(`✓ ${ALL_ENDINGS.length}/${ALL_ENDINGS.length} 全部可达，断链 0`);

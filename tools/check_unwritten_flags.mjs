@@ -34,7 +34,7 @@ for(const [route, choices] of Object.entries(MALE_ROUTES)){
     }, route);
   }
 }
-// solo：成就 0、收集 0、独立 0，确保走到 solo_independent / solo_accept 两个分支。
+// solo：成就 0、收集 0、独立 0，确保走到 solo_independent / solo_accept / solo_bad 三个分支。
 STORY.computeEnding({
   route: 'solo', flags: flagProxy(), collected: [], achievements: {}, personality: {},
 }, 'solo');

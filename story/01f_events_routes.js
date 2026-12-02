@@ -402,7 +402,10 @@ Object.assign(STORY.events, {
           prompt:'你的最后抉择：',
           options:[
             {text:'感谢，但婉拒所有暧昧', effects:{affection:{}, flags:{solo_independent:1}, thenEvent:'ending_true'}},
-            {text:'接受帮助，保持距离', effects:{affection:{}, flags:{solo_accept:1}, thenEvent:'ending_true'}}
+            {text:'接受帮助，保持距离', effects:{affection:{}, flags:{solo_accept:1}, thenEvent:'ending_true'}},
+            // v0.9.35：补 solo_bad 的无对象入口。复用已有译文的「那我先走了」，避免新增译包条目；
+            // 只加这一条选项，不改已成稿的两条正文，也不改任何结局阈值。
+            {text:'那我先走了', effects:{affection:{}, flags:{solo_bad:1}, thenEvent:'ending_true'}}
           ]
         }}
       ]
