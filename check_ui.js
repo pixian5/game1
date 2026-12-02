@@ -9,6 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { spawnSync } = require('child_process');
 
 const root = __dirname;
 const failures = [];
@@ -91,6 +92,39 @@ try {
   if(missing.length) failures.push('✗ en-US 缺少 ' + missing.length + ' 条译文: ' + missing.slice(0,5).join(' / '));
   else notes.push('✓ i18n 完整：en-US 覆盖 zh-CN 全部 ' + zhKeys.length + ' 条 key');
 } catch(e){ failures.push('✗ i18n 语言包加载失败: ' + e.message); }
+
+// ---------- 4.6) 发布包拆分（v0.9.40） ----------
+// 懒加载只有在「主包不含英文赋值、英文单包含全部 14 个译包」时才成立。
+// 这里主动跑一次发布构建，避免检查依赖上一次残留的 dist；构建失败直接算门禁失败。
+try {
+  const build = spawnSync(process.execPath, [path.join(root, 'tools', 'build_bundle.mjs')], {
+    cwd: root, encoding: 'utf8', timeout: 60000,
+  });
+  if(build.status !== 0){
+    throw new Error('build_bundle.mjs 退出码 ' + build.status + '\n' + String(build.stderr || '').slice(-800));
+  }
+  const mainBundle = fs.readFileSync(path.join(root, 'dist', 'bundle.js'), 'utf8');
+  const enBundle = fs.readFileSync(path.join(root, 'dist', 'i18n', 'en-US.bundle.js'), 'utf8');
+  // 只匹配赋值，不匹配 lazy-en.js 里的读取/错误文案；否则会把合法加载器误判成英文包。
+  const enAssign = /I18N_PACKS\s*\[\s*['"]en-US['"]\s*\]\s*=/;
+  if(enAssign.test(mainBundle)){
+    failures.push('✗ 主 bundle 仍含 I18N_PACKS[\'en-US\'] 赋值，英文懒加载拆分失败');
+  }else{
+    ok('主 bundle 不含 I18N_PACKS[\'en-US\'] 赋值');
+  }
+  const enSources = htmlScripts.filter(f => /^i18n\/(?:en-US|story-en-translations(?:-\d+)?)\.js$/.test(f));
+  if(enSources.length !== 14){
+    failures.push('✗ 英文译包清单应为 14 个，实际 ' + enSources.length + ' 个');
+  }
+  const enMissing = enSources.filter(src => !enBundle.includes('/* ===== ' + src + ' ===== */'));
+  if(enMissing.length){
+    failures.push('✗ 英文单包缺少译包: ' + enMissing.join(', '));
+  }else if(enSources.length === 14){
+    ok('英文单包包含全部 14 个译包');
+  }
+} catch(e){
+  failures.push('✗ 发布包拆分检查失败: ' + e.message);
+}
 
 // ---------- 5) 资源体积预算（v0.4.6 P1.2：CI 门禁，防资产与脚本无限膨胀） ----------
 // 基线 v0.4.5 实测：assets 图片共约 2.5MB；阈值 = 基线 ×1.3 留余量

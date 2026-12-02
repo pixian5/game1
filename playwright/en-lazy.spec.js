@@ -13,6 +13,8 @@ const path = require('path');
  */
 test.describe('英文译包懒加载与英文全流程（dist）', () => {
   test.setTimeout(90000);
+  // 懒加载用例只看 dist 的脚本行为，不让上一轮的 Service Worker 缓存干扰 404 / 预取断言。
+  test.use({ serviceWorkers: 'block' });
 
   test.beforeAll(() => {
     // 总闸/本地跑用例前重新构建一次，保证测的是当前工作区的 dist，而不是上一版残留。
@@ -102,6 +104,59 @@ test.describe('英文译包懒加载与英文全流程（dist）', () => {
 
     expect(pageErrors, `pageerror: ${pageErrors.join(' | ')}`).toEqual([]);
     console.log(`[en-lazy] 英文全流程通过，pageerror=${pageErrors.length}，英文请求累计 ${enRequests.length} 次`);
+  });
+
+  test('英文包 404：回退中文并 toast，不出现半英文界面', async ({ page }) => {
+    const pageErrors = [];
+    page.on('pageerror', error => pageErrors.push(String(error).slice(0, 300)));
+    // 模拟部署漏传 i18n/en-US.bundle.js：请求返回 404，加载器必须 reject。
+    await page.route('**/i18n/en-US.bundle.js', route => route.fulfill({
+      status: 404,
+      contentType: 'text/plain; charset=utf-8',
+      body: 'not found',
+    }));
+
+    await page.goto('/dist/index.html');
+    await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+    await page.locator('#lock-screen').click();
+    await expect(page.locator('#home-screen')).toHaveClass(/active/);
+    await page.evaluate(() => window.openApp('settings'));
+    await expect(page.locator('#settings-app')).toHaveClass(/active/);
+
+    await page.locator('input[name="set-lang"][value="en-US"]').check();
+    // toast 是全局兜底提示；同时语言必须仍是中文，英文包不能处于「加载了一半」的状态。
+    await expect(page.locator('#toast')).toContainText('英文包加载失败，已保留中文', { timeout: 10000 });
+    expect(await page.evaluate(() => window.I18N.getLang())).toBe('zh-CN');
+    expect(await page.evaluate(() => window.I18N.hasPack('en-US'))).toBe(false);
+    await expect(page.locator('#settings-body')).toContainText('语言');
+    expect(pageErrors, `pageerror: ${pageErrors.join(' | ')}`).toEqual([]);
+    console.log('[en-lazy] 404 回退中文 + toast 通过，pageerror=0');
+  });
+
+  test('localStorage=en-US 冷启动：空闲预取后自动切英文', async ({ page }) => {
+    const pageErrors = [];
+    const enRequests = [];
+    page.on('pageerror', error => pageErrors.push(String(error).slice(0, 300)));
+    page.on('request', request => {
+      if(request.url().includes('en-US.bundle.js')) enRequests.push(request.url());
+    });
+    // 模拟上次已经选过英文的回归玩家：首屏脚本读取 neon_lang 后走空闲预取。
+    await page.addInitScript(() => {
+      try { localStorage.setItem('neon_lang', 'en-US'); } catch(_) {}
+    });
+
+    await page.goto('/dist/index.html');
+    await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+    await page.waitForFunction(() => window.I18N.getLang() === 'en-US', null, { timeout: 15000 });
+    expect(await page.evaluate(() => window.I18N.hasPack('en-US'))).toBe(true);
+    expect(enRequests.length).toBe(1);
+
+    await page.locator('#lock-screen').click();
+    await expect(page.locator('#home-screen')).toHaveClass(/active/);
+    await page.evaluate(() => window.openApp('settings'));
+    await expect(page.locator('#settings-body')).toContainText('Language');
+    expect(pageErrors, `pageerror: ${pageErrors.join(' | ')}`).toEqual([]);
+    console.log(`[en-lazy] 冷启动自动切英文通过，英文请求 ${enRequests.length} 次，pageerror=0`);
   });
 });
 
