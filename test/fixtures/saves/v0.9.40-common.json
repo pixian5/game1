@@ -1,0 +1,219 @@
+{
+  "v": 3,
+  "slot": "slot1",
+  "state": {
+    "day": 5,
+    "minute": 600,
+    "conversations": {
+      "shenyan": {
+        "messages": [],
+        "unread": 0,
+        "typing": false,
+        "finished": false
+      },
+      "luci": {
+        "messages": [],
+        "unread": 0,
+        "typing": false,
+        "finished": false
+      },
+      "jiangyu": {
+        "messages": [],
+        "unread": 0,
+        "typing": false,
+        "finished": false
+      },
+      "susu": {
+        "messages": [],
+        "unread": 0,
+        "typing": false,
+        "finished": false
+      }
+    },
+    "callLog": [],
+    "photos": [],
+    "music": {
+      "unlocked": [],
+      "playing": null
+    },
+    "notes": [],
+    "calendar": [],
+    "notifs": [],
+    "affection": {
+      "shenyan": 0,
+      "luci": 0,
+      "jiangyu": 0
+    },
+    "flags": {
+      "_weather": "clear",
+      "common_intro": 1,
+      "day5_common": 1
+    },
+    "firedEvents": {
+      "intro_susu": true
+    },
+    "endingSeen": {},
+    "route": null,
+    "ended": false,
+    "lastEndingId": null,
+    "afterEnding": false,
+    "afterEndingDay": 0,
+    "day14Done": false,
+    "day15Done": false,
+    "moments": [],
+    "momentInteractions": {},
+    "dreamShards": [],
+    "resolvedDreams": {},
+    "activeDream": null,
+    "pendingMessages": [
+      {
+        "id": "message_1796244215813_im5bza",
+        "from": "susu",
+        "text": "林夏！！！你到霓城了吗？？",
+        "choice": null,
+        "thenEvent": "intro_susu_2",
+        "followup": null,
+        "dueAt": 1796244218013
+      }
+    ],
+    "pendingEventDispatches": [],
+    "pendingCalls": [],
+    "deferredEventIds": [],
+    "pendingFinale": null,
+    "pendingInteractions": [],
+    "pendingInteraction": null,
+    "pendingFollowups": [],
+    "pendingTimeAdvances": [],
+    "personality": {
+      "active": 0,
+      "passive": 0,
+      "rational": 0,
+      "emotional": 0,
+      "independent": 0,
+      "dependent": 0
+    },
+    "currentLocation": "home",
+    "locationVisits": [],
+    "visitedEncounters": {},
+    "memoryShards": [],
+    "resolvedMemories": {},
+    "firedIntel": {},
+    "invitations": [],
+    "firedInvitations": {},
+    "resolvedInvitations": {},
+    "groups": {},
+    "voicemails": [],
+    "flashbacksSeen": {},
+    "flashbackShards": [],
+    "coins": 500,
+    "inventory": [],
+    "gifts": [],
+    "mood": "calm",
+    "moodHistory": [],
+    "diary": [],
+    "tarotHistory": [],
+    "lastTarotDay": 0,
+    "todayFortune": null,
+    "achievements": {},
+    "collected": [
+      "postcard_neon"
+    ],
+    "easterEggsSeen": {},
+    "puzzleProgress": {},
+    "discoveredClues": {},
+    "perspectivesSeen": {},
+    "truthEndingsSeen": {},
+    "player": null,
+    "playerQuizDone": false,
+    "relationshipStages": {},
+    "dailyTasks": [
+      {
+        "id": "task_call",
+        "name": "今日通话",
+        "desc": "接听或拨出一次电话",
+        "reward": {
+          "coins": 30
+        },
+        "completed": false,
+        "day": 1
+      },
+      {
+        "id": "task_gift",
+        "name": "今日送礼",
+        "desc": "给任意一位男主送一份礼物",
+        "reward": {
+          "coins": 50
+        },
+        "completed": false,
+        "day": 1
+      },
+      {
+        "id": "task_puzzle",
+        "name": "今日解谜",
+        "desc": "尝试解开一个谜题",
+        "reward": {
+          "coins": 45
+        },
+        "completed": false,
+        "day": 1
+      }
+    ],
+    "lastTaskDay": 1,
+    "taskStreak": 0,
+    "taskStreakClaimed": {},
+    "watchMode": false,
+    "watchStrategy": "balanced",
+    "affectionDetail": {
+      "shenyan": {
+        "closeness": 0,
+        "trust": 0,
+        "tension": 0
+      },
+      "luci": {
+        "closeness": 0,
+        "trust": 0,
+        "tension": 0
+      },
+      "jiangyu": {
+        "closeness": 0,
+        "trust": 0,
+        "tension": 0
+      }
+    },
+    "currentTheme": "default",
+    "currentIconTheme": "default",
+    "unlockedThemes": {
+      "default": true
+    },
+    "unlockedIconThemes": {
+      "default": true
+    },
+    "endingGallerySeen": {},
+    "dateLastDone": {},
+    "dateHistory": [],
+    "nightmaresSeen": {},
+    "lastNightmareDay": 0,
+    "activeNightmare": null,
+    "showOptionHints": true,
+    "momentReplies": {}
+  },
+  "time": "2026-12-02T20:43:35.814Z",
+  "note": "v0.9.40 样件",
+  "label": "第5天 · 10:00",
+  "summary": {
+    "day": 5,
+    "clock": "10:00",
+    "dateLabel": "7月19日 星期六",
+    "playerName": "林夏",
+    "route": null,
+    "routeLabel": "未选线",
+    "mood": "calm",
+    "ended": false,
+    "affection": {
+      "shenyan": 0,
+      "luci": 0,
+      "jiangyu": 0
+    }
+  },
+  "version": "0.9.40"
+}

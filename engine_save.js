@@ -527,8 +527,9 @@ Object.assign(PhoneEngine.prototype, {
       if(!silent) this.emit('gameSaved', {slot, data});
       return true;
     } catch(e){
-      console.error('[save failed]', e);
-      this.emit('saveFailed', {slot, error: e.message});
+      const reason = this.lastStorageError || e.message || '浏览器存储不可用';
+      console.error('[save failed]', reason);
+      this.emit('saveFailed', {slot, error: reason});
       return false;
     }
   },
@@ -743,7 +744,7 @@ Object.assign(PhoneEngine.prototype, {
       if(!wrapped) return {ok:false, reason:'无效存档文件'};
       const saves = this.getAllSaves();
       saves[slot] = wrapped;
-      if(!this._writeAllSaves(saves)) return {ok:false, reason:'浏览器存储不可用'};
+      if(!this._writeAllSaves(saves)) return {ok:false, reason:this.lastStorageError || '浏览器存储不可用'};
       this.emit('gameImported', {slot, data: wrapped});
       return {ok:true, slot, migratedFrom: rawVersion, migrated: rawVersion < SaveMigrations.CURRENT_VERSION};
     } catch(e){
@@ -764,7 +765,7 @@ Object.assign(PhoneEngine.prototype, {
       }
       const slots = Object.keys(normalized);
       if(!slots.length) return { ok: false, reason: '云端存档为空' };
-      if(!this._writeAllSaves(normalized)) return { ok: false, reason: '浏览器存储不可用' };
+      if(!this._writeAllSaves(normalized)) return { ok: false, reason: this.lastStorageError || '浏览器存储不可用' };
       this.emit('cloudSavesApplied', { slots });
       return { ok: true, slots };
     } catch(e){
@@ -793,34 +794,73 @@ Object.assign(PhoneEngine.prototype, {
     const saves = this.getAllSaves();
     delete saves[slot];
     if(!this._writeAllSaves(saves)){
-      this.emit('saveFailed', {slot, error:'浏览器存储不可用'});
+      this.emit('saveFailed', {slot, error:this.lastStorageError || '浏览器存储不可用'});
       return false;
     }
     this.emit('gameDeleted', {slot});
     return true;
   },
 
+  // v0.9.45：坏档恢复分类。只在真正读 localStorage 时触发，缓存命中不会重复弹提示。
+  _reportSaveRecovery(kind, reason, detail=''){
+    this.saveRecovery = {kind, reason, detail, at: Date.now()};
+    console.warn('[save recovery]', kind, reason, detail);
+    this.emit('saveRecovery', this.saveRecovery);
+  },
+
   getAllSaves(){
     // v0.1.7: 命中内存缓存直接返回（UI 高频调用，避免每次重读 localStorage + 全量规范化）。
     // 缓存在写档时更新，其他标签页改动时由 storage 监听失效。
     if(this._savesCache) return {...this._savesCache};
-    // 优先 localStorage，失败时回退内存（测试环境 / 隐私模式也能记住进度）
+    // 优先 localStorage；坏档不让页面白屏：回退到内存/默认档，并把原因交给 UI 提示。
+    let recovery = null;
     try{
       if(typeof localStorage !== 'undefined' && localStorage && typeof localStorage.getItem === 'function'){
         const raw = localStorage.getItem(PhoneEngine.SAVE_KEY);
         if(raw){
-          const parsed = JSON.parse(raw || '{}') || {};
-          const normalized = {};
-          for(const slot of [PhoneEngine.SLOT_AUTO, ...PhoneEngine.SLOT_MANUAL]){
-            const save = this._normalizeSaveData(parsed[slot], slot);
-            if(save) normalized[slot] = save;
+          // 先看体积：超限的坏档不解析，避免 5MB 级字符串卡住主线程。
+          if(raw.length > PhoneEngine.MAX_SAVE_BYTES){
+            recovery = {kind:'oversize', reason:'存档超出容量上限'};
+          } else {
+            let parsed;
+            try{
+              parsed = JSON.parse(raw || '{}') || {};
+            } catch(e){
+              recovery = {kind:'json', reason:'存档 JSON 已损坏'};
+            }
+            if(!recovery){
+              if(!parsed || typeof parsed !== 'object' || Array.isArray(parsed)){
+                recovery = {kind:'shape', reason:'存档结构异常'};
+              } else {
+                const normalized = {};
+                const invalidSlots = [];
+                for(const slot of [PhoneEngine.SLOT_AUTO, ...PhoneEngine.SLOT_MANUAL]){
+                  if(parsed[slot] === undefined) continue;
+                  const save = this._normalizeSaveData(parsed[slot], slot);
+                  if(save) normalized[slot] = save;
+                  else invalidSlots.push(slot);
+                }
+                if(Object.keys(normalized).length){
+                  // 部分槽位坏、部分槽位好：保留好档，只提示坏槽位，不整包丢弃。
+                  this._memorySaves = normalized;
+                  this._savesCache = normalized;
+                  if(invalidSlots.length){
+                    this._reportSaveRecovery('partial', '部分存档槽位损坏', invalidSlots.join(' / '));
+                  }
+                  return {...normalized};
+                }
+                if(invalidSlots.length || Object.keys(parsed).length){
+                  recovery = {kind:'shape', reason:'存档结构异常'};
+                }
+              }
+            }
           }
-          this._memorySaves = normalized;
-          this._savesCache = normalized;
-          return {...normalized};
         }
       }
-    } catch(e){}
+    } catch(e){
+      recovery = recovery || {kind:'read', reason:'浏览器存储不可用'};
+    }
+    if(recovery) this._reportSaveRecovery(recovery.kind, recovery.reason);
     const normalized = {};
     for(const slot of [PhoneEngine.SLOT_AUTO, ...PhoneEngine.SLOT_MANUAL]){
       const save = this._normalizeSaveData(this._memorySaves?.[slot], slot);
@@ -829,6 +869,17 @@ Object.assign(PhoneEngine.prototype, {
     this._memorySaves = normalized;
     this._savesCache = normalized;
     return {...normalized};
+  },
+
+  _describeStorageError(e){
+    if(!e) return '浏览器存储不可用';
+    const name = e.name || '';
+    const message = String(e.message || '');
+    if(name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED'
+      || e.code === 22 || /quota|exceeded|storage is full/i.test(message)){
+      return '浏览器存储已满';
+    }
+    return message || '浏览器存储不可用';
   },
 
   _writeAllSaves(saves){
@@ -843,11 +894,14 @@ Object.assign(PhoneEngine.prototype, {
       if(typeof localStorage !== 'undefined' && localStorage && typeof localStorage.setItem === 'function'){
         localStorage.setItem(PhoneEngine.SAVE_KEY, serialized);
       }
+      this.lastStorageError = null;
       this._memorySaves = {...payload};
       this._savesCache = {...payload};  // v0.1.7: 写档后同步缓存
       return true;
     } catch(e){
-      console.error('[save failed]', e && e.message ? e.message : e);
+      // v0.9.45：把 QuotaExceededError 翻成玩家能看懂的提示；写入失败时绝不改内存旧档。
+      this.lastStorageError = this._describeStorageError(e);
+      console.error('[save failed]', this.lastStorageError);
       this._savesCache = null;  // 写档失败时缓存作废，下次重读
       return false;
     }

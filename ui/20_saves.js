@@ -61,6 +61,18 @@
     }
     return restorePendingUi();
   }
+  // v0.9.45：存档健康提示。坏档回退、配额写满都走这里，保证玩家能看见原因。
+  let saveHealthTimer = null;
+  function showSaveHealthNotice(message){
+    const box = $('save-health-notice');
+    const text = $('save-health-text');
+    if(!box || !text) return;
+    text.textContent = message || '';
+    box.hidden = false;
+    clearTimeout(saveHealthTimer);
+    saveHealthTimer = setUiTimeout(()=>{ box.hidden = true; }, 12000);
+  }
+
   function setImportStatus(kind, html){
     const box = $('save-import-status');
     if(!box) return;
@@ -239,6 +251,14 @@
     updateSavesBadge();
     updateLockContinueBtn();
   });
+  engine.on('saveRecovery', ({reason, detail})=>{
+    const suffix = detail ? `（${detail}）` : '';
+    const msg = t('存档损坏，已回退默认档：{reason}', {reason: t(reason || '未知错误')}) + suffix;
+    showSaveHealthNotice(msg);
+    toast(msg);
+  });
   engine.on('saveFailed', ({error})=>{
-    toast(t('存档失败：{reason}', {reason: error || '未知错误'}));
+    const msg = t('存档失败：{reason}', {reason: t(error || '未知错误')});
+    showSaveHealthNotice(msg);
+    toast(msg);
   });

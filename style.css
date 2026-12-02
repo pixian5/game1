@@ -78,6 +78,13 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .lock-time{font-size:72px;font-weight:200;letter-spacing:0.05em;color:#fff;text-shadow:0 4px 20px rgba(0,0,0,0.5);}
 .lock-date{font-size:15px;color:var(--ink-dim);margin-top:4px;}
 .lock-notif{margin:32px 0 0;font-size:13px;color:var(--ink-dim);min-height:20px;}
+/* v0.9.45：存档损坏/配额失败提示，放在锁屏上，坏档时不至于只剩一个白屏 */
+.lock-health{
+  margin:14px 22px 0;padding:10px 12px;border-radius:12px;
+  background:rgba(255,92,120,.14);border:1px solid rgba(255,92,120,.38);
+  color:#ffd9e2;font-size:12px;line-height:1.5;text-align:left;
+  box-shadow:0 6px 20px rgba(0,0,0,.18);
+}
 .lock-notif .ln-item{
   background:rgba(255,255,255,0.1);backdrop-filter:blur(20px);
   border-radius:12px;padding:10px 14px;margin-top:8px;text-align:left;
