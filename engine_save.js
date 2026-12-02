@@ -628,10 +628,7 @@ Object.assign(PhoneEngine.prototype, {
     });
   },
 
-  exportSave(slot){
-    const saves = this.getAllSaves();
-    const data = saves[slot];
-    if(!data) return null;
+  _wrapSaveExport(slot, data){
     return JSON.stringify({
       app: 'neon-heart',
       exportVersion: 1,
@@ -641,16 +638,105 @@ Object.assign(PhoneEngine.prototype, {
     }, null, 2);
   },
 
+  exportSave(slot){
+    const saves = this.getAllSaves();
+    const data = saves[slot];
+    if(!data) return null;
+    return this._wrapSaveExport(slot, data);
+  },
+
+  /* v0.9.34：导出当前内存进度，不要求先写进某个槽位。
+   * 用途：玩家在真实存档丢失/换设备前，先把「现在这一局」拿走；导入时再选目标槽位。 */
+  exportCurrentSave(note='当前进度'){
+    try {
+      const data = this._buildSaveData(PhoneEngine.SLOT_AUTO, note);
+      return this._wrapSaveExport(PhoneEngine.SLOT_AUTO, data);
+    } catch(e){
+      console.error('[export current failed]', e);
+      return null;
+    }
+  },
+
+  /* v0.9.34：导入前的结构校验。
+   * 只检查「导入器必须能安全读到的骨架字段」，其余字段继续由 _sanitizeLoadedState 白名单归一化；
+   * 错误按 state.xxx / v 逐项返回，UI 才能告诉玩家到底哪一项不合法，而不是一句「无效存档」。 */
+  _validateSavePayload(raw){
+    const errors = [];
+    const add = (field, message) => errors.push({field, message});
+    if(!raw || typeof raw !== 'object' || Array.isArray(raw)){
+      add('root', '应为对象');
+      return {ok:false, errors};
+    }
+    if(raw.save !== undefined && (!raw.save || typeof raw.save !== 'object' || Array.isArray(raw.save))){
+      add('save', '应为对象');
+    }
+    const data = raw.save || raw;
+    if(!data || typeof data !== 'object' || Array.isArray(data)){
+      add('save', '应为对象');
+      return {ok:false, errors};
+    }
+    if(data.state === undefined){
+      add('state', '缺失');
+    } else if(!data.state || typeof data.state !== 'object' || Array.isArray(data.state)){
+      add('state', '应为对象');
+    } else {
+      const st = data.state;
+      const intField = (key, min, max) => {
+        if(!Object.prototype.hasOwnProperty.call(st, key)){ add('state.' + key, '缺失'); return; }
+        const n = Number(st[key]);
+        if(!Number.isInteger(n)){ add('state.' + key, '必须为整数'); return; }
+        if(n < min || n > max) add('state.' + key, '取值超出范围');
+      };
+      intField('day', 1, 999);
+      intField('minute', 0, 1439);
+      if(Object.prototype.hasOwnProperty.call(st, 'route') && st.route !== null
+        && !['shenyan','luci','jiangyu','solo'].includes(st.route)){
+        add('state.route', '取值不合法');
+      }
+      // 这些字段只要出现就必须是对象；缺失时由 _sanitizeLoadedState 补默认值，兼容 v1 旧档。
+      for(const key of ['flags','affection','conversations','achievements','firedEvents','personality']){
+        if(st[key] !== undefined && (!st[key] || typeof st[key] !== 'object' || Array.isArray(st[key]))){
+          add('state.' + key, '应为对象');
+        }
+      }
+      // 这些字段只要出现就必须是数组；避免字符串被当成列表后逐字符渲染。
+      for(const key of ['collected','photos','inventory','moments','dailyTasks']){
+        if(st[key] !== undefined && !Array.isArray(st[key])) add('state.' + key, '应为数组');
+      }
+    }
+    if(data.v !== undefined){
+      const v = Number(data.v);
+      if(!Number.isInteger(v) || v < 1) add('v', '必须为正整数');
+      else if(v > SaveMigrations.CURRENT_VERSION) add('v', '版本高于当前支持');
+    }
+    return {ok:errors.length === 0, errors};
+  },
+
   importSave(jsonText, targetSlot){
     try {
-      if(typeof jsonText === 'string' && jsonText.length > PhoneEngine.MAX_SAVE_BYTES) return {ok:false, reason:'存档文件过大'};
+      if(typeof jsonText === 'string' && jsonText.length > PhoneEngine.MAX_SAVE_BYTES){
+        return {ok:false, reason:'存档文件过大'};
+      }
       if(typeof jsonText !== 'string'){
         let size = 0;
         try { size = JSON.stringify(jsonText ?? null).length; } catch (_) { return {ok:false, reason:'无效存档'}; }
-        if(!jsonText || typeof jsonText !== 'object' || size > PhoneEngine.MAX_SAVE_BYTES) return {ok:false, reason:'无效存档'};
+        if(!jsonText || typeof jsonText !== 'object' || size > PhoneEngine.MAX_SAVE_BYTES){
+          return {ok:false, reason:'无效存档'};
+        }
       }
-      const parsed = typeof jsonText === 'string' ? JSON.parse(jsonText) : jsonText;
+      let parsed;
+      try {
+        parsed = typeof jsonText === 'string' ? JSON.parse(jsonText) : jsonText;
+      } catch(e){
+        return {ok:false, reason:'解析失败', errors:[{field:'JSON', message:'解析失败'}]};
+      }
+      // 先校验骨架，再迁移；这样缺字段报的是 state.day，而不是迁移后一句笼统的「无效存档文件」。
+      const validation = this._validateSavePayload(parsed);
+      if(!validation.ok){
+        return {ok:false, reason:'无效存档文件', errors:validation.errors};
+      }
       const data = parsed.save || parsed;
+      const rawVersion = Number.isFinite(Number(data.v)) ? Number(data.v) : 1;
       const slot = targetSlot || data?.slot || PhoneEngine.SLOT_AUTO;
       if(!this._isSaveSlot(slot)) return {ok:false, reason:'无效存档槽位'};
       const wrapped = this._normalizeSaveData({...data, slot, note:data?.note || '导入存档'}, slot);
@@ -659,7 +745,7 @@ Object.assign(PhoneEngine.prototype, {
       saves[slot] = wrapped;
       if(!this._writeAllSaves(saves)) return {ok:false, reason:'浏览器存储不可用'};
       this.emit('gameImported', {slot, data: wrapped});
-      return {ok:true, slot};
+      return {ok:true, slot, migratedFrom: rawVersion, migrated: rawVersion < SaveMigrations.CURRENT_VERSION};
     } catch(e){
       return {ok:false, reason: e.message || '解析失败'};
     }

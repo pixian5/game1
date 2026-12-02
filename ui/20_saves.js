@@ -59,11 +59,35 @@
     }
     return restorePendingUi();
   }
+  function setImportStatus(kind, html){
+    const box = $('save-import-status');
+    if(!box) return;
+    box.hidden = false;
+    box.className = 'save-import-status ' + (kind || 'info');
+    box.innerHTML = html || '';
+  }
+  function importErrorHtml(res){
+    const errors = Array.isArray(res?.errors) ? res.errors : [];
+    if(!errors.length){
+      return `<div class="save-import-error">${escapeHtml(window.t(res?.reason || '未知错误'))}</div>`;
+    }
+    const rows = errors.map(e => `<li><code>${escapeHtml(e.field || '?')}</code>：${escapeHtml(window.t(e.message || '无效存档文件'))}</li>`).join('');
+    return `<div class="save-import-error">${escapeHtml(window.t('导入失败'))}</div><ul class="save-import-errors">${rows}</ul>`;
+  }
   function renderSaves(){
     const content = $('saves-content');
     if(!content || !engine.listSaveSlots) return;
     const slots = engine.listSaveSlots();
     let html = `<div class="saves-intro">${escapeHtml(window.t('自动存档会在关键进度变化时写入。手动槽位可长期保留；支持导出/导入 JSON。'))}</div>`;
+    // v0.9.34：当前进度可以直接导出，不必先覆盖某个槽位；导入入口固定在顶部，空档期也能用。
+    html += `<div class="save-transfer">
+      <div class="save-transfer-title">${escapeHtml(window.t('当前进度'))}</div>
+      <div class="save-transfer-actions">
+        <button class="save-btn primary" data-save-action="export-current">${escapeHtml(window.t('导出当前存档'))}</button>
+        <button class="save-btn" data-save-action="import" data-slot="slot1">${escapeHtml(window.t('导入存档'))}</button>
+      </div>
+      <div class="save-transfer-note">${escapeHtml(window.t('导出为 JSON；导入会先校验字段，旧版 v1/v3 存档自动迁移。'))}</div>
+    </div>`;
     slots.forEach(s => {
       const summary = s.summary || {};
       const title = slotDisplayName(s.slot);
@@ -130,6 +154,13 @@
       toast('已导出');
       return;
     }
+    if(action === 'export-current'){
+      const text = engine.exportCurrentSave ? engine.exportCurrentSave() : null;
+      if(!text){ toast('导出失败'); return; }
+      downloadText('neon-heart-current.json', text);
+      toast('已导出');
+      return;
+    }
     if(action === 'import'){
       const input = $('save-import-input');
       if(!input){ toast('导入控件缺失'); return; }
@@ -137,15 +168,30 @@
       input.onchange = ()=>{
         const file = input.files && input.files[0];
         if(!file) return;
+        const maxBytes = engine.constructor && engine.constructor.MAX_SAVE_BYTES ? engine.constructor.MAX_SAVE_BYTES : 1500000;
+        if(file.size > maxBytes){
+          setImportStatus('error', importErrorHtml({reason:'存档文件过大', errors:[{field:'file', message:'存档文件过大'}]}));
+          toast(t('导入失败：{reason}', {reason: t('存档文件过大')}));
+          return;
+        }
         const reader = new FileReader();
+        reader.onerror = ()=>{
+          setImportStatus('error', importErrorHtml({reason:'解析失败', errors:[{field:'file', message:'解析失败'}]}));
+          toast(t('导入失败：{reason}', {reason: t('解析失败')}));
+        };
         reader.onload = ()=>{
           const res = engine.importSave(String(reader.result || ''), slot || 'slot1');
           if(res && res.ok){
+            const migrated = res.migrated
+              ? ' · ' + t('已从 v{v} 迁移后导入', {v: res.migratedFrom})
+              : '';
+            setImportStatus('success', escapeHtml(t('已导入到 {slot}', {slot: slotDisplayName(res.slot || slot)}) + migrated));
             toast(t('已导入到 {slot}', {slot: slotDisplayName(res.slot || slot)}));
             renderSaves();
             updateLockContinueBtn();
           } else {
-            toast(t('导入失败：{reason}', {reason: res?.reason || '未知错误'}));
+            setImportStatus('error', importErrorHtml(res));
+            toast(t('导入失败：{reason}', {reason: t(res?.reason || '未知错误')}));
           }
         };
         reader.readAsText(file);

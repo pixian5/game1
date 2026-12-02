@@ -37,11 +37,22 @@ function test(name, fn){
   console.log(`✓ ${name}`);
 }
 
-test('导入存档会规范化类型、文本和时间', ()=>{
+test('导入存档会拒绝非法骨架并指出字段', ()=>{
   const e = engine();
   const result = e.importSave(JSON.stringify({save:{
     slot:'slot1', time:'<img src=x onerror=alert(1)>', note:'<script>x</script>',
     state:{day:'invalid', dailyTasks:{bad:true}, moments:[{id:'x', text:'<img src=x>', author:'me'}]}
+  }}), 'slot1');
+  assert.equal(result.ok, false);
+  assert.equal(result.errors.some(item=>item.field==='state.day'), true);
+  assert.equal(result.errors.some(item=>item.field==='state.dailyTasks'), true);
+});
+
+test('导入存档会规范化合法类型、文本和时间', ()=>{
+  const e = engine();
+  const result = e.importSave(JSON.stringify({save:{
+    slot:'slot1', time:'<img src=x onerror=alert(1)>', note:'<script>x</script>',
+    state:{day:1, minute:0, dailyTasks:[], moments:[{id:'x', text:'<img src=x>', author:'me'}]}
   }}), 'slot1');
   assert.equal(result.ok, true);
   assert.equal(e.load('slot1'), true);
@@ -282,6 +293,7 @@ test('v2 单例交互存档会迁移为 v3 队列', ()=>{
     v: 2,
     slot: 'slot1',
     state: {
+      day: 1, minute: 0,
       route: null,
       pendingInteraction: {type:'route_choice', eventId:routeEventId},
       conversations: {susu:{messages:[]}}
