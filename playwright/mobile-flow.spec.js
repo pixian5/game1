@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test');
 
 // v0.9.39：390×844 移动端全流程回归。
 // 每条路线固定 6 步：新游戏 → 选路线 → 最终关键选择 → 结局 → 手动存档 → 刷新后读档。
-// 前三条路线只锁结局前缀，随后十四条锁具体 GOOD/BAD/HIDDEN/NORMAL/TRUE：
+// 前三条路线只锁结局前缀，随后十六条锁具体 GOOD/BAD/HIDDEN/NORMAL/TRUE：
 // - 沈砚之 GOOD：预置 shenyan_resist / shenyan_awaken，清掉负面 flag 与隐藏收集品；
 // - 陆辞 GOOD：预置 luci_confess / luci_stop，清掉负面 flag、隐藏收集品与好感；
 // - 江屿 GOOD：预置 jiangyu_hold / jiangyu_stand，清掉负面 flag、隐藏收集品与好感；
@@ -16,6 +16,8 @@ const { test, expect } = require('@playwright/test');
 // - 江屿 BAD：预置 jiangyu_leave，最终选「离开」，负面 flag 直接落到 BAD；
 // - 江屿 HIDDEN：好结局 flag + 真实隐藏收集品 evidence_lyrics，不写任何 hidden 标记；
 // - 独行 GOOD：清空成就，最终选「感谢，但婉拒所有暧昧」，由真实选项写入 solo_independent；
+// - 独行 NORMAL：同样清空成就，最终选「接受帮助，保持距离」，写入 solo_accept；
+// - 独行 BAD：同样清空成就，最终选「那我先走了」，写入 solo_bad；
 // - 真结局 TRUE：预置 9 个成就（15 个的 60% 向上取整），路线 solo。
 // 只预置「玩家正常游玩也能拿到的前置状态」，不改剧情正文、不改结局阈值。
 // 读档后可能还有路线遗留的来电，且来电可能晚于结局屏出现。
@@ -60,8 +62,17 @@ const SCENARIOS = [
   { name: '江屿 BAD', id: 'jiangyu', finalEvent: 'route_jiangyu_end_check', ending: 'jiangyu_bad', seed: 'jiangyu_bad', choiceIndex: 1 },
   { name: '江屿 HIDDEN', id: 'jiangyu', finalEvent: 'route_jiangyu_end_check', ending: 'jiangyu_hidden', seed: 'jiangyu_hidden', choiceIndex: 0 },
   { name: '独行 GOOD', id: 'solo', finalEvent: 'route_solo_end_choice', ending: 'solo_good', seed: 'solo_good', choiceIndex: 0 },
+  { name: '独行 NORMAL', id: 'solo', finalEvent: 'route_solo_end_choice', ending: 'solo_normal', seed: 'solo_normal', choiceIndex: 1 },
+  { name: '独行 BAD', id: 'solo', finalEvent: 'route_solo_end_choice', ending: 'solo_bad', seed: 'solo_bad', choiceIndex: 2 },
   { name: '真结局 TRUE', id: 'solo', finalEvent: 'route_solo_end_choice', ending: 'true_ending', seed: 'true_ending' },
 ];
+
+// 用户口径 16/16：17 个结局中排除 solo_hidden（需 10 件收集品），其余 16 条都必须有具体断言。
+const SPECIFIC_ENDINGS = SCENARIOS.filter(s => s.ending).map(s => s.ending);
+const UNIQUE_SPECIFIC_ENDINGS = [...new Set(SPECIFIC_ENDINGS)];
+if(UNIQUE_SPECIFIC_ENDINGS.length !== 16){
+  throw new Error(`具体结局断言应为 16 条，实际 ${UNIQUE_SPECIFIC_ENDINGS.length}：${UNIQUE_SPECIFIC_ENDINGS.join(',')}`);
+}
 
 test.describe('移动端全流程（390×844）', () => {
   test.setTimeout(60000);
@@ -261,6 +272,32 @@ test.describe('移动端全流程（390×844）', () => {
           delete s.flags.solo_bad;
         });
       }
+      if(scenario.seed === 'solo_normal'){
+        await page.evaluate(() => {
+          const s = window.__neonTest.engine.state;
+          // 独行 NORMAL：清空成就/收集品，避免 true_ending 与 solo_hidden 抢先命中。
+          s.achievements = {};
+          s.collected = [];
+          s.personality = s.personality || {};
+          s.personality.independent = 0;
+          delete s.flags.solo_independent;
+          delete s.flags.solo_accept;
+          delete s.flags.solo_bad;
+        });
+      }
+      if(scenario.seed === 'solo_bad'){
+        await page.evaluate(() => {
+          const s = window.__neonTest.engine.state;
+          // 独行 BAD：同样清空成就/收集品，最终选「那我先走了」写入 solo_bad。
+          s.achievements = {};
+          s.collected = [];
+          s.personality = s.personality || {};
+          s.personality.independent = 0;
+          delete s.flags.solo_independent;
+          delete s.flags.solo_accept;
+          delete s.flags.solo_bad;
+        });
+      }
       if(scenario.seed === 'true_ending'){
         await page.evaluate(() => {
           const engine = window.__neonTest.engine;
@@ -374,6 +411,18 @@ test.describe('移动端全流程（390×844）', () => {
           expect(state.flags.solo_independent).toBe(1);
           expect(state.flags.solo_accept).toBeUndefined();
           expect(state.flags.solo_bad).toBeUndefined();
+          expect(state.achievementCount).toBeLessThan(9);
+        }
+        if(scenario.seed === 'solo_normal'){
+          expect(state.flags.solo_accept).toBe(1);
+          expect(state.flags.solo_independent).toBeUndefined();
+          expect(state.flags.solo_bad).toBeUndefined();
+          expect(state.achievementCount).toBeLessThan(9);
+        }
+        if(scenario.seed === 'solo_bad'){
+          expect(state.flags.solo_bad).toBe(1);
+          expect(state.flags.solo_independent).toBeUndefined();
+          expect(state.flags.solo_accept).toBeUndefined();
           expect(state.achievementCount).toBeLessThan(9);
         }
         if(scenario.seed === 'true_ending'){
