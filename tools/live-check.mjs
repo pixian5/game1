@@ -68,6 +68,9 @@ const CONTENT_MARKERS = [
   'day14_solo_bad_silent',
   'day15_shenyan',
   'day15_shenyan_bad',
+  // v0.9.26：第 15 天第二期（陆辞通用 + BAD）
+  'day15_luci',
+  'day15_luci_bad',
 ];
 out.storySync = null;
 out.bundle = null;

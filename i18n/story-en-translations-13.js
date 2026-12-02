@@ -558,5 +558,68 @@
       "The label can be changed.",
     "（你看着那行字，看了一会儿，把对话框删掉了。）":
       "(You look at the line for a while, then delete the conversation.)",
+    // ===== v0.9.26：第 15 天（陆辞 good/normal/hidden 合用 + BAD 专属）=====
+    "（第 15 天。照相馆十点开门，他在台阶上等，衬衫上没有药水味。）":
+      "(Day 15. The photo studio opens at ten. He is waiting on the steps, and his shirt doesn't smell of chemicals.)",
+    "（手里捏着一张纸条，上面写着要拍几寸、蓝底、两个人。）":
+      "(A slip of paper in his hand: what size, blue background, two people.)",
+    "（背景是一块洗得发白的蓝布。摄影师让你们坐近一点，说肩膀要挨着。）":
+      "(The backdrop is a blue cloth washed pale. The photographer tells you to sit closer, shoulders touching.)",
+    "（快门响的时候，他没有看镜头。他在看你。）":
+      "(When the shutter clicks, he isn't looking at the camera. He's looking at you.)",
+    "（摄影师说这张废了，重来。他说，不用，就这张。店员把取片单推过来，问加洗几张。）":
+      "(The photographer says it's ruined, again. He says no need, this one. The clerk slides the order slip over and asks how many copies.)",
+    "取片单上要写几张。":
+      "How many copies on the slip.",
+    "加洗两张。":
+      "Two extra copies.",
+    "一张给他，一张留着":
+      "One for him, one to keep",
+    "只要一张。":
+      "Just one.",
+    "一张就够了":
+      "One is enough",
+    "一张放钱包。另一张放暗房。":
+      "One for my wallet. The other for the darkroom.",
+    "（你想说暗房会受潮。他已经把两张都写进单子里了。）":
+      "(You want to say the darkroom will ruin it. He has already written both on the slip.)",
+    "一张就够了。":
+      "One is enough.",
+    "（你把单子接过来，在背面写了日期。他看了一眼，没有问为什么。）":
+      "(You take the slip and write the date on the back. He glances at it and doesn't ask why.)",
+    "（取片要三天。出门的时候，他把回执折好，放进衬衫口袋。）":
+      "(The prints take three days. On the way out, he folds the receipt into his shirt pocket.)",
+    "十年。第一天。":
+      "Ten years. Day one.",
+    "（第 15 天。你把那卷底片送到照相馆，店员接过去，对着光看了看。）":
+      "(Day 15. You bring the roll to the photo studio. The clerk takes it and holds it up to the light.)",
+    "（「这卷放很久了吧。」她说，「要不要加急？」）":
+      "(\"This roll's been sitting a while,\" she says. \"Do you want it rushed?\")",
+    "（价目表贴在柜台上，加急那一栏用红笔圈过。她等着你回答。）":
+      "(The price list is taped to the counter, the rush fee circled in red. She waits for your answer.)",
+    "（玻璃柜里摆着别人取走的照片，一张张朝外。）":
+      "(The glass case holds photos other people have collected, all facing out.)",
+    "这卷要不要加急。":
+      "Do you rush this roll.",
+    "加急。":
+      "Rush it.",
+    "两个小时后来取":
+      "Pick it up in two hours",
+    "不急，放着。":
+      "No rush. Leave it.",
+    "让它再放一阵":
+      "Let it sit a while longer",
+    "（加急要两个小时。你在对面的快餐店坐了两个小时，可乐的冰化完了。）":
+      "(Rushing takes two hours. You sit in the fast-food place across the street for both of them, the ice in your cola gone.)",
+    "（取片的时候，店员说，这卷大部分是空的。只有一张有人。）":
+      "(When you pick it up, the clerk says most of the roll is blank. Only one frame has someone in it.)",
+    "（你说不急。她给你开了一张单子，说一个月不来取，就处理掉。）":
+      "(You say there's no rush. She writes you a slip: if it isn't collected in a month, it gets discarded.)",
+    "（你把单子夹进书里。回家的路上，你想起他洗杯子时倒扣的样子。）":
+      "(You tuck the slip into a book. On the way home, you think of the way he set his cup upside down to dry.)",
+    "（晚上，手机响了一声。是照相馆的取片提醒：您有一卷胶片尚未取件。）":
+      "(That night, your phone buzzes. It's the studio's pickup reminder: You have one roll of film waiting.)",
+    "（你看着那行字，没有回复。）":
+      "(You look at the line for a while, and don't reply.)",
   });
 })();

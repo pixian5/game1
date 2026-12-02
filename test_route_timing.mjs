@@ -59,7 +59,7 @@ function boot(day, hour, route){
   clock.flush();
 }
 
-test('TC-INF-01/02 剧情入口加载 415 条且含 01b/01c', () => {
+test('TC-INF-01/02 剧情入口加载 425 条且含 01b/01c', () => {
   // 这个数字是「剧情文件全加载」的绊线：漏加载一个文件就会变少，宁可每次内容轮手动改，
   // 也不要改成 >= 之类的软断言（那样漏文件也照样绿）。
   // v0.9.13：+7 day5/day10–12 过渡事件，338 → 345
@@ -68,7 +68,8 @@ test('TC-INF-01/02 剧情入口加载 415 条且含 01b/01c', () => {
   // v0.9.22：+8 沈砚 BAD 专属第 14 天（01l），372 → 380
   // v0.9.23：+24 陆辞 / 江屿 / 独行 BAD 专属第 14 天（各 8），380 → 404
   // v0.9.25：+11 第 15 天（沈砚通用 5 + 沈砚 BAD 5 + 共用 day15_finish），404 → 415
-  assert.equal(Object.keys(STORY.events).length, 415);
+  // v0.9.26：+10 第 15 天陆辞（通用 5 + BAD 5，共用收尾已在 415 里），415 → 425
+  assert.equal(Object.keys(STORY.events).length, 425);
   assert.ok(STORY.events.day5_solo_window, '缺 day5_solo_window（01b 未加载）');
   assert.ok(STORY.events.day7_shenyan_review, '缺 day7_shenyan_review（01c 未加载）');
 });
@@ -320,8 +321,18 @@ test('TC-D15-02 第 15 天选路：沈砚 BAD 走专属，其它结局走通用�
   }
   assert.equal(pick('shenyan_bad'), 'day15_shenyan_bad');
 
-  // 其它三条线还没有第 15 天内容：选路会返回 id，但 canEnterDay15 必须挡住
-  for(const [route, ending] of [['luci','luci_good'],['jiangyu','jiangyu_good'],['solo','solo_good']]){
+  // v0.9.26：陆辞也已有第 15 天内容，good / normal / hidden 走通用，BAD 走专属
+  for(const id of ['luci_good','luci_normal','luci_hidden']){
+    bootDay15(id, 'luci');
+    assert.equal(e._day15StartEventId(), 'day15_luci', id + ' 应该走陆辞通用第 15 天');
+    assert.equal(e.canEnterDay15(), true, id + ' 应该能进第 15 天');
+  }
+  bootDay15('luci_bad', 'luci');
+  assert.equal(e._day15StartEventId(), 'day15_luci_bad');
+  assert.equal(e.canEnterDay15(), true, '陆辞 BAD 应该能进专属第 15 天');
+
+  // 江屿 / 独行线还没有第 15 天内容：选路会返回 id，但 canEnterDay15 必须挡住
+  for(const [route, ending] of [['jiangyu','jiangyu_good'],['solo','solo_good']]){
     bootDay15(ending, route);
     assert.equal(e.canEnterDay15(), false, route + ' 没有第 15 天事件时不该放行');
   }
@@ -368,6 +379,64 @@ test('TC-D15-03 沈砚两条第 15 天链：无 trigger、单出口、只写 day
     assert.ok(seen.has('day15_finish'), label + ' 没有汇回共用收尾');
     // 5 个专属事件 + 共用 day15_finish
     assert.equal(seen.size, 6, `${label} 第 15 天链应为 6 个节点（5 专属 + 共用收尾），实际 ${seen.size}`);
+  }
+});
+
+test('TC-D15-06 陆辞两条第 15 天链：图结构、选路与只有 day14Done 的老存档', ()=>{
+  const evt = id => STORY.events[id];
+  const edges = id => {
+    const x = evt(id);
+    assert.ok(x, '缺事件：' + id);
+    const out = [];
+    if(x.then) out.push(x.then);
+    (x.messages || []).forEach(m => {
+      if(m.then) out.push(m.then);
+      ((m.choice && m.choice.options) || []).forEach(o => {
+        const t = o.thenEvent || (o.effects && o.effects.thenEvent);
+        if(t) out.push(t);
+        Object.keys((o.effects && o.effects.flags) || {}).forEach(f => {
+          assert.ok(f.startsWith('day15_'), `${id} 写了非 day15 flag：${f}`);
+        });
+        assert.equal(o.effects && o.effects.affection, undefined, `${id} 不该改好感`);
+      });
+    });
+    return out;
+  };
+  for(const [start, label] of [['day15_luci','陆辞通用'], ['day15_luci_bad','陆辞 BAD']]){
+    const seen = new Set();
+    const stack = [start];
+    let ends = 0;
+    while(stack.length){
+      const id = stack.pop();
+      if(seen.has(id)) continue;
+      seen.add(id);
+      assert.equal(evt(id).trigger, undefined, id + ' 不该有 trigger');
+      const next = edges(id);
+      if(!next.length){
+        assert.equal(evt(id).type, 'after_ending', `${label}的 ${id} 是死路但不是收尾事件`);
+        ends++;
+        continue;
+      }
+      next.forEach(n => stack.push(n));
+    }
+    assert.equal(ends, 1, `${label}应当只有 day15_finish 一个出口`);
+    assert.ok(seen.has('day15_finish'), label + ' 没有汇回共用收尾');
+    assert.equal(seen.size, 6, `${label} 第 15 天链应为 6 个节点（5 专属 + 共用收尾），实际 ${seen.size}`);
+  }
+
+  // 老存档：只有 day14Done，没有 day15Done / afterEndingDay，也要能走陆辞线
+  for(const [ending, start] of [['luci_good','day15_luci'], ['luci_bad','day15_luci_bad']]){
+    bootDay15(ending, 'luci');
+    const legacy = cloneState();
+    delete legacy.day15Done;
+    delete legacy.afterEndingDay;
+    e.state = e._sanitizeLoadedState(legacy);
+    assert.equal(e.state.day15Done, false);
+    assert.equal(e.state.afterEndingDay, 0);
+    assert.equal(e.canEnterDay15(), true, ending + ' 的老存档必须能进第 15 天');
+    assert.equal(e.enterDay15(), true);
+    assert.equal(e.state.day, 15);
+    assert.ok(e.state.firedEvents[start], ending + ' 进入后开场应为 ' + start);
   }
 });
 
