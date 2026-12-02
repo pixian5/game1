@@ -65,6 +65,19 @@ try {
   const health = await call('/api/health');
   ok('health 200', health.status === 200 && health.data.ok === true, JSON.stringify(health.data));
 
+  // v0.9.48：VERSION 可见性两条用例。静态服务按扩展名白名单放行，VERSION 没有扩展名，
+  // 必须单独放行；正文要与 health.version 一致，且不允许被缓存。
+  console.log('== VERSION 可见性（v0.9.48）==');
+  const versionRes = await fetch(BASE + '/VERSION');
+  const versionText = (await versionRes.text()).trim();
+  ok('GET /VERSION 200 且与 health.version 一致',
+    versionRes.status === 200 && versionText === health.data.version,
+    `status=${versionRes.status} body=${versionText} health=${health.data.version}`);
+  ok('VERSION 是 text/plain 且 Cache-Control: no-store',
+    versionRes.headers.get('content-type') === 'text/plain; charset=utf-8' &&
+    versionRes.headers.get('cache-control') === 'no-store',
+    `content-type=${versionRes.headers.get('content-type')} cache-control=${versionRes.headers.get('cache-control')}`);
+
   console.log('== 注册校验 ==');
   eq('用户名过短被拒', (await call('/api/auth/register', { method: 'POST', body: { username: 'ab', password: 'abc12345' } })).data?.error?.code, 'invalid_username');
   eq('纯数字用户名被拒', (await call('/api/auth/register', { method: 'POST', body: { username: '123456', password: 'abc12345' } })).data?.error?.code, 'invalid_username');

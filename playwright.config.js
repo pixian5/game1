@@ -64,7 +64,7 @@ module.exports = defineConfig({
     },
     {
       name: 'firefox',
-      testIgnore: /(mobile-flow|en-lazy|en-all-endings|public-sw)\.spec\.js/,
+      testIgnore: /(mobile-flow|en-lazy|en-all-endings|public-sw|sw-update)\.spec\.js/,
       use: {
         baseURL: 'http://127.0.0.1:4187',
         headless: true
@@ -72,7 +72,7 @@ module.exports = defineConfig({
     },
     {
       name: 'webkit',
-      testIgnore: /(mobile-flow|en-lazy|en-all-endings|public-sw)\.spec\.js/,
+      testIgnore: /(mobile-flow|en-lazy|en-all-endings|public-sw|sw-update)\.spec\.js/,
       use: {
         baseURL: 'http://127.0.0.1:4187',
         headless: true

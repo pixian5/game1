@@ -887,5 +887,7 @@
 
     // v0.9.39：英文包按需加载失败时的回退提示
     "英文包加载失败，已保留中文": "English pack failed to load; kept Chinese.",
+    // v0.9.48：Service Worker 发现新版本，只提示、不强制刷新
+    "发现新版本，重新打开后生效": "Update available — reopen to apply.",
   };
 })();

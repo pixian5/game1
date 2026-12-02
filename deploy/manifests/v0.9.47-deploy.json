@@ -1,0 +1,37 @@
+{
+  "version": "0.9.47",
+  "generatedAt": "2026-12-02T22:36:00.011Z",
+  "note": "0.9.47 实际部署清单：SW 沿用 neon-heart-v0.9.46（无样式变化，不强推新 SW）；其余五文件为 0.9.47。",
+  "files": [
+    {
+      "path": "VERSION",
+      "bytes": 6,
+      "md5": "5d342a330ea6e49d76751f0bbe0e4670"
+    },
+    {
+      "path": "index.html",
+      "bytes": 36929,
+      "md5": "74837b682fbe90e4e824bf784408fe3c"
+    },
+    {
+      "path": "bundle.js",
+      "bytes": 817819,
+      "md5": "b8f6a9a59a666af396f95a0fdc71ebe9"
+    },
+    {
+      "path": "sw.js",
+      "bytes": 3298,
+      "md5": "016992710686921699a2ad20d857b00c"
+    },
+    {
+      "path": "i18n/en-US.bundle.js",
+      "bytes": 313696,
+      "md5": "221c21ffdd8dc3f357e9a05b99debc25"
+    },
+    {
+      "path": "style.css",
+      "bytes": 99423,
+      "md5": "9f8728a0da9f73e803a3d88ec2de2ff7"
+    }
+  ]
+}

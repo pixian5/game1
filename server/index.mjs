@@ -101,6 +101,20 @@ function serveStatic(req, res, url){
   if(file !== SITE_ROOT && !file.startsWith(SITE_ROOT + path.sep)) return sendError(res, 403, 'Forbidden');
   fs.stat(file, (err, stat) => {
     if(err || !stat.isFile()) return sendError(res, 404, 'Not found');
+    // v0.9.48：VERSION 没有扩展名，不能走 MIME 白名单；单独放行，固定 text/plain + no-store。
+    // 只暴露版本字符串，不暴露目录内容；HEAD 与 GET 都要支持。
+    if(cleanRel === 'VERSION'){
+      let body;
+      try { body = fs.readFileSync(file); }
+      catch(_){ return sendError(res, 404, 'Not found'); }
+      const headers = {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Content-Length': body.length,
+      };
+      res.writeHead(200, headers);
+      return res.end(req.method === 'HEAD' ? undefined : body);
+    }
     const ext = path.extname(file).toLowerCase();
     if(!MIME[ext]) return sendError(res, 404, 'Not found');
     const stamp = `${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}`;

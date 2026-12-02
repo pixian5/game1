@@ -1,3 +1,4 @@
+/* global sessionStorage, toast, CustomEvent */
 /* ===== 霓虹心事 · PWA 注册 =====
  * 注册 Service Worker（离线游玩 / 添加到主屏幕）。
  * file:// 协议或浏览器不支持时静默跳过，不影响正常游戏。
@@ -59,9 +60,78 @@
 
   if(typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
   if(location.protocol !== 'https:' && location.hostname !== '127.0.0.1' && location.hostname !== 'localhost') return;
+
+  // v0.9.48：恢复更新检查，但不打断正在进行的剧情。
+  // 规则：
+  //   - 只在页面重新可见（visibilitychange → visible）或 bfcache 恢复（pageshow.persisted）时检查；
+  //   - 同一标签页每小时最多检查一次（sessionStorage 记时间，刷新也不会绕过）；
+  //   - 发现 waiting worker 只 toast 提示“重新打开后生效”，绝不 skipWaiting / reload / 监听 controllerchange 强制刷新。
+  // 这样既能让长期挂着的 PWA 发现新版本，也不会在玩家点选项时突然跳页。
+  let swRegistration = null;
+  let lastUpdateCheckAt = 0;
+  let updatePrompted = false;
+  const UPDATE_CHECK_MS = 60 * 60 * 1000;
+  const LAST_CHECK_KEY = 'nh-sw-last-check';
+  const readLastCheck = () => {
+    try {
+      const n = Number(sessionStorage.getItem(LAST_CHECK_KEY));
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    } catch(_) { return 0; }
+  };
+  const markCheck = () => {
+    lastUpdateCheckAt = Date.now();
+    try { sessionStorage.setItem(LAST_CHECK_KEY, String(lastUpdateCheckAt)); } catch(_) {}
+  };
+  const promptUpdate = () => {
+    if(updatePrompted) return;
+    updatePrompted = true;
+    try {
+      if(typeof toast === 'function') toast('发现新版本，重新打开后生效');
+      else console.info('[PWA] 发现新版本，重新打开后生效');
+    } catch(_) {}
+    // 给测试/埋点一个可观察信号；不触发任何页面跳转。
+    try { window.dispatchEvent(new CustomEvent('nh-sw-update-available')); } catch(_) {}
+  };
+  const inspectWaiting = reg => {
+    // 首次安装没有 controller，此时 waiting 只是新装好的当前版本，不应提示“更新”。
+    if(reg && reg.waiting && navigator.serviceWorker.controller) promptUpdate();
+  };
+  const checkForUpdate = async () => {
+    if(!swRegistration) return false;
+    const now = Date.now();
+    const last = Math.max(lastUpdateCheckAt, readLastCheck());
+    if(now - last < UPDATE_CHECK_MS) return false;   // 每小时去重，避免 resume 频繁打网络
+    markCheck();
+    try {
+      await swRegistration.update();
+    } catch(err) {
+      console.info('[PWA] 版本检查失败（不影响游玩）:', err && err.message ? err.message : err);
+    }
+    inspectWaiting(swRegistration);
+    return true;
+  };
+  const watchRegistration = reg => {
+    swRegistration = reg;
+    lastUpdateCheckAt = readLastCheck();
+    reg.addEventListener('updatefound', () => {
+      const worker = reg.installing;
+      if(!worker) return;
+      worker.addEventListener('statechange', () => {
+        if(worker.state === 'installed') inspectWaiting(reg);
+      });
+    });
+    inspectWaiting(reg);
+  };
+
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch(err => {
+    navigator.serviceWorker.register('sw.js').then(watchRegistration).catch(err => {
       console.info('[PWA] Service Worker 注册失败（不影响游玩）:', err.message);
     });
+  });
+  document.addEventListener('visibilitychange', () => {
+    if(document.visibilityState === 'visible') checkForUpdate();
+  });
+  window.addEventListener('pageshow', event => {
+    if(event.persisted) checkForUpdate();
   });
 })();
