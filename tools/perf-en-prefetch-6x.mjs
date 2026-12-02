@@ -1,8 +1,9 @@
 /* global performance, PerformanceObserver */
-/* ===== 低端机英文预取竞争测量（v0.9.42）=====
- * 场景：CPU 6× throttle，冷启动时 localStorage.neon_lang=en-US，应用会在
+/* ===== 低端机英文预取竞争测量（v0.9.42，v0.9.43 支持 4×+4G）=====
+ * 场景：CPU throttle（默认 6×），冷启动时 localStorage.neon_lang=en-US，应用会在
  * requestIdleCallback 里预取英文包；同时在首屏后点一次 English，模拟玩家改语言。
- * 对照：同样 6× throttle、纯中文冷启动，不预取英文包。
+ * 对照：同样 CPU throttle、纯中文冷启动，不预取英文包。
+ * 可选 4G：PERF_NETWORK=4g（4Mbps 下行 / 3Mbps 上行 / RTT 20ms）。
  *
  * 关注指标：
  *   - 首屏可交互：DOMContentLoaded（DCL）时间，避免把静态锁屏 class 当成可交互；
@@ -13,6 +14,7 @@
  *
  * 静态服务对 JS 做 Brotli q11；禁用缓存与 Service Worker，避免二次命中。
  * 用法：node tools/perf-en-prefetch-6x.mjs
+ *       PERF_CPU_RATE=4 PERF_NETWORK=4g node tools/perf-en-prefetch-6x.mjs
  */
 import http from 'node:http';
 import fs from 'node:fs';
@@ -27,7 +29,9 @@ process.env.PLAYWRIGHT_BROWSERS_PATH = process.env.PLAYWRIGHT_BROWSERS_PATH || p
 const ROOT = path.join(__dirname, '..', 'dist');
 const PORT = Number(process.env.PERF_PORT || 4194);
 const RUNS = Number(process.env.PERF_RUNS || 3);
-const CPU_RATE = 6;
+const CPU_RATE = Number(process.env.PERF_CPU_RATE || 6);
+const NETWORK = (process.env.PERF_NETWORK || 'local').toLowerCase();
+const IS_4G = NETWORK === '4g';
 const BLOCK_BUDGET_MS = 200;
 
 function findChromium(){
@@ -99,6 +103,16 @@ async function runOnce(browser, enStored, index){
   const cdp = await context.newCDPSession(page);
   await cdp.send('Network.enable');
   await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+  if(IS_4G){
+    // 与 tools/perf-en-switch.mjs 保持同一档：4Mbps 下行 / 3Mbps 上行 / RTT 20ms。
+    await cdp.send('Network.emulateNetworkConditions', {
+      offline: false,
+      latency: 20,
+      downloadThroughput: 4 * 1024 * 1024 / 8,
+      uploadThroughput: 3 * 1024 * 1024 / 8,
+      connectionType: 'cellular4g',
+    });
+  }
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_RATE });
 
   await page.addInitScript(({ enStored }) => {
@@ -250,6 +264,7 @@ function maxOf(values){
   const dclDelta = baseDcl != null && prefDcl != null ? Math.round(prefDcl - baseDcl) : null;
   const summary = {
     cpuThrottle: `${CPU_RATE}×`,
+    network: IS_4G ? '4G: 4Mbps down / 3Mbps up / RTT 20ms' : 'local, no network throttle',
     baseDclMs: baseDcl,
     prefDclMs: prefDcl,
     dclDeltaMs: dclDelta,
@@ -268,7 +283,7 @@ function maxOf(values){
 
   const payload = {
     cpuThrottle: `${CPU_RATE}×`,
-    network: 'local static server, Brotli q11, no network throttle',
+    network: IS_4G ? 'local static server, Brotli q11, 4G: 4Mbps down / 3Mbps up / RTT 20ms' : 'local static server, Brotli q11, no network throttle',
     runs: { base: baseRuns, pref: prefRuns },
     summary,
   };

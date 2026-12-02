@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test');
 
 // v0.9.39：390×844 移动端全流程回归。
 // 每条路线固定 6 步：新游戏 → 选路线 → 最终关键选择 → 结局 → 手动存档 → 刷新后读档。
-// 前三条路线只锁结局前缀，随后十二条锁具体 GOOD/BAD/HIDDEN/NORMAL/TRUE：
+// 前三条路线只锁结局前缀，随后十四条锁具体 GOOD/BAD/HIDDEN/NORMAL/TRUE：
 // - 沈砚之 GOOD：预置 shenyan_resist / shenyan_awaken，清掉负面 flag 与隐藏收集品；
 // - 陆辞 GOOD：预置 luci_confess / luci_stop，清掉负面 flag、隐藏收集品与好感；
 // - 江屿 GOOD：预置 jiangyu_hold / jiangyu_stand，清掉负面 flag、隐藏收集品与好感；
@@ -14,6 +14,8 @@ const { test, expect } = require('@playwright/test');
 // - 陆辞 HIDDEN：预置好结局两条 flag 并带上隐藏收集品 evidence_letter；
 // - 江屿 NORMAL：预置正常游玩可得的 jiangyu_leave，最终仍选「留下」，正负相抵落到 NORMAL；
 // - 江屿 BAD：预置 jiangyu_leave，最终选「离开」，负面 flag 直接落到 BAD；
+// - 江屿 HIDDEN：好结局 flag + 真实隐藏收集品 evidence_lyrics，不写任何 hidden 标记；
+// - 独行 GOOD：清空成就，最终选「感谢，但婉拒所有暧昧」，由真实选项写入 solo_independent；
 // - 真结局 TRUE：预置 9 个成就（15 个的 60% 向上取整），路线 solo。
 // 只预置「玩家正常游玩也能拿到的前置状态」，不改剧情正文、不改结局阈值。
 // 读档后可能还有路线遗留的来电，且来电可能晚于结局屏出现。
@@ -56,6 +58,8 @@ const SCENARIOS = [
   { name: '陆辞 HIDDEN', id: 'luci', finalEvent: 'route_luci_end_check', ending: 'luci_hidden', seed: 'luci_hidden', choiceIndex: 0 },
   { name: '江屿 NORMAL', id: 'jiangyu', finalEvent: 'route_jiangyu_end_check', ending: 'jiangyu_normal', seed: 'jiangyu_normal', choiceIndex: 0 },
   { name: '江屿 BAD', id: 'jiangyu', finalEvent: 'route_jiangyu_end_check', ending: 'jiangyu_bad', seed: 'jiangyu_bad', choiceIndex: 1 },
+  { name: '江屿 HIDDEN', id: 'jiangyu', finalEvent: 'route_jiangyu_end_check', ending: 'jiangyu_hidden', seed: 'jiangyu_hidden', choiceIndex: 0 },
+  { name: '独行 GOOD', id: 'solo', finalEvent: 'route_solo_end_choice', ending: 'solo_good', seed: 'solo_good', choiceIndex: 0 },
   { name: '真结局 TRUE', id: 'solo', finalEvent: 'route_solo_end_choice', ending: 'true_ending', seed: 'true_ending' },
 ];
 
@@ -230,6 +234,33 @@ test.describe('移动端全流程（390×844）', () => {
           s.collected = (s.collected || []).filter(id => id !== 'evidence_lyrics');
         });
       }
+      if(scenario.seed === 'jiangyu_hidden'){
+        await page.evaluate(() => {
+          const s = window.__neonTest.engine.state;
+          // 正常游玩可达：好结局两条正面 flag + 真实隐藏收集品「《夏》的歌词手稿」。
+          // 不写 jiangyu_hidden 之类的标记；隐藏判定只走 collected/好感 19 这条真实路径。
+          s.flags.jiangyu_hold = 1;
+          s.flags.jiangyu_stand = 1;
+          delete s.flags.jiangyu_leave;
+          delete s.flags.jiangyu_silent;
+          s.affection.jiangyu = 0;
+          s.collected = s.collected || [];
+          if(!s.collected.includes('evidence_lyrics')) s.collected.push('evidence_lyrics');
+        });
+      }
+      if(scenario.seed === 'solo_good'){
+        await page.evaluate(() => {
+          const s = window.__neonTest.engine.state;
+          // 独行 GOOD 不是真结局：清空成就（<9），也不要有 10 件收集品 / 独立 12。
+          // 最终选「感谢，但婉拒所有暧昧」，由真实选项写入 solo_independent。
+          s.achievements = {};
+          s.collected = (s.collected || []).filter(() => false);
+          s.personality = s.personality || {};
+          s.personality.independent = 0;
+          delete s.flags.solo_accept;
+          delete s.flags.solo_bad;
+        });
+      }
       if(scenario.seed === 'true_ending'){
         await page.evaluate(() => {
           const engine = window.__neonTest.engine;
@@ -331,6 +362,19 @@ test.describe('移动端全流程（390×844）', () => {
           expect(state.flags.jiangyu_leave).toBe(1);
           expect(state.flags.jiangyu_hold).toBeUndefined();
           expect(state.flags.jiangyu_stand).toBeUndefined();
+        }
+        if(scenario.seed === 'jiangyu_hidden'){
+          expect(state.flags.jiangyu_choice).toBe('stay');
+          expect(state.flags.jiangyu_hold).toBe(1);
+          expect(state.flags.jiangyu_stand).toBe(1);
+          expect(state.collected).toContain('evidence_lyrics');
+          expect(state.flags.jiangyu_hidden).toBeUndefined();
+        }
+        if(scenario.seed === 'solo_good'){
+          expect(state.flags.solo_independent).toBe(1);
+          expect(state.flags.solo_accept).toBeUndefined();
+          expect(state.flags.solo_bad).toBeUndefined();
+          expect(state.achievementCount).toBeLessThan(9);
         }
         if(scenario.seed === 'true_ending'){
           expect(state.route).toBe('solo');
