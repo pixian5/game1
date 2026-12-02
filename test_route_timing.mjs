@@ -4,6 +4,7 @@
  * 运行：node test_route_timing.mjs
  */
 import { createRequire } from 'node:module';
+import { runTrueEndingPath } from './tools/lib/true_ending_path.mjs';
 const require = createRequire(import.meta.url);
 const fs = require('node:fs');
 const path = require('node:path');
@@ -672,6 +673,33 @@ test('TC-D15-09 老存档跨版本矩阵：加载不丢进度，true_ending 守�
     passed++;
   }
   console.log(`  矩阵 ${passed}/${SAVE_MATRIX.length} 通过`);
+});
+
+
+/* ===== v0.9.30：真结局实际可达性 =====
+ * 这不是把状态改成 true_ending，而是从 newGame 开始走完整条玩家路径：
+ * 回消息 → 选独行线 → 抽塔罗/送礼/发动态/群聊/走地点 → 第 13 天最终抉择 → _compute。
+ * 固定选项写在 tools/lib/true_ending_path.mjs，文案一变就会失败，逼后续修改复核。
+ */
+test('TC-TRUE-01 从第 1 天走到 true_ending：成就 ≥9、独行线、最终抉择真落地', ()=>{
+  const r = runTrueEndingPath(e, clock, STORY);
+  assert.equal(r.ended, true, '没有走到结局');
+  assert.equal(r.route, 'solo', '真结局必须走独行线');
+  assert.equal(r.endingId, 'true_ending', '最终 ID 不是 true_ending');
+  assert.ok(r.achievementCount >= 9, `成就只有 ${r.achievementCount} 个，达不到 9 个阈值`);
+  assert.ok(r.achievements.includes('solo_path'), '缺少 solo_path');
+  assert.ok(r.achievements.includes('first_reply'), '缺少 first_reply');
+  assert.ok(r.prompts.includes('你的最后抉择：'), '没有走到最终抉择');
+  assert.ok(r.choices.some(c => c.prompt === '你的最后抉择：' && c.text === '感谢，但婉拒所有暧昧'), '最终抉择选项未记录');
+  console.log(`  路径：${r.choices.length} 个选择 / ${r.achievementCount} 个成就 / 第 ${r.day} 天 / ${r.endingId}`);
+});
+
+
+test('TC-TRUE-02 最终抉择第二分支「接受帮助，保持距离」同样落到 true_ending', ()=>{
+  const r = runTrueEndingPath(e, clock, STORY, {finalChoice:'接受帮助，保持距离'});
+  assert.equal(r.endingId, 'true_ending', '第二分支没有落到 true_ending');
+  assert.ok(r.choices.some(c => c.prompt === '你的最后抉择：' && c.text === '接受帮助，保持距离'), '第二分支选项未记录');
+  console.log(`  路径：${r.choices.length} 个选择 / ${r.achievementCount} 个成就 / 第 ${r.day} 天 / ${r.endingId}`);
 });
 
 console.log('\n' + pass + ' passed, ' + failures.length + ' failed');
