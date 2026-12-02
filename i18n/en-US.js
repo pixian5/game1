@@ -879,5 +879,7 @@
 
     "{text}\n（{time}）": "{text}\n({time})",
 
+    // v0.9.39：英文包按需加载失败时的回退提示
+    "英文包加载失败，已保留中文": "English pack failed to load; kept Chinese.",
   };
 })();

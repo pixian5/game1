@@ -93,3 +93,5 @@ server/data/
 /cloud-sync.js
 /tools/test_account_server.mjs
 .gate-stamp
+
+dist.old-*/

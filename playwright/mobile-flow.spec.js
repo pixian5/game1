@@ -1,11 +1,13 @@
 const { test, expect } = require('@playwright/test');
 
-// v0.9.38：390×844 移动端全流程回归。
+// v0.9.39：390×844 移动端全流程回归。
 // 每条路线固定 6 步：新游戏 → 选路线 → 最终关键选择 → 结局 → 手动存档 → 刷新后读档。
-// 前三条路线只锁结局前缀，随后四条锁具体 GOOD/TRUE：
+// 前三条路线只锁结局前缀，随后六条锁具体 GOOD/BAD/TRUE：
 // - 沈砚之 GOOD：预置 shenyan_resist / shenyan_awaken，清掉负面 flag 与隐藏收集品；
 // - 陆辞 GOOD：预置 luci_confess / luci_stop，清掉负面 flag、隐藏收集品与好感；
 // - 江屿 GOOD：预置 jiangyu_hold / jiangyu_stand，清掉负面 flag、隐藏收集品与好感；
+// - 沈砚之 BAD：预置 shenyan_deny，清掉正面 flag、隐藏收集品与好感，最终选「默默忍受」；
+// - 陆辞 BAD：预置 luci_giveup，清掉正面 flag、隐藏收集品与好感，最终选「错过时机」；
 // - 真结局 TRUE：预置 9 个成就（15 个的 60% 向上取整），路线 solo。
 // 只预置「玩家正常游玩也能拿到的前置状态」，不改剧情正文、不改结局阈值。
 // 读档后可能还有路线遗留的来电，且来电可能晚于结局屏出现。
@@ -40,6 +42,8 @@ const SCENARIOS = [
   { name: '沈砚之 GOOD', id: 'shenyan', finalEvent: 'route_shenyan_end_check', ending: 'shenyan_good', seed: 'shenyan_good' },
   { name: '陆辞 GOOD', id: 'luci', finalEvent: 'route_luci_end_check', ending: 'luci_good', seed: 'luci_good' },
   { name: '江屿 GOOD', id: 'jiangyu', finalEvent: 'route_jiangyu_end_check', ending: 'jiangyu_good', seed: 'jiangyu_good' },
+  { name: '沈砚之 BAD', id: 'shenyan', finalEvent: 'route_shenyan_end_check', ending: 'shenyan_bad', seed: 'shenyan_bad', choiceIndex: 1 },
+  { name: '陆辞 BAD', id: 'luci', finalEvent: 'route_luci_end_check', ending: 'luci_bad', seed: 'luci_bad', choiceIndex: 1 },
   { name: '真结局 TRUE', id: 'solo', finalEvent: 'route_solo_end_choice', ending: 'true_ending', seed: 'true_ending' },
 ];
 
@@ -108,6 +112,32 @@ test.describe('移动端全流程（390×844）', () => {
           s.collected = (s.collected || []).filter(id => id !== 'evidence_lyrics');
         });
       }
+      if(scenario.seed === 'shenyan_bad'){
+        await page.evaluate(() => {
+          const s = window.__neonTest.engine.state;
+          // 正常游玩可达的负面 flag：替沈砚之解释后进入 BAD 分支。
+          s.flags.shenyan_deny = 1;
+          delete s.flags.shenyan_resist;
+          delete s.flags.shenyan_awaken;
+          delete s.flags.shenyan_obey;
+          s.affection.shenyan = 0;
+          s.collected = (s.collected || []).filter(id => id !== 'memento_pen');
+        });
+      }
+      if(scenario.seed === 'luci_bad'){
+        await page.evaluate(() => {
+          const s = window.__neonTest.engine.state;
+          // 正常游玩可达的负面 flag：在雨里等到天亮后错过时机。
+          s.flags.luci_giveup = 1;
+          delete s.flags.luci_confess;
+          delete s.flags.luci_stop;
+          delete s.flags.luci_chase;
+          delete s.flags.luci_avoid;
+          delete s.flags.luci_letgo;
+          s.affection.luci = 0;
+          s.collected = (s.collected || []).filter(id => id !== 'evidence_letter');
+        });
+      }
       if(scenario.seed === 'true_ending'){
         await page.evaluate(() => {
           const engine = window.__neonTest.engine;
@@ -127,7 +157,7 @@ test.describe('移动端全流程（390×844）', () => {
       const narratorModal = page.locator('#narrator-choice-modal');
       await expect(narratorModal).toBeVisible({ timeout: 10000 });
       await expect(narratorModal).toContainText('你的最后抉择');
-      await narratorModal.locator('[data-narrator-choice="0"]').click();
+      await narratorModal.locator(`[data-narrator-choice="${scenario.choiceIndex ?? 0}"]`).click();
       passed++;
 
       // 结局：前缀场景锁前缀；具体场景锁 ending id 与关键 flag。
@@ -158,6 +188,16 @@ test.describe('移动端全流程（390×844）', () => {
           expect(state.flags.jiangyu_choice).toBe('stay');
           expect(state.flags.jiangyu_hold).toBe(1);
           expect(state.flags.jiangyu_stand).toBe(1);
+        }
+        if(scenario.seed === 'shenyan_bad'){
+          expect(state.flags.shenyan_choice).toBe('endure');
+          expect(state.flags.shenyan_deny).toBe(1);
+          expect(state.flags.shenyan_resist).toBeUndefined();
+        }
+        if(scenario.seed === 'luci_bad'){
+          expect(state.flags.luci_choice).toBe('miss');
+          expect(state.flags.luci_giveup).toBe(1);
+          expect(state.flags.luci_confess).toBeUndefined();
         }
         if(scenario.seed === 'true_ending'){
           expect(state.route).toBe('solo');

@@ -36,6 +36,26 @@
   }
 
   function setLang(lang){
+    const target = lang || DEFAULT_LANG;
+    // v0.9.39：英文译包改为按需加载。首次切英文时先等 en-US.bundle.js 就绪，
+    // 再一次性 applyLang，避免出现「界面一半英文一半中文」的中间态。
+    // 中文或已加载英文仍走同步路径；返回值统一为 Promise，调用方可以 await。
+    if(target === 'en-US' && !hasPack('en-US') && typeof window !== 'undefined' && typeof window.ensureEnglishPack === 'function'){
+      return window.ensureEnglishPack().then(() => {
+        applyLang(target);
+        return true;
+      }).catch(error => {
+        // 加载失败不能把界面停在半英文：回退中文并让调用方决定是否提示。
+        try { console.warn('[i18n] 英文译包加载失败，已回退中文', error); } catch(_) {}
+        applyLang(DEFAULT_LANG);
+        throw error;
+      });
+    }
+    applyLang(target);
+    return Promise.resolve(true);
+  }
+
+  function applyLang(lang){
     currentLang = lang || DEFAULT_LANG;
     try {
       localStorage.setItem('neon_lang', currentLang);
@@ -47,6 +67,12 @@
     // v0.5.4（E4）：通知 UI 重渲染已显示的文本（消息体/选项/图鉴等出口读取时机不同）
     try { window.dispatchEvent(new CustomEvent('i18nchange', {detail: {lang: currentLang}})); } catch(_) {}
   }
+
+  function hasPack(lang){
+    const pack = packs()[lang];
+    return !!pack && Object.keys(pack).length > 0;
+  }
+
   function getLang(){ return currentLang; }
   function availableLangs(){ return Object.keys(packs()); }
 
@@ -197,7 +223,7 @@
     return out;
   }
 
-  const I18N = { translate, translateAuto, setLang, getLang, availableLangs, applyStaticI18n, localizeDateLabel, DEFAULT_LANG };
+  const I18N = { translate, translateAuto, setLang, getLang, availableLangs, hasPack, applyStaticI18n, localizeDateLabel, DEFAULT_LANG };
   if(typeof window !== 'undefined'){ window.I18N = I18N; window.t = translate; window.tAuto = translateAuto; window.localizeDateLabel = localizeDateLabel; }
   else if(typeof globalThis !== 'undefined'){ globalThis.I18N = I18N; globalThis.t = translate; globalThis.tAuto = translateAuto; globalThis.localizeDateLabel = localizeDateLabel; }
 })();

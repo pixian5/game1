@@ -1,0 +1,130 @@
+const { test, expect } = require('@playwright/test');
+const { execFileSync } = require('child_process');
+const path = require('path');
+
+/* ===== 英文译包懒加载 + 英文模式全流程（v0.9.39）=====
+ * 这条用例必须跑 dist 产物：源码 index.html 为了开发方便仍直接加载 14 个英文译包，
+ * 只有发布构建才会把英文拆成 i18n/en-US.bundle.js。
+ * 验证四件事：
+ *   1. 中文首屏不请求英文包；
+ *   2. 第一次在设置里切英文时才请求单包，切换后界面是英文；
+ *   3. 已选英文的回归玩家刷新后，空闲预取并自动切回英文；
+ *   4. 英文模式能走完「选路线 → 最终抉择 → 结局 → 存档 → 读档」，pageerror 为 0。
+ */
+test.describe('英文译包懒加载与英文全流程（dist）', () => {
+  test.setTimeout(90000);
+
+  test.beforeAll(() => {
+    // 总闸/本地跑用例前重新构建一次，保证测的是当前工作区的 dist，而不是上一版残留。
+    execFileSync(process.execPath, ['tools/build_bundle.mjs'], {
+      cwd: path.resolve(__dirname, '..'),
+      stdio: 'inherit',
+    });
+  });
+
+  test('中文首屏零英文请求，首次切英文再加载，英文全流程 pageerror 0', async ({ page }) => {
+    const pageErrors = [];
+    const enRequests = [];
+    page.on('pageerror', error => pageErrors.push(String(error).slice(0, 300)));
+    page.on('request', request => {
+      if(request.url().includes('en-US.bundle.js')) enRequests.push(request.url());
+    });
+
+    await page.goto('/dist/index.html');
+    await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+    await page.waitForTimeout(400);   // 给「空闲预取」留出误触发的时间窗口
+    expect(await page.evaluate(() => window.I18N.getLang())).toBe('zh-CN');
+    expect(await page.evaluate(() => window.I18N.hasPack('en-US'))).toBe(false);
+    expect(enRequests).toEqual([]);
+
+    // 解锁并进入设置，用真实单选按钮切英文。
+    await page.locator('#lock-screen').click();
+    await expect(page.locator('#home-screen')).toHaveClass(/active/);
+    await page.evaluate(() => window.openApp('settings'));
+    await expect(page.locator('#settings-app')).toHaveClass(/active/);
+    const started = Date.now();
+    await page.locator('input[name="set-lang"][value="en-US"]').check();
+    await page.waitForFunction(() => window.I18N.getLang() === 'en-US', null, { timeout: 15000 });
+    const switchMs = Date.now() - started;
+    expect(switchMs).toBeLessThan(15000);
+    expect(enRequests.length).toBe(1);
+    await expect(page.locator('#settings-body')).toContainText('Language');
+    console.log(`[en-lazy] 首次切英文 ${switchMs}ms，请求 ${enRequests.length} 次`);
+
+    // 英文模式下走一条最短完整线：沈砚之 GOOD。
+    await page.evaluate(() => window.showScreen('home'));
+    await page.evaluate(() => window.__neonTest.engine.scheduleEvent('route_choice_trigger'));
+    await expect(page.locator('#route-choice-modal')).toBeVisible({ timeout: 5000 });
+    await page.locator('#route-choice-modal [data-route="shenyan"]').click();
+    await expect.poll(() => page.evaluate(() => window.__neonTest.engine.state.route)).toBe('shenyan');
+
+    await page.evaluate(() => {
+      const s = window.__neonTest.engine.state;
+      s.flags.shenyan_resist = 1;
+      s.flags.shenyan_awaken = 1;
+      delete s.flags.shenyan_obey;
+      delete s.flags.shenyan_deny;
+      s.affection.shenyan = 0;
+      s.collected = (s.collected || []).filter(id => id !== 'memento_pen');
+    });
+    await page.evaluate(() => {
+      const engine = window.__neonTest.engine;
+      engine.state.day = Number(engine.story.finaleGate) || 13;
+      engine.scheduleEvent('route_shenyan_end_check');
+    });
+    const narratorModal = page.locator('#narrator-choice-modal');
+    await expect(narratorModal).toBeVisible({ timeout: 10000 });
+    await expect(narratorModal).toContainText('Your final choice');
+    await narratorModal.locator('[data-narrator-choice="0"]').click();
+    await expect(page.locator('#ending-screen')).toHaveClass(/active/, { timeout: 10000 });
+    expect(await page.evaluate(() => window.__neonTest.engine.state.lastEndingId)).toBe('shenyan_good');
+    expect(await page.evaluate(() => window.__neonTest.engine.state.flags.shenyan_choice)).toBe('confront');
+
+    // 存档 → 刷新 → 读档；刷新后应空闲预取英文并自动切回英文。
+    await page.evaluate(() => window.showScreen('home'));
+    await expect(page.locator('#time-adv')).toBeHidden({ timeout: 6000 }).catch(() => {});
+    await page.locator('#app-grid [data-app="saves"]').click();
+    await expect(page.locator('#saves-app')).toHaveClass(/active/);
+    await page.locator('[data-save-action="write"][data-slot="slot1"]').click();
+    await expect(page.locator('#toast')).toContainText('Saved to');
+    await expect.poll(() => page.evaluate(() => window.__neonTest.engine.hasSave('slot1'))).toBe(true);
+
+    await page.reload();
+    await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+    await page.waitForFunction(() => window.I18N.getLang() === 'en-US', null, { timeout: 15000 });
+    await page.evaluate(() => window.showScreen('home'));
+    await page.locator('#app-grid [data-app="saves"]').click();
+    await page.locator('[data-save-action="load"][data-slot="slot1"]').click();
+    await waitForStableEnding(page);
+    await expect(page.locator('#ending-screen')).toHaveClass(/active/, { timeout: 10000 });
+    expect(await page.evaluate(() => window.__neonTest.engine.state.lastEndingId)).toBe('shenyan_good');
+    expect(await page.evaluate(() => window.__neonTest.engine.state.flags.shenyan_resist)).toBe(1);
+
+    expect(pageErrors, `pageerror: ${pageErrors.join(' | ')}`).toEqual([]);
+    console.log(`[en-lazy] 英文全流程通过，pageerror=${pageErrors.length}，英文请求累计 ${enRequests.length} 次`);
+  });
+});
+
+// 读档后路线遗留来电可能晚于结局屏出现；等结局屏 active 且连续 3 秒无来电再断言。
+async function waitForStableEnding(page){
+  const deadline = Date.now() + 25000;
+  let stableMs = 0;
+  while(Date.now() < deadline){
+    const call = page.locator('#incoming-call.active');
+    if(await call.isVisible().catch(() => false)){
+      await page.locator('[data-call="decline"]').click().catch(() => {});
+      stableMs = 0;
+      await page.waitForTimeout(200);
+      continue;
+    }
+    const active = await page.locator('#ending-screen').evaluate(el => el.classList.contains('active')).catch(() => false);
+    if(active){
+      stableMs += 200;
+      if(stableMs >= 3000) return;
+    } else {
+      stableMs = 0;
+    }
+    await page.waitForTimeout(200);
+  }
+  throw new Error('读档后结局屏未稳定，可能仍有来电覆盖');
+}
