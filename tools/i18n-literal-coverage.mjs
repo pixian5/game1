@@ -299,21 +299,43 @@ for(const f of codeFiles) scanCodeFile(f);
 }
 
 // ===== 剧情数据：全部中文字符串 =====
+// v0.9.36：从「每出现一次算一条」改为「按显示文本去重后算唯一 key」。
+// 复用一个已有译文的句子（例如新选项「那我先走了」）不会再把总数 +1；
+// 重复出现只记一次，但额外保留出现次数，便于排查「是不是只在数据里重复、界面没多文字」。
 const { STORY } = await import(path.join(ROOT, 'story/index.mjs'));
-let dataTotal = 0, dataOk = 0;
+let dataOccurrences = 0;
+const dataKeys = new Map();       // 显示文本 → { text, where, ok, allowed, count }
 (function walk(node, where){
   if(!node || typeof node !== 'object') return;
   if(Array.isArray(node)){ node.forEach(v => walk(v, where)); return; }
   for(const [k, v] of Object.entries(node)){
     if(typeof v === 'string'){
       if(!hasCJK(v)) continue;
-      dataTotal++;
-      if(ALLOW.has(v)) continue;
-      if(hasTr(v)){ dataOk++; check('story', v, false, false); }
-      else gaps.push({ where: `story/${where ? where + '.' : ''}${k}`, text: v, isTpl: false });
+      dataOccurrences++;
+      const key = displayKey(v);
+      const at = `story/${where ? where + '.' : ''}${k}`;
+      const prev = dataKeys.get(key);
+      if(prev){ prev.count++; continue; }
+      const allowed = ALLOW.has(v) || ALLOW.has(key);
+      const ok = hasTr(v);
+      dataKeys.set(key, { text: v, where: at, ok, allowed, count: 1 });
+      if(ok) check('story', v, false, false);
+      else if(!allowed) gaps.push({ where: at, text: v, isTpl: false });
     } else if(v && typeof v === 'object') walk(v, where ? `${where}.${k}` : k);
   }
 })(STORY, '');
+const dataTotal = dataKeys.size;
+const dataOk = [...dataKeys.values()].filter(x => x.ok).length;
+const dataRepeat = dataOccurrences - dataTotal;
+const dataUntranslated = [...dataKeys.values()].filter(x => !x.ok && !x.allowed).length;
+// 新增 key：与上一发版的唯一 key 基线比对；基线不存在时不算新增，避免首次接入误报。
+const BASELINE_FILE = path.join(ROOT, 'tools', 'i18n-data-keys-baseline.json');
+let baselineKeys = new Set();
+try {
+  const arr = JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf8'));
+  if(Array.isArray(arr)) baselineKeys = new Set(arr.map(displayKey));
+} catch(_){ /* 没有基线文件时跳过新增 key 对比 */ }
+const dataNewKeys = baselineKeys.size ? [...dataKeys.keys()].filter(k => !baselineKeys.has(k)) : [];
 
 // ===== 输出 =====
 const codeGaps = gaps.filter(g => g.where !== 'story' && !g.where.startsWith('story/'));
@@ -329,7 +351,10 @@ const tplGaps = codeGaps.filter(g => g.isTpl);
 const SHOW = argv.includes('--source') ? 100000 : 80;
 console.log('界面代码与剧情数据的中文字面量英文覆盖（只统计含中文的；重复文字只算一条）');
 console.log(`  界面代码   ${codeFiles.length} 个文件 + index.html；已覆盖 ${covered.filter(c => !c.isTpl).length} 条整条文字、${covered.filter(c => c.isTpl).length} 种拼接形状`);
-console.log(`  剧情数据   ${dataOk} / ${dataTotal}   ${dataTotal ? (dataOk / dataTotal * 100).toFixed(1) : '100'}%`);
+console.log(`  剧情数据   ${dataOk} / ${dataTotal}   ${dataTotal ? (dataOk / dataTotal * 100).toFixed(1) : '100'}%  （唯一 key；共出现 ${dataOccurrences} 次，重复引用 ${dataRepeat} 次）`);
+console.log(`  未翻译     ${dataUntranslated} 条`);
+console.log(`  新增 key   ${dataNewKeys.length} 条${baselineKeys.size ? '（相对 tools/i18n-data-keys-baseline.json）' : '（无基线，未对比）'}`);
+if(dataNewKeys.length) console.log(`  新增明细   ${dataNewKeys.map(k => JSON.stringify(k)).join('、')}`);
 if(ALLOW.size) console.log(`  例外清单   ${ALLOW.size} 条（tools/i18n-literal-allow.txt，经确认不是界面文字）`);
 
 if(argv.includes('--list')){

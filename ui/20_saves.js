@@ -55,7 +55,9 @@
     if(engine.state && engine.state.ended && engine.state.lastEndingId){
       const e = (STORY.endings || {})[engine.state.lastEndingId] || {};
       engine.emit('ending', {...e, id: engine.state.lastEndingId, day14: !!engine.state.day14Done, day15: !!engine.state.day15Done});
-      return false;
+      // v0.9.36：这里已经恢复到结局屏，返回 true 阻止调用方再 showScreen('home')
+      // 把结局屏顶掉（读档/继续游戏同一条路径，移动端 E2E 实测）。
+      return true;
     }
     return restorePendingUi();
   }

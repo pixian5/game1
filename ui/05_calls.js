@@ -33,7 +33,12 @@
     } else if(action === 'decline'){
       engine.declineCall(call.eventId);
       window._currentCall = null;
-      showScreen('home');
+      // v0.9.36：读回已结局存档时可能还挂着来电，挂断后应回到结局屏而不是主屏。
+      if(engine.state && engine.state.ended && engine.state.lastEndingId){
+        showScreen('ending');
+      } else {
+        showScreen('home');
+      }
       toast('已挂断');
     }
   }

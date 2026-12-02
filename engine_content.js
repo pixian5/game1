@@ -606,6 +606,9 @@ Object.assign(PhoneEngine.prototype, {
     this.recordEndingGallery(endingId);
     // 结局后清理所有定时器，避免幽灵消息
     this._clearAllTimers();
+    // v0.9.36：结局落屏时同步收掉时间推进遮罩。advance_day 的 1.8s 回调可能被
+    // _clearAllTimers 清掉，只剩遮罩挡住结局屏的按钮（移动端 E2E 实测）。
+    this.emit('timeAdvanceEnd');
     this.emit('stateChange', this.state);
     // 结局是最不能丢失的状态，绕过节流立即落盘。
     this.autoSave(true);

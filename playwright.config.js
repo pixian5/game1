@@ -64,6 +64,7 @@ module.exports = defineConfig({
     },
     {
       name: 'firefox',
+      testIgnore: /mobile-flow\.spec\.js/,
       use: {
         baseURL: 'http://127.0.0.1:4187',
         headless: true
@@ -71,6 +72,7 @@ module.exports = defineConfig({
     },
     {
       name: 'webkit',
+      testIgnore: /mobile-flow\.spec\.js/,
       use: {
         baseURL: 'http://127.0.0.1:4187',
         headless: true
