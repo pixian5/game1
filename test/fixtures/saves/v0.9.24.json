@@ -1,0 +1,38 @@
+{
+  "version": "0.9.24",
+  "day": 14,
+  "minute": 1320,
+  "ended": true,
+  "lastEndingId": "luci_good",
+  "day14Done": true,
+  "route": "luci",
+  "coins": 321,
+  "flags": {
+    "day14_done": 1,
+    "luci_route": 1,
+    "fixture_0924": 1
+  },
+  "firedEvents": {
+    "day14_luci": true,
+    "day14_luci_close": true
+  },
+  "affection": {
+    "shenyan": 12,
+    "luci": 18,
+    "jiangyu": 9
+  },
+  "inventory": [
+    {
+      "id": "film_roll",
+      "ts": 1700000000000
+    }
+  ],
+  "achievements": {
+    "first_reply": true,
+    "memory_keeper": true
+  },
+  "collected": [
+    "postcard_neon",
+    "evidence_letter"
+  ]
+}

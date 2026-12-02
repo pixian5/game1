@@ -1,0 +1,42 @@
+{
+  "version": "0.9.25",
+  "day": 15,
+  "minute": 600,
+  "ended": true,
+  "lastEndingId": "shenyan_good",
+  "day14Done": true,
+  "day15Done": true,
+  "afterEndingDay": 0,
+  "afterEnding": false,
+  "route": "shenyan",
+  "coins": 425,
+  "flags": {
+    "day14_done": 1,
+    "day15_done": 1,
+    "shenyan_route": 1,
+    "fixture_0925": 1
+  },
+  "firedEvents": {
+    "day15_shenyan": true,
+    "day15_finish": true
+  },
+  "affection": {
+    "shenyan": 23,
+    "luci": 11,
+    "jiangyu": 8
+  },
+  "inventory": [
+    {
+      "id": "art_book",
+      "ts": 1700000001000
+    }
+  ],
+  "achievements": {
+    "first_reply": true,
+    "explorer": true
+  },
+  "collected": [
+    "postcard_sea",
+    "stamp_route"
+  ]
+}

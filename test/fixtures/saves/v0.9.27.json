@@ -1,0 +1,42 @@
+{
+  "version": "0.9.27",
+  "day": 15,
+  "minute": 540,
+  "ended": false,
+  "lastEndingId": "jiangyu_bad",
+  "day14Done": true,
+  "day15Done": false,
+  "afterEndingDay": 15,
+  "afterEnding": true,
+  "route": "jiangyu",
+  "coins": 612,
+  "flags": {
+    "day14_done": 1,
+    "day15_started": 1,
+    "jiangyu_route": 1,
+    "fixture_0927": 1
+  },
+  "firedEvents": {
+    "day15_jiangyu_bad": true,
+    "day15_jiangyu_bad_room": true
+  },
+  "affection": {
+    "shenyan": 9,
+    "luci": 13,
+    "jiangyu": 25
+  },
+  "inventory": [
+    {
+      "id": "vinyl_record",
+      "ts": 1700000003000
+    }
+  ],
+  "achievements": {
+    "group_active": true,
+    "no_reply": true
+  },
+  "collected": [
+    "postcard_school",
+    "evidence_lyrics"
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "version": "0.9.26",
+  "day": 15,
+  "minute": 615,
+  "ended": true,
+  "lastEndingId": "luci_good",
+  "day14Done": true,
+  "day15Done": true,
+  "afterEndingDay": 0,
+  "afterEnding": false,
+  "route": "luci",
+  "coins": 508,
+  "flags": {
+    "day14_done": 1,
+    "day15_done": 1,
+    "luci_route": 1,
+    "fixture_0926": 1
+  },
+  "firedEvents": {
+    "day15_luci": true,
+    "day15_luci_two": true,
+    "day15_finish": true
+  },
+  "affection": {
+    "shenyan": 10,
+    "luci": 27,
+    "jiangyu": 7
+  },
+  "inventory": [
+    {
+      "id": "vintage_cam",
+      "ts": 1700000002000
+    }
+  ],
+  "achievements": {
+    "moment_star": true,
+    "memory_keeper": true
+  },
+  "collected": [
+    "evidence_photo",
+    "stamp_first"
+  ]
+}

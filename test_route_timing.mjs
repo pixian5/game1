@@ -5,6 +5,8 @@
  */
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
+const fs = require('node:fs');
+const path = require('node:path');
 const assert = (await import('node:assert')).strict;
 
 globalThis.window = globalThis;
@@ -605,6 +607,71 @@ test('TC-D15-05 存档往返：第 15 天进行中回结局屏，老存档（只
   assert.equal(oldSave.afterEndingDay, 0);
   e.state = oldSave;
   assert.equal(e.canEnterDay15(), true, '只过完第 14 天的老存档必须能进第 15 天');
+});
+
+
+/* ===== v0.9.29：老存档跨版本矩阵 =====
+ * 四份真实 schema 的存档（0.9.24 没有 day15 字段 / 0.9.25 有 / 0.9.26 已通关某线 /
+ * 0.9.27 第 15 天进行中），外加一份 true_ending。全部走 _sanitizeLoadedState 读档，
+ * 断言：进度字段不丢、进行中的第 15 天能回到结局屏并重进、真结局仍然被挡。
+ */
+const SAVE_MATRIX = [
+  { file: 'v0.9.24.json', label: 'v0.9.24 第14天刚结束', canEnterDay15: true },
+  { file: 'v0.9.25.json', label: 'v0.9.25 沈砚第15天已通关', canEnterDay15: false },
+  { file: 'v0.9.26.json', label: 'v0.9.26 陆辞第15天已通关', canEnterDay15: false },
+  { file: 'v0.9.27.json', label: 'v0.9.27 江屿第15天进行中', canEnterDay15: true },
+  { file: 'v0.9.27-true.json', label: 'v0.9.27 真结局', canEnterDay15: false },
+];
+
+test('TC-D15-09 老存档跨版本矩阵：加载不丢进度，true_ending 守卫仍生效', ()=>{
+  let passed = 0;
+  for(const item of SAVE_MATRIX){
+    const src = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'test/fixtures/saves', item.file), 'utf8'));
+    const st = e._sanitizeLoadedState(src);
+    // 基础进度：逐项比对，任何一项被读档白名单吃掉都算丢进度
+    assert.equal(st.day, src.day, `${item.label} day 丢了`);
+    assert.equal(st.coins, src.coins, `${item.label} coins 丢了`);
+    assert.equal(st.route, src.route, `${item.label} route 丢了`);
+    assert.equal(st.lastEndingId, src.lastEndingId, `${item.label} lastEndingId 丢了`);
+    assert.deepEqual(st.flags, src.flags, `${item.label} flags 丢了`);
+    assert.deepEqual(st.firedEvents, src.firedEvents, `${item.label} firedEvents 丢了`);
+    assert.deepEqual(st.collected, src.collected, `${item.label} collected 丢了`);
+    assert.deepEqual(st.inventory, src.inventory, `${item.label} inventory 丢了`);
+    assert.deepEqual(st.achievements, src.achievements, `${item.label} achievements 丢了`);
+    for(const [cid, value] of Object.entries(src.affection)) assert.equal(st.affection[cid], value, `${item.label} affection.${cid} 丢了`);
+    // 第 14 / 15 天不变量
+    assert.equal(st.day14Done, true, `${item.label} day14Done 应为 true`);
+    assert.equal(st.day15Done, !!src.day15Done, `${item.label} day15Done 与存档不一致`);
+    assert.equal(st.afterEnding, false, `${item.label} 读档后不该停在 afterEnding`);
+    assert.equal(st.afterEndingDay, 0, `${item.label} 读档后 afterEndingDay 应归零`);
+
+    e.state = st;
+    e._scheduledEvents.clear();
+    assert.equal(e.canEnterDay15(), item.canEnterDay15, `${item.label} canEnterDay15 判定错误`);
+
+    if(item.file === 'v0.9.24.json'){
+      // 升级后第一次能进第 15 天：验证不是「能判定」而是真能落地
+      assert.equal(e.enterDay15(), true, '0.9.24 老档升级后应能进入第 15 天');
+      assert.equal(e.state.day, 15);
+      assert.equal(e.state.afterEndingDay, 15);
+      assert.equal(e.state.flags.day15_started, 1);
+      assert.equal(e._scheduledEvents.size, 1, '进入第 15 天应只排一个开场事件');
+    }
+    if(item.file === 'v0.9.27.json'){
+      // 进行中的存档：读回来必须先回结局屏，且能按 BAD 结局重进专属链
+      assert.equal(e.state.ended, true, '进行中的第 15 天读档后应回到结局屏');
+      assert.equal(e.state.day15Done, false, '没通关不能标 day15Done');
+      assert.equal(e._day15StartEventId(), 'day15_jiangyu_bad', '江屿 BAD 应重进专属链');
+      assert.equal(e.enterDay15(), true, '应能重新进入第 15 天');
+    }
+    if(item.file === 'v0.9.27-true.json'){
+      assert.equal(e.canEnterDay15(), false, '真结局必须挡住第 15 天');
+      assert.equal(e.canEnterDay14(), false, '真结局也必须挡住第 14 天');
+      assert.equal(e.canEnterNextDay(), false, '真结局不该出现「再过一天」按钮');
+    }
+    passed++;
+  }
+  console.log(`  矩阵 ${passed}/${SAVE_MATRIX.length} 通过`);
 });
 
 console.log('\n' + pass + ' passed, ' + failures.length + ' failed');

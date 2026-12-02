@@ -1,0 +1,40 @@
+{
+  "version": "0.9.27",
+  "day": 15,
+  "minute": 540,
+  "ended": true,
+  "lastEndingId": "true_ending",
+  "day14Done": true,
+  "day15Done": false,
+  "afterEndingDay": 0,
+  "afterEnding": false,
+  "route": "solo",
+  "coins": 777,
+  "flags": {
+    "day14_done": 1,
+    "truth_unlocked": 1,
+    "fixture_true": 1
+  },
+  "firedEvents": {
+    "day14_solo_bad_reply": true
+  },
+  "affection": {
+    "shenyan": 15,
+    "luci": 14,
+    "jiangyu": 10
+  },
+  "inventory": [
+    {
+      "id": "hand_warm",
+      "ts": 1700000004000
+    }
+  ],
+  "achievements": {
+    "dream_walker": true,
+    "memory_keeper": true
+  },
+  "collected": [
+    "stamp_route",
+    "evidence_letter"
+  ]
+}

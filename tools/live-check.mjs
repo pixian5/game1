@@ -58,7 +58,8 @@ out.swControlled = await page.evaluate(() => !!(navigator.serviceWorker && navig
 // 光看版本号不够（版本号在 index.html 与 /api/health 里，bundle 可能是旧的）。
 // 这里直接在被服务的 bundle 文本里找开场事件与分支 flag，缺一个就记进 failed。
 // v0.9.25：第 15 天的两条沈砚链也纳入同一份清单。
-const CONTENT_MARKERS = [
+// v0.9.29：按 day14 / day15 分组，缺标记时能一眼看出是哪一天的哪条线。
+const DAY14_MARKERS = [
   'day14_shenyan_bad',
   'day14_luci_bad_develop',
   'day14_luci_bad_keep',
@@ -66,16 +67,23 @@ const CONTENT_MARKERS = [
   'day14_jiangyu_bad_cup',
   'day14_solo_bad_reply',
   'day14_solo_bad_silent',
+];
+const DAY15_MARKERS = [
   'day15_shenyan',
   'day15_shenyan_bad',
-  // v0.9.26：第 15 天第二期（陆辞通用 + BAD）
   'day15_luci',
   'day15_luci_bad',
-  // v0.9.27：第 15 天第三期（江屿通用 + BAD + 独行）
   'day15_jiangyu',
   'day15_jiangyu_bad',
   'day15_solo',
 ];
+const CONTENT_MARKERS = [...DAY14_MARKERS, ...DAY15_MARKERS];
+const markerGroup = (list, found) => {
+  const missing = list.filter(m => !found[m]);
+  const markers = {};
+  list.forEach(m => { markers[m] = !!found[m]; });
+  return { checked: list.length, markers, missing, ok: missing.length === 0 };
+};
 out.storySync = null;
 out.bundle = null;
 const bundleSrc = (out.scripts || []).find(s => /bundle\.js/.test(s));
@@ -92,7 +100,13 @@ if (bundleSrc) {
       const found = {};
       for (const m of CONTENT_MARKERS) found[m] = text.includes(m);
       const missing = CONTENT_MARKERS.filter(m => !found[m]);
-      out.storySync = { checked: CONTENT_MARKERS.length, markers: found, missing, ok: missing.length === 0 };
+      out.storySync = {
+        checked: CONTENT_MARKERS.length, markers: found, missing, ok: missing.length === 0,
+        groups: {
+          day14: markerGroup(DAY14_MARKERS, found),
+          day15: markerGroup(DAY15_MARKERS, found),
+        },
+      };
     }
   } catch (_) {}
 }
@@ -135,7 +149,11 @@ if (bundleSrc) {
 }
 out.errors = [...new Set(errors)].slice(0, 20);
 if (out.storySync && !out.storySync.ok) {
-  failed.push('bundle 缺少 day14 BAD 标记：' + out.storySync.missing.join(', '));
+  const detail = ['day14', 'day15']
+    .filter(g => !out.storySync.groups[g].ok)
+    .map(g => `${g}=[${out.storySync.groups[g].missing.join(', ')}]`)
+    .join('; ');
+  failed.push('bundle 缺少内容标记：' + detail);
 }
 out.failed = [...new Set(failed)].slice(0, 20);
 
