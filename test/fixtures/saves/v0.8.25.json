@@ -1,0 +1,46 @@
+{
+  "app": "neon-heart",
+  "v": 3,
+  "slot": "slot1",
+  "time": "2026-11-25T02:00:00.000Z",
+  "note": "v0.8.25 旧档（陆辞线第 9 天，v3 结构）",
+  "label": "第9天 · 10:00",
+  "state": {
+    "day": 9,
+    "minute": 600,
+    "route": "luci",
+    "currentLocation": "school",
+    "flags": {
+      "luci_choice": "accept",
+      "luci_confess": 1,
+      "_visited_set": {
+        "home": true,
+        "school": true,
+        "gallery": true,
+        "bar": true
+      },
+      "_weather": "clear"
+    },
+    "achievements": {
+      "first_reply": true,
+      "gift_giver": true,
+      "flashback_seen": true
+    },
+    "collected": [
+      "evidence_letter",
+      "postcard_neon"
+    ],
+    "affection": {
+      "shenyan": 3,
+      "luci": 8,
+      "jiangyu": 2
+    },
+    "personality": {
+      "independent": 5,
+      "active": 4
+    },
+    "pendingInteractions": [],
+    "pendingFollowups": [],
+    "pendingTimeAdvances": []
+  }
+}

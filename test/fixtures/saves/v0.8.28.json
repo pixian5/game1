@@ -1,0 +1,51 @@
+{
+  "app": "neon-heart",
+  "v": 3,
+  "slot": "slot1",
+  "time": "2026-11-28T03:00:00.000Z",
+  "note": "v0.8.28 旧档（独行线第 12 天，六地点已访问）",
+  "label": "第12天 · 11:00",
+  "state": {
+    "day": 12,
+    "minute": 660,
+    "route": "solo",
+    "currentLocation": "rooftop",
+    "flags": {
+      "solo_independent": 1,
+      "_visited_set": {
+        "home": true,
+        "school": true,
+        "gallery": true,
+        "bar": true,
+        "rooftop": true,
+        "street": true
+      },
+      "_weather": "clear"
+    },
+    "achievements": {
+      "first_reply": true,
+      "gift_giver": true,
+      "flashback_seen": true,
+      "dream_walker": true,
+      "explorer": true,
+      "solo_path": true
+    },
+    "collected": [
+      "postcard_neon",
+      "stamp_first",
+      "ticket_gallery"
+    ],
+    "affection": {
+      "shenyan": 2,
+      "luci": 3,
+      "jiangyu": 2
+    },
+    "personality": {
+      "independent": 8,
+      "passive": 2
+    },
+    "pendingInteractions": [],
+    "pendingFollowups": [],
+    "pendingTimeAdvances": []
+  }
+}

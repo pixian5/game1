@@ -1,0 +1,40 @@
+{
+  "app": "neon-heart",
+  "v": 1,
+  "slot": "slot1",
+  "time": "2026-11-20T01:00:00.000Z",
+  "note": "v0.8.20 旧档（沈砚线第 5 天，v1 结构，无 pending 数组）",
+  "label": "第5天 · 09:00",
+  "state": {
+    "day": 5,
+    "minute": 540,
+    "route": "shenyan",
+    "currentLocation": "gallery",
+    "flags": {
+      "shenyan_choice": "confront",
+      "shenyan_resist": 1,
+      "_visited_set": {
+        "home": true,
+        "gallery": true,
+        "street": true
+      },
+      "_weather": "clear"
+    },
+    "achievements": {
+      "first_reply": true,
+      "gift_giver": true
+    },
+    "collected": [
+      "memento_pen"
+    ],
+    "affection": {
+      "shenyan": 6,
+      "luci": 2,
+      "jiangyu": 1
+    },
+    "personality": {
+      "independent": 3,
+      "active": 2
+    }
+  }
+}
