@@ -1,7 +1,7 @@
 /* ===== 首屏体积/请求数硬门（v0.9.58）=====
  * 目标：把 0.9.57 的 code split 成果锁住，防止后续改动把首屏又堆回单包。
  * 口径：
- *   - core 体积 = dist/bundle.js 原始字节，上限 750KB（768000B）；
+ *   - core 体积 = dist/bundle.js 原始字节，上限 500KB（512000B）；
  *   - 首屏关键请求 = index.html 文档 1 + 去重后的本地 <script src> + 样式表；
  *   - modulepreload 与 classic script 指向同一 URL 时只算 1 次（浏览器实测复用连接）；
  *   - 路由 chunk 不允许出现在 index.html 的首屏 script 标签里。
@@ -48,7 +48,7 @@ export function checkFirstScreenBudget(){
 
   const scripts = uniqueLocalUrls(html, /<script\b[^>]*\bsrc="([^"]+)"/g);
   const styles = uniqueLocalUrls(html, /<link\b[^>]*\brel="stylesheet"[^>]*\bhref="([^"]+)"/g);
-  const preloads = uniqueLocalUrls(html, /<link\b[^>]*\brel="modulepreload"[^>]*\bhref="([^"]+)"/g);
+  const preloads = uniqueLocalUrls(html, /<link\b[^>]*\brel="(?:modulepreload|preload)"[^>]*\bhref="([^"]+)"/g);
   const chunkScripts = scripts.filter(src => /(^|\/)chunks\//.test(src));
   if(chunkScripts.length) errors.push(`index.html 首屏直接引用了路由 chunk：${chunkScripts.join(', ')}`);
 
@@ -57,12 +57,14 @@ export function checkFirstScreenBudget(){
   const requests = Number(process.env.FIRST_SCREEN_FORCE_REQUESTS || actualRequests);
 
   for(const preload of preloads){
-    if(!scripts.includes(preload)) warnings.push(`modulepreload ${preload} 没有对应的首屏 script，可能产生额外请求`);
+    if(!scripts.includes(preload)) warnings.push(`preload ${preload} 没有对应的首屏 script，可能产生额外请求`);
   }
+  // v0.9.60：bundle 必须在 <head> 预加载，才能与 HTML 下载并行；只写 modulepreload 不够。
+  if(!preloads.includes('bundle.js')) errors.push('index.html 缺少 bundle.js 的 head preload，首屏会退化为串行下载');
   const coreScripts = scripts.filter(src => /(^|\/)bundle\.js$/.test(src));
   if(coreScripts.length !== 1) errors.push(`首屏 core script 应恰好 1 个，实际 ${coreScripts.length} 个：${scripts.join(', ')}`);
 
-  if(coreBytes > maxCoreBytes) errors.push(`首屏 core ${coreBytes}B 超过上限 ${maxCoreBytes}B（750KB）`);
+  if(coreBytes > maxCoreBytes) errors.push(`首屏 core ${coreBytes}B 超过上限 ${maxCoreBytes}B（500KB）`);
   if(requests > maxRequests) errors.push(`首屏关键请求 ${requests} 个超过上限 ${maxRequests} 个（基线 ${baselineRequests} +10%）`);
 
   const chunks = fs.existsSync(path.join(DIST, 'chunks'))

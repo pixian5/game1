@@ -1,6 +1,6 @@
 {
-  "firstScreenCoreMaxBytes": 768000,
+  "firstScreenCoreMaxBytes": 512000,
   "firstScreenRequestBaseline": 2,
   "firstScreenRequestMax": 2,
-  "note": "首屏关键请求口径=文档+core bundle；0.9.59 起 style.css 已内联进 index.html，不再产生独立样式请求。750KB 按 1024 字节/KB 计为 768000B。"
+  "note": "首屏关键请求口径=文档+core bundle；0.9.59 起 style.css 已内联进 index.html，不再产生独立样式请求；0.9.60 起发布包经 esbuild 去注释/空白并做语法级死代码消除，core 上限收紧到 500KB（512000B）。"
 }

@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.59**（版本唯一来源：[VERSION](VERSION)；线上为 v0.9.59）
+- 当前版本：**v0.9.60**（版本唯一来源：[VERSION](VERSION)；线上为 v0.9.60）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -17,7 +17,7 @@
 
 | 入口 | 地址 | 说明 |
 |---|---|---|
-| Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上 **v0.9.59**（`/VERSION` 200、与 `/api/health` 一致）；0.9.59 已部署 11 静态 + server，CSS 内联、SW stale-while-revalidate、Brotli q11 预热已生效；服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`） |
+| Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上 **v0.9.60**（`/VERSION` 200、与 `/api/health` 一致、database ok）；0.9.60 已部署 11 静态 + server，bundle 710,612B→494,580B（Brotli 161,923B→117,919B），head preload + 200 `Link` 预加载、CSS 内联/压缩、esbuild 去注释与语法级死代码消除、SW v0.9.60；首访 P95 2,464.5ms、二访 205.9ms；服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`） |
 | GitHub Pages | https://pixian5.github.io/game1/ | 纯静态，**v0.9.7**，需手动更新 |
 | 抱脸 Space | https://xbzsb-neon-heart.static.hf.space/index.html | 纯静态，**v0.9.0**，令牌失效待重签 |
 | 自有服务器 `uw` / `ue.sbbz.tech` | — | **2026-11-28 已由用户删除**，不再作为部署或备份目标 |
@@ -103,11 +103,12 @@ npm run check:i18n-leak:deep  # 同上，再逐类点进详情页与弹层；约
 npm run check:security     # 安全检查（存档注入 / 跨站脚本 / 恶意图片）
 npm run qa:stats-csv       # 统计 CSV 两视口导出验收（320×568 / 390×844，需先构建 dist）
 npm run build               # 构建 dist（core + 5 路由 chunk + 英文包 + SW）
-npm run check:first-screen  # 首屏 core ≤750KB、关键请求 ≤2（CSS 内联后；含 --selftest 负例）
+npm run check:first-screen  # 首屏 core ≤500KB、关键请求 ≤2（CSS 内联 + head preload；含 --selftest 负例）
 npm run check:sw-update    # SW 更新一致性：cache/index/bundle 同版本
 npm run check:sw-update:test # 正常 + 注入旧 bundle 负例自检
 npm run perf:public-cold    # 公网首访冷启 3 轮×10；PUBLIC_BASE 可覆盖目标地址
-npm run perf:public-0958    # 公网首访/二访 3 轮×7；阈值 2,800/900，异常样本 >5s 单列
+npm run perf:public-0958    # 公网首访/二访 3 轮×7；阈值 2,800/900（0.9.59 口径）
+npm run perf:public-0960    # 公网首访/二访 3 轮×7；阈值 2,500/300（0.9.60 口径）
 npm run perf:network        # 本地 3G Fast / 4G 冷启 3 轮×5（禁预热/缓存/SW，需先构建 dist）
 npm run check:pwa          # 离线可用性
 npm run test:db            # 依赖数据库：账号 API 集成测试（74 项）+ 账号与云存档浏览器端到端（1 条）
@@ -121,6 +122,10 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+v0.9.60（0.9.59 验收补齐 + bundle 压缩 + 首访 2,464.5ms / 二访 205.9ms）：0.9.59 的部署 12/12、`/VERSION`/health、SW 0.9.58→0.9.59 cache 清单与强刷、3×7 原始分段、二访下降原因与口径、SW 旧 bundle 负例已整理为证据包。0.9.60 用 esbuild 压缩 core/chunk（`charset=utf8`、不重命名标识符），bundle 710,612B→**494,580B**、Brotli 161,923B→**117,919B**；CSS 103,104B→92,056B；`modulepreload` 改为 `<head>` preload，并给 `index.html` 200 响应加 `Link` 预加载头（103 Early Hints 在 Instabox 网关下会让 Chrome 报 HTTP2 协议错误，已回退）；首屏预算从 750KB 收紧到 **500KB**。部署 0.9.60：远程 **12/12**、首次备份 423,167B / 最终 200 Link 部署前备份 346,355B、health database ok；SW 切到 `neon-heart-v0.9.60` 并清旧 cache。公网 3 轮×7、10s 间隔、**0 异常**：首访最差轮 P95 **2,464.5ms**（0.9.59 2,702.7ms，-8.8%），二访 P95 **205.9ms**（0.9.59 307.9ms，-33.1%）；bundle 传输 158.4KB→**115.4KB**、下载 553.0→416.6ms，DCL 2,296.4→2,088.2ms。`gate:full` **12/12**；SW 负例 `--negative-only` exit 1。0.9.60 已提交并双推 GitCode/GitHub。
+
+👉 当前进度详情：[docs/20261203-2308-当前开发进度-豆包.md](docs/20261203-2308-当前开发进度-豆包.md) · [下一步待实现](docs/20261203-2308-下一步待实现-豆包.md) · [本轮报告](docs/20261203-2308-v0.9.60-首访2465二访206与bundle压缩-豆包.md) · [0.9.59 验收证据包](docs/20261203-2308-v0.9.59-验收证据包-豆包.md) · [上一份 0.9.59](docs/20261203-2132-当前开发进度-豆包.md)
 
 v0.9.59（0.9.58 上线 + SW 切换 + 首访 2,702.7ms / 二访 307.9ms）：0.9.58 先部署，远程 12/12、`/VERSION`/`/api/health` 0.9.58；旧 SW `neon-heart-v0.9.57` 遇新 SW 后激活 0.9.58、删除旧 cache，强刷后页面 meta/cache index 均 0.9.58。0.9.59 把首屏 style 内联（关键请求 3→2，预算 2/2），SW 导航改 stale-while-revalidate，Brotli q11 + 启动预热，新增 SW 更新一致性门（注入旧 bundle 必须失败）。部署 0.9.59：12/12、备份 423,164B、health database ok；SW 再切到 0.9.59。公网 3 轮×7、21 样本、10s 间隔：首访 P95 **2,702.7ms**（基线 3,165.3ms，-14.6%）、二访 P95 **307.9ms**（基线 1,140ms，-73.0%），异常样本单列不混入。`gate:full` 12/12；0.9.59 已提交并双推 GitCode/GitHub。
 

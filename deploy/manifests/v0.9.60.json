@@ -1,0 +1,60 @@
+{
+  "version": "0.9.60",
+  "files": [
+    {
+      "path": "VERSION",
+      "bytes": 6,
+      "md5": "9b5db4cb7c11e644d47a3c941cf1df6e"
+    },
+    {
+      "path": "index.html",
+      "bytes": 129703,
+      "md5": "6fe1d711ddd4b81dc39e433505c52aa6"
+    },
+    {
+      "path": "bundle.js",
+      "bytes": 494580,
+      "md5": "dc356b54c383e03a5447956120f0e37c"
+    },
+    {
+      "path": "sw.js",
+      "bytes": 4134,
+      "md5": "e8f0d12449c8bce647864e75762c7856"
+    },
+    {
+      "path": "i18n/en-US.bundle.js",
+      "bytes": 317890,
+      "md5": "a614cc15057ca53433400e7f8406774f"
+    },
+    {
+      "path": "style.css",
+      "bytes": 92056,
+      "md5": "90f5be369d5cf52df936ad3f32288fd7"
+    },
+    {
+      "path": "chunks/account.js",
+      "bytes": 28050,
+      "md5": "5fc2fe00a52ff89d3238881feccf175d"
+    },
+    {
+      "path": "chunks/gallery.js",
+      "bytes": 19240,
+      "md5": "c16122b0a69e989ce665ae8d4008ac0b"
+    },
+    {
+      "path": "chunks/growth.js",
+      "bytes": 30594,
+      "md5": "e8b772cb21cdd21c6d305719adf89020"
+    },
+    {
+      "path": "chunks/life.js",
+      "bytes": 17241,
+      "md5": "228c827fb3f329c1a0c571691e20d39b"
+    },
+    {
+      "path": "chunks/social.js",
+      "bytes": 20912,
+      "md5": "f6e3ddfe39b2ab98d0c3c4ec53d5dcce"
+    }
+  ]
+}

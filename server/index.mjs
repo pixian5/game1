@@ -148,6 +148,11 @@ function serveStatic(req, res, url){
       'Referrer-Policy': 'strict-origin-when-cross-origin',
       'Vary': 'Accept-Encoding'
     };
+    // v0.9.60：HTML 的 200 响应头一到就提示预加载 core bundle，浏览器不必等解析完 <head>；
+    // 比 103 Early Hints 兼容性好（实测 103 会让 Instabox 网关下的 Chrome 报 HTTP2_PROTOCOL_ERROR）。
+    if(cleanRel === 'index.html'){
+      baseHeaders.Link = `</bundle.js?v=${encodeURIComponent(appVersion)}>; rel=preload; as=script; crossorigin`;
+    }
     if(req.method === 'HEAD'){
       res.writeHead(200, { ...baseHeaders, 'Content-Length': encoding ? compressFor(file, stat, encoding).length : stat.size });
       return res.end();

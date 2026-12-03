@@ -19,11 +19,42 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as esbuild from 'esbuild';
 const __filename = fileURLToPath(import.meta.url);
 
 const ROOT = path.dirname(path.dirname(__filename));
 const OUT = path.join(ROOT, 'dist');
 const VERSION = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();
+
+// v0.9.60：发布产物压缩。只做「去注释/空白 + 语法级死代码消除」，不改标识符；
+// 源文件是全局函数拼接模型，跨文件重命名会破坏运行时约定。
+function minifyJs(code, label){
+  const out = esbuild.transformSync(code, {
+    loader: 'js',
+    minifyWhitespace: true,
+    minifySyntax: true,
+    minifyIdentifiers: false,
+    legalComments: 'none',
+    charset: 'utf8',
+    target: 'es2019',
+  });
+  if(out.warnings && out.warnings.length){
+    for(const w of out.warnings) console.warn(`[构建警告] ${label}: ${w.text}`);
+  }
+  return out.code;
+}
+function minifyCss(code, label){
+  const out = esbuild.transformSync(code, {
+    loader: 'css',
+    minify: true,
+    legalComments: 'none',
+    charset: 'utf8',
+  });
+  if(out.warnings && out.warnings.length){
+    for(const w of out.warnings) console.warn(`[构建警告] ${label}: ${w.text}`);
+  }
+  return out.code;
+}
 
 // FUSE 挂载（本地开发机的 dist）偶发 EBUSY/ENOTEMPTY：不删除正在被静态服务器使用的旧目录，
 // 先改名再建新目录；旧目录清理失败就留给系统/下次启动，不能因此让发版构建失败。
@@ -121,6 +152,7 @@ function mergeScripts(label, files){
   return parts.join('\n\n') + '\n';
 }
 
+// 英文包是懒加载，不在首屏关键路径；保留源文件边界注释，离线检查靠这些标记核对译包是否齐全。
 const enBundle = mergeScripts('英文译包', enSrcs);
 
 // v0.9.57：把 chunk 加载器放在 core 最前，保证 openApp 被调用前 window.__neonEnsureApp 已存在。
@@ -190,12 +222,12 @@ const loader = `/* neon-heart v${VERSION} 首屏 chunk 加载器（由 tools/bui
 })();
 `;
 
-const bundle = loader + mergeScripts('bundle', coreSrcs);
+const bundle = minifyJs(loader + mergeScripts('bundle', coreSrcs), 'bundle');
 fs.writeFileSync(path.join(OUT, 'bundle.js'), bundle);
 
 // 写路由 chunk；chunk 之间的加载顺序由 loader 控制，但每个 chunk 内部严格按 index.html 原顺序合并。
 for (const [name, files] of Object.entries(CHUNK_DEFS)) {
-  const chunk = mergeScripts(`chunk ${name}`, files);
+  const chunk = minifyJs(mergeScripts(`chunk ${name}`, files), `chunk ${name}`);
   fs.mkdirSync(path.join(OUT, 'chunks'), { recursive: true });
   fs.writeFileSync(path.join(OUT, 'chunks', `${name}.js`), chunk);
 }
@@ -207,14 +239,20 @@ const i1 = html.indexOf(firstTag);
 const i2 = html.indexOf(lastTag) + lastTag.length;
 if (i1 < 0 || i2 <= i1) throw new Error('script 标签定位失败');
 let distHtml = html.slice(0, i1)
-  + `<link rel="modulepreload" href="bundle.js?v=${VERSION}" crossorigin>\n`
   + `<script src="bundle.js?v=${VERSION}" crossorigin></script>`
   + html.slice(i2);
+// v0.9.60：把 bundle 预加载放到 <head> 最前，让 158KB 的 core 与 HTML 下载并行；
+// 原来的 modulepreload 在 </body> 前，发现得太晚，无法缩短关键路径。
+const headOpen = distHtml.indexOf('<head>');
+if(headOpen < 0) throw new Error('index.html 缺少 <head>');
+distHtml = distHtml.slice(0, headOpen + '<head>'.length)
+  + `\n<link rel="preload" as="script" href="bundle.js?v=${VERSION}" crossorigin fetchpriority="high">`
+  + distHtml.slice(headOpen + '<head>'.length);
 // v0.9.59：把首屏样式内联进 index，去掉 style.css 这一个关键请求。
 // 公网首访里 style TTFB 714ms 是独立往返；内联后 HTML 稍大，但省掉整段往返，首访净收益约 700ms。
 const styleLinkRe = /<link rel="stylesheet" href="style\.css\?v=[\d.]+">/;
 if (!styleLinkRe.test(distHtml)) throw new Error('index.html 中未找到 style.css 样式入口');
-const inlineCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8').replace(/<\/style/gi, '<\\/style');
+const inlineCss = minifyCss(fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8'), 'inline style.css').replace(/<\/style/gi, '<\\/style');
 distHtml = distHtml.replace(styleLinkRe, `<style data-inline-critical="1">\n${inlineCss}\n</style>`);
 // v0.9.14：删除 v0.7.8 的「构建期把 og 地址改写成抱脸 Space」逻辑。
 // 原因：抱脸 Space 已停在 v0.9.0 且令牌失效，唯一在维护的入口是 Instabox；
@@ -246,10 +284,12 @@ function cp(src, dest) {
   } else fs.copyFileSync(s, d);
 }
 // v0.9.14：manifest-en.json 是新增的双语清单，漏掉会导致英文玩家切语言后清单 404
-for (const f of ['style.css', 'manifest.json', 'manifest-en.json', 'privacy.html', 'privacy-en.html', 'robots.txt', 'sitemap.xml']) {
+for (const f of ['manifest.json', 'manifest-en.json', 'privacy.html', 'privacy-en.html', 'robots.txt', 'sitemap.xml']) {
   if (fs.existsSync(path.join(ROOT, f))) cp(f);
 }
 for (const d of ['i18n', 'assets']) cp(d);
+// v0.9.60：style.css 仍保留在 dist 供运行时/离线兜底，但发布版也压缩。
+fs.writeFileSync(path.join(OUT, 'style.css'), minifyCss(fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8'), 'style.css'));
 // 英文单包写入 dist/i18n，源目录不生成，避免开发期误把生成物当源文件。
 fs.writeFileSync(path.join(OUT, 'i18n', 'en-US.bundle.js'), enBundle);
 
@@ -263,7 +303,7 @@ for (const name of Object.keys(CHUNK_DEFS)) {
   console.log(`✓ dist/chunks/${name}.js ${size(`chunks/${name}.js`)}KB（${CHUNK_DEFS[name].length} 源文件）`);
 }
 console.log(`✓ dist/i18n/en-US.bundle.js ${size('i18n/en-US.bundle.js')}KB（${enSrcs.length} 个英文译包合并）`);
-console.log(`✓ dist/index.html（core + modulepreload）`);
+console.log(`✓ dist/index.html（core + head preload + 内联关键 CSS）`);
 console.log(`✓ dist/sw.js（core + ${Object.keys(CHUNK_DEFS).length} 个 chunk 预缓存）`);
 const total = (function walk(d){ let t=0; for(const n of fs.readdirSync(d)){ const p=path.join(d,n); if(fs.statSync(p).isDirectory()) t+=walk(p); else t+=fs.statSync(p).size; } return t; })(OUT);
 console.log(`✓ dist 总体积 ${(total/1024/1024).toFixed(2)}MB`);
