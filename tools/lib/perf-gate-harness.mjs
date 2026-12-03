@@ -10,6 +10,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
@@ -36,7 +37,9 @@ const MIME = {
   '.woff2': 'font/woff2',
 };
 
-export async function startDistServer(){
+export async function startDistServer(options = {}){
+  const compress = options.compress === true;
+  const compressCache = new Map();
   const server = http.createServer((req, res) => {
     const requestPath = decodeURIComponent((req.url || '/').split('?')[0]);
     if(requestPath === '/api/health'){
@@ -52,11 +55,26 @@ export async function startDistServer(){
     }
     fs.readFile(file, (error, buffer) => {
       if(error){ res.writeHead(404); res.end('Not found'); return; }
-      res.writeHead(200, {
-        'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
-        'Cache-Control': 'no-store',
-      });
-      res.end(buffer);
+      const ext = path.extname(file).toLowerCase();
+      const type = MIME[ext] || 'application/octet-stream';
+      let body = buffer;
+      const headers = { 'Content-Type': type, 'Cache-Control': 'no-store' };
+      const canCompress = compress && ['.html', '.js', '.css', '.json', '.svg', '.txt', '.xml'].includes(ext)
+        && /\bbr\b/.test(String(req.headers['accept-encoding'] || ''));
+      if(canCompress){
+        const key = `${file}|${buffer.length}`;
+        let hit = compressCache.get(key);
+        if(!hit){
+          hit = zlib.brotliCompressSync(buffer, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } });
+          compressCache.set(key, hit);
+        }
+        body = hit;
+        headers['Content-Encoding'] = 'br';
+        headers['Vary'] = 'Accept-Encoding';
+      }
+      headers['Content-Length'] = body.length;
+      res.writeHead(200, headers);
+      res.end(body);
     });
   });
   const port = await new Promise((resolve, reject) => {
@@ -131,6 +149,10 @@ export async function seedContext(context, container){
 export async function gotoAndOpen(page, baseUrl, app){
   await page.goto(baseUrl + '/index.html', { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 60000 });
+  // v0.9.57：图鉴/统计已拆到 gallery chunk；gate 直接调用 renderXxx 前先确保 chunk 执行。
+  await page.evaluate(async app => {
+    if(window.__neonEnsureApp) await window.__neonEnsureApp(app);
+  }, app);
   if(app === 'endings'){
     await page.evaluate(() => { window.renderEndings(); window.showScreen('endings'); });
   } else if(app === 'stats'){

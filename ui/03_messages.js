@@ -56,7 +56,8 @@
     // v0.1.0 存档徽章
     updateSavesBadge();
     // v0.7.3 语音信箱徽章（未听条数）
-    updateVmBadges();
+    // v0.9.57：语音信箱 UI 已拆到 life chunk，首屏更新徽标时允许尚未加载。
+    if(typeof updateVmBadges === 'function') updateVmBadges();
   }
   function updateDreamsBadge(){
     const b = $('badge-dreams');

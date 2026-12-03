@@ -7,7 +7,8 @@
   engine.on('stateChange', ()=>{
     updateBadges();
     if(screens.messages.classList.contains('active')) renderConvList();
-    updateMomentsBadge();
+    // v0.9.57：朋友圈 UI 已拆到 social chunk，首屏状态变化时允许尚未加载。
+    if(typeof updateMomentsBadge === 'function') updateMomentsBadge();
   });
   engine.on('timeChange', updateTimeDisplay);
   engine.on('conversationUpdate', ({id, conv})=>{

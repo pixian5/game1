@@ -163,7 +163,7 @@
     if(cancelEditBtn){ playerEditState = null; showScreen('player'); return; }
     const savePlayerBtn = e.target.closest('[data-action="save-player"]');
     if(savePlayerBtn){ savePlayer(); return; }
-    if(handlePlayerEditClick(e.target)){ return; }
+    if(typeof handlePlayerEditClick === 'function' && handlePlayerEditClick(e.target)){ return; }
     // v0.0.13 每日任务连胜奖励
     const claimStreakBtn = e.target.closest('[data-action="claim-streak"]');
     if(claimStreakBtn){ claimStreakReward(parseInt(claimStreakBtn.dataset.days)); return; }
@@ -195,6 +195,15 @@
   });
 
   function openApp(app){
+    // v0.9.57：dist 把 App UI 拆成路由 chunk。打开前先确保该 App 的 chunk 已执行，
+    // 否则 renderXxx 还不存在；chunk 已就绪时这里零开销，直接走原 switch。
+    if(window.__neonEnsureApp && window.__neonIsAppChunkReady && !window.__neonIsAppChunkReady(app)){
+      window.__neonEnsureApp(app).then(()=>openApp(app)).catch(error=>{
+        console.error('[chunk] 路由加载失败，无法打开 App:', app, error);
+        if(typeof toast === 'function') toast('页面资源加载失败，请检查网络后重试');
+      });
+      return;
+    }
     switch(app){
       case 'messages': renderConvList(); showScreen('messages'); break;
       case 'phone': renderCallLog(); renderVoicemails(); showScreen('phone'); break;

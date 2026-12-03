@@ -3,7 +3,7 @@
  * 缓存版本号必须与根目录 VERSION 一致——check_version.js 会校验（CACHE_VERSION 行）。
  * 每次发版：VERSION +0.0.1 后同步修改这里的 CACHE_VERSION。
  */
-const CACHE_VERSION = 'neon-heart-v0.9.56';
+const CACHE_VERSION = 'neon-heart-v0.9.57';
 
 // 预缓存核心资源（与 index.html 的脚本清单保持一致）
 const PRECACHE = [
@@ -99,6 +99,7 @@ const PRECACHE = [
   './ui/15_holiday_perspective.js',
   './ui/16_player_profile.js',
   './ui/17_relationship_tasks_watch.js',
+  './ui/17a_wallpaper_theme.js',
   './ui/18_affection_theme_gallery_dates.js',
   './ui/19_listeners_nightmares.js',
   './ui/20_saves.js',

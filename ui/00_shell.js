@@ -78,13 +78,15 @@
     document.getElementById('route-choice-modal')?.remove();
     document.getElementById('narrator-choice-modal')?.remove();
     // v0.7.3：清掉语音信箱详情抽屉（内部会停掉正在播放的留言）
-    closeVmDetail();
+    // v0.9.57：语音信箱 UI 已拆到 life chunk，首屏启动时可能尚未加载，必须做存在性判断。
+    if(typeof closeVmDetail === 'function') closeVmDetail();
   }
 
   // ===== 屏幕切换 =====
   function showScreen(name){
     // v0.7.3：离开当前屏幕即停播留言，避免声音与进度条残留在后台继续走
-    stopVmPlayback();
+    // v0.9.57：life chunk 未加载时没有 stopVmPlayback，首屏 showScreen('lock') 不能因此抛错。
+    if(typeof stopVmPlayback === 'function') stopVmPlayback();
     Object.values(screens).forEach(s=>{ if(s) s.classList.remove('active'); });
     if(screens[name]) screens[name].classList.add('active');
   }

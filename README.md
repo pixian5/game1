@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.56**（版本唯一来源：[VERSION](VERSION)；线上为 v0.9.54）
+- 当前版本：**v0.9.57**（版本唯一来源：[VERSION](VERSION)；线上为 v0.9.54）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -103,6 +103,7 @@ npm run check:i18n-leak:deep  # 同上，再逐类点进详情页与弹层；约
 npm run check:security     # 安全检查（存档注入 / 跨站脚本 / 恶意图片）
 npm run qa:stats-csv       # 统计 CSV 两视口导出验收（320×568 / 390×844，需先构建 dist）
 npm run perf:public-cold    # 公网首访冷启 3 轮×10；PUBLIC_BASE 可覆盖目标地址
+npm run perf:network        # 本地 3G Fast / 4G 冷启 3 轮×5（禁预热/缓存/SW，需先构建 dist）
 npm run check:pwa          # 离线可用性
 npm run test:db            # 依赖数据库：账号 API 集成测试（74 项）+ 账号与云存档浏览器端到端（1 条）
                            # ↑ 只在允许跑数据库的环境里用；在本机上请用上面的 test:db:instabox
@@ -115,6 +116,10 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+v0.9.57（首屏路由拆分 + 缓存头 + 慢网复测）：单一 `bundle.js` 拆成 **首屏 core（63 个源文件）+ 5 个按需 chunk**，首屏原始体积 **853,850B → 710,612B（694.0KB，-16.78%）**，Brotli **187,521B → 161,926B（158.1KB，-13.65%）**；首屏 script 请求 **1**、交互前 chunk 请求 **0**。`modulepreload` 与 classic script 必须同时带 `crossorigin`，否则 bundle 会请求 2 次（已实测）。SW 预缓存 core + 5 chunk；版本化 JS/CSS `immutable 1y`，`index.html`/`sw.js` `no-cache`。本地 Chrome 3G Fast 冷启 P95 **2,622ms**（≤4,000ms）、4G P95 **822ms**（≤1,500ms），3 轮×5 样本、禁预热/缓存/SW；三条性能门 **543.5ms / 837px / 4 张**。0.9.57 已 bump/build、生成 `deploy/manifests/v0.9.57.json`（11 文件）；部署与公网复测统一排在 **19:20 CST 后**，部署前线上仍为 **0.9.54**。
+
+👉 当前进度详情：[docs/20261203-1743-当前开发进度-豆包.md](docs/20261203-1743-当前开发进度-豆包.md) · [下一步待实现](docs/20261203-1743-下一步待实现-豆包.md) · [本轮报告](docs/20261203-1743-v0.9.57-首屏路由拆分与慢网复测-豆包.md) · [上一份 0.9.56](docs/20261203-1700-当前开发进度-豆包.md)
 
 v0.9.56（统计 CSV 导出 + 公网冷启复测）：统计页新增「导出 CSV」，固定表头 **`结局,时间,选择路径,次数`**，UTF-8 BOM + CRLF，17 条结局、无第三方库；320×568 / 390×844 按钮不遮挡统计卡、无横向溢出，问题 **0**，CSV 两次均 956B、首行表头正确、中文可解码。新增结局实际落屏次数 `endingGalleryCounts`，旧档无 counts 回退 1；三槽/备份/导入导出/二周目快照已接入。`gate:full` **12/12 全绿**，三条性能门 **560.4ms / 837px / 4 张**。公网首访（线上 **0.9.54**）3 轮×10 的 P95 最差 **33,277.9ms**，超 800ms 为 **FAIL**；1 个 `ERR_CONNECTION_CLOSED` 已排除，未当数据。0.9.56 已 bump/build、生成 `deploy/manifests/v0.9.56.json`，提交并双推；**0.9.56 未部署**。
 

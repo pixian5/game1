@@ -129,11 +129,20 @@ function serveStatic(req, res, url){
       res.writeHead(304, { 'ETag': etag, 'Vary': 'Accept-Encoding' });
       return res.end();
     }
+    // v0.9.57：带 ?v= 版本的 JS/CSS 是内容寻址（每次发版版本号必变），可安全 immutable 一年；
+    // index.html 仍 no-cache，sw.js 必须 no-cache（否则浏览器拿旧 SW，更新延迟一个 max-age），
+    // 其余图片/字体给 7 天，避免壁纸/头像换图后长期不刷新。
+    const versionedAsset = (ext === '.js' || ext === '.css') && url.searchParams.has('v');
+    const cacheControl = ext === '.html' || cleanRel === 'sw.js'
+      ? 'no-cache'
+      : versionedAsset
+        ? 'public, max-age=31536000, immutable'
+        : 'public, max-age=604800';
     const baseHeaders = {
       'Content-Type': MIME[ext],
       'ETag': etag,
       'Last-Modified': stat.mtime.toUTCString(),
-      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=300',
+      'Cache-Control': cacheControl,
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
       'Vary': 'Accept-Encoding'

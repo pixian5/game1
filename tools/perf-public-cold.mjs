@@ -14,10 +14,10 @@ import { ROOT, makeSaveContainer } from './lib/perf-gate-harness.mjs';
 
 const BASE = (process.env.PUBLIC_BASE || 'https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech').replace(/\/$/, '');
 const URL = BASE + '/index.html';
-const OUT = path.join(ROOT, 'qa-shots/perf-public-0956');
+const OUT = path.join(ROOT, process.env.PERF_OUT || 'qa-shots/perf-public-0957');
 const ROUNDS = Number(process.env.PERF_ROUNDS || 3);
 const PER_ROUND = Number(process.env.PERF_SAMPLES || 10);
-const THRESHOLD = 800;
+const THRESHOLD = Number(process.env.PERF_THRESHOLD || 800);
 fs.mkdirSync(OUT, { recursive: true });
 
 function findChromium(){

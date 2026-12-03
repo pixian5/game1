@@ -15,6 +15,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 const REQUIRED = ['VERSION', 'index.html', 'bundle.js', 'sw.js', 'i18n/en-US.bundle.js', 'style.css'];
+// v0.9.57：首屏六文件之外允许 chunks/*.js；清单必须列全，线上逐项校验。
+const isChunk = p => /^chunks\/[A-Za-z0-9_-]+\.js$/.test(p);
 const args = process.argv.slice(2);
 const manifestArg = args.find(a => !a.startsWith('--'));
 const baseArg = args.find(a => a.startsWith('--base='));
@@ -35,11 +37,11 @@ const failures = [];
 const must = (cond, msg) => { if(!cond) failures.push(msg); };
 
 must(Array.isArray(files), '清单缺少 files 数组');
-must(files.length === REQUIRED.length, `清单必须正好 ${REQUIRED.length} 个文件，实际 ${files ? files.length : 0}`);
+must(files.length >= REQUIRED.length, `清单至少 ${REQUIRED.length} 个文件，实际 ${files ? files.length : 0}`);
 const paths = (files || []).map(f => f.path);
 must(new Set(paths).size === paths.length, '清单存在重复路径');
 for(const p of REQUIRED) must(paths.includes(p), `清单缺少必需文件 ${p}`);
-for(const p of paths) must(REQUIRED.includes(p), `清单出现非六文件清单项 ${p}`);
+for(const p of paths) must(REQUIRED.includes(p) || isChunk(p), `清单出现未知文件项 ${p}`);
 
 const md5 = buf => crypto.createHash('md5').update(buf).digest('hex');
 const results = [];
@@ -76,12 +78,12 @@ for(const file of files || []){
 
 const matched = results.filter(r => r.ok).length;
 const style = results.find(r => r.path === 'style.css');
-const summary = { base: BASE, manifest: manifestPath, version: manifest.version || null, matched, total: REQUIRED.length, styleMatched: style && style.ok ? 1 : 0, results };
+const summary = { base: BASE, manifest: manifestPath, version: manifest.version || null, matched, total: files.length, styleMatched: style && style.ok ? 1 : 0, results };
 console.log(`\nmanifest=${manifestPath}`);
-console.log(`match=${matched}/${REQUIRED.length} style.css=${summary.styleMatched}/1`);
+console.log(`match=${matched}/${files.length} style.css=${summary.styleMatched}/1`);
 if(failures.length){
   console.error('\nFAIL:');
   for(const f of failures) console.error(' - ' + f);
   process.exit(1);
 }
-console.log('PASS: 六文件逐项 md5 与清单一致');
+console.log(`PASS: ${files.length} 个文件逐项 md5 与清单一致`);

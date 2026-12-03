@@ -1,12 +1,18 @@
 #!/usr/bin/env node
-/* ===== 霓虹心事 · 发布构建：主 bundle + 英文懒加载包 + dist 产物 =====
+/* ===== 霓虹心事 · 发布构建：首屏核心 bundle + 路由懒加载 chunk + 英文懒加载包 =====
  * 背景（v0.4.7 性能实测）：本地 load 186ms，但线上 52 个脚本串行跨网络往返 → load 18s。
- * 方案：部署时按 index.html 的脚本顺序合并为单个 bundle.js（等价性由 check:ui 合并编译长期保证），
- *       开发仍直接双击 index.html（零构建不变）；deploy.sh 改从 dist/ 部署。
+ * 方案：部署时按 index.html 的脚本顺序合并；开发仍直接双击 index.html（零构建不变）。
  * v0.9.39：英文 14 个译包从主 bundle 拆出为 dist/i18n/en-US.bundle.js；
  *          中文首屏不再传输英文，首次切英文时由 i18n/lazy-en.js 按需注入。
- * 产物：dist/index.html（单 bundle 引用）、dist/bundle.js、dist/i18n/en-US.bundle.js、
- *       dist/sw.js（只预缓存主 bundle，英文包运行时缓存）、其余资产原样。
+ * v0.9.57：按「路由/功能面」把重 UI 从首屏 bundle 拆成 chunk/：
+ *          - core（bundle.js）：剧情数据 + 引擎 + 首屏壳/锁屏/存档 + 启动所需 UI；
+ *          - life：电话、语音信箱、群聊、闲逛提示；
+ *          - social：朋友圈、联系人、关系/任务；
+ *          - growth：商店、塔罗、收集、日历二页、玩家档案；
+ *          - account：账号与云存档（设置页内嵌）。
+ *          chunk 由 core 顶部注入的 __neonEnsureApp 在打开对应 App 前按需加载；
+ *          modulepreload 只提示首屏 core，不预取路由 chunk，避免把懒加载又拉回首屏。
+ * 产物：dist/index.html、dist/bundle.js、dist/chunks/*.js、dist/i18n/en-US.bundle.js、dist/sw.js。
  * 用法：node tools/build_bundle.mjs   （CI 与 deploy.sh 调用）
  */
 'use strict';
@@ -56,6 +62,50 @@ const mainSrcs = srcs.filter(src => !EN_SRC_RE.test(src));
 if (enSrcs.length < 10) throw new Error('英文译包清单异常：仅解析到 ' + enSrcs.length + ' 个');
 if (!mainSrcs.includes('i18n/lazy-en.js')) throw new Error('主 bundle 缺少 i18n/lazy-en.js 加载器');
 
+// v0.9.57：路由 chunk。每个 UI 文件只能属于一个 chunk，避免重复执行导致重复绑定事件。
+// 只拆「打开 App 才需要」的模块；首屏壳、锁屏、存档、启动订阅、图鉴/统计仍留在 core。
+const CHUNK_DEFS = {
+  life: [
+    'ui/10_voicemail_groups.js',
+    'ui/23_idle_hint.js',
+  ],
+  social: [
+    'ui/08_moments.js',
+    'ui/11_contacts_flashbacks.js',
+    'ui/17_relationship_tasks_watch.js',
+  ],
+  gallery: [
+    'ui/18_affection_theme_gallery_dates.js',
+  ],
+  growth: [
+    'ui/12_shop_mood.js',
+    'ui/13_tarot_achievements.js',
+    'ui/14_collection_puzzles.js',
+    'ui/15_holiday_perspective.js',
+    'ui/16_player_profile.js',
+  ],
+  account: [
+    'ui/25_account.js',
+  ],
+};
+// App → chunk：openApp 前先加载；没有映射的 App 全部在 core。
+const APP_CHUNK = {
+  phone: 'life', groups: 'life',
+  moments: 'social', contacts: 'social',
+  relations: 'social', tasks: 'social', watch: 'social',
+  shop: 'growth', mood: 'growth', tarot: 'growth', achievements: 'growth',
+  collection: 'growth', puzzles: 'growth', calendar2: 'growth', perspective: 'growth',
+  player: 'growth',
+  affection: 'gallery', themes: 'gallery', endings: 'gallery', stats: 'gallery', dates: 'gallery',
+  settings: 'account',
+};
+const chunkSrcSet = new Set(Object.values(CHUNK_DEFS).flat());
+for (const src of chunkSrcSet) {
+  if (!mainSrcs.includes(src)) throw new Error(`chunk 源文件不在 index.html 脚本清单中：${src}`);
+}
+const coreSrcs = mainSrcs.filter(src => !chunkSrcSet.has(src));
+if (coreSrcs.length < 20) throw new Error('core 源文件异常：仅 ' + coreSrcs.length + ' 个');
+
 function mergeScripts(label, files){
   const parts = [`/* neon-heart ${label} v${VERSION} — 由 ${files.length} 个源文件按加载顺序合并（tools/build_bundle.mjs） */`];
   for (const src of files) {
@@ -71,9 +121,84 @@ function mergeScripts(label, files){
   return parts.join('\n\n') + '\n';
 }
 
-const bundle = mergeScripts('bundle', mainSrcs);
-fs.writeFileSync(path.join(OUT, 'bundle.js'), bundle);
 const enBundle = mergeScripts('英文译包', enSrcs);
+
+// v0.9.57：把 chunk 加载器放在 core 最前，保证 openApp 被调用前 window.__neonEnsureApp 已存在。
+// 加载器只负责「按需拉取 + 去重」；chunk 自身仍是传统脚本，沿用全局函数共享模型。
+const loader = `/* neon-heart v${VERSION} 首屏 chunk 加载器（由 tools/build_bundle.mjs 生成） */
+(function(){
+  var VERSION = ${JSON.stringify(VERSION)};
+  var CHUNKS = ${JSON.stringify(Object.fromEntries(Object.keys(CHUNK_DEFS).map(name => [name, `chunks/${name}.js`])), null, 2)};
+  var APP_CHUNK = ${JSON.stringify(APP_CHUNK, null, 2)};
+  var states = Object.create(null);
+  function isReady(name){
+    return !!(states[name] && states[name].loaded);
+  }
+  function load(name){
+    if(!CHUNKS[name]) return Promise.resolve();
+    if(states[name]) return states[name].promise;
+    var state = states[name] = { loaded: false, promise: null };
+    state.promise = new Promise(function(resolve, reject){
+      var s = document.createElement('script');
+      s.src = CHUNKS[name] + '?v=' + VERSION;
+      s.async = true;
+      s.onload = function(){
+        state.loaded = true;
+        resolve();
+      };
+      s.onerror = function(){
+        state.promise = null;
+        states[name] = null;
+        reject(new Error('chunk load failed: ' + name));
+      };
+      document.head.appendChild(s);
+    });
+    return state.promise;
+  }
+  function ensureApp(app){
+    var name = APP_CHUNK[app];
+    if(!name || isReady(name)) return Promise.resolve();
+    return load(name);
+  }
+  function isAppReady(app){
+    var name = APP_CHUNK[app];
+    return !name || isReady(name);
+  }
+  function preload(){
+    // 首屏稳定后再空闲预取，避免和锁屏首屏抢带宽；打开 App 时 ensureApp 仍会兜底。
+    var names = Object.keys(CHUNKS);
+    function next(i){
+      if(i >= names.length) return;
+      load(names[i]).then(function(){ next(i + 1); }, function(){ next(i + 1); });
+    }
+    next(0);
+  }
+  window.__neonLoadChunk = load;
+  window.__neonEnsureApp = ensureApp;
+  window.__neonIsAppChunkReady = isAppReady;
+  window.__neonPreloadChunks = preload;
+  window.__neonChunkState = CHUNKS;
+  if(typeof window.addEventListener === 'function'){
+    window.addEventListener('load', function(){
+      // 4 秒是给首屏交互留出的净空；3G Fast 冷启 P95 的测量点在锁屏出现时，不会被预取污染。
+      setTimeout(function(){
+        if(typeof window.requestIdleCallback === 'function') window.requestIdleCallback(preload, { timeout: 2000 });
+        else preload();
+      }, 4000);
+    });
+  }
+})();
+`;
+
+const bundle = loader + mergeScripts('bundle', coreSrcs);
+fs.writeFileSync(path.join(OUT, 'bundle.js'), bundle);
+
+// 写路由 chunk；chunk 之间的加载顺序由 loader 控制，但每个 chunk 内部严格按 index.html 原顺序合并。
+for (const [name, files] of Object.entries(CHUNK_DEFS)) {
+  const chunk = mergeScripts(`chunk ${name}`, files);
+  fs.mkdirSync(path.join(OUT, 'chunks'), { recursive: true });
+  fs.writeFileSync(path.join(OUT, 'chunks', `${name}.js`), chunk);
+}
 
 // 2) index.html：52 个标签 → 单 bundle 标签
 const firstTag = `<script src="${srcs[0]}?v=${VERSION}"></script>`;
@@ -82,7 +207,8 @@ const i1 = html.indexOf(firstTag);
 const i2 = html.indexOf(lastTag) + lastTag.length;
 if (i1 < 0 || i2 <= i1) throw new Error('script 标签定位失败');
 const distHtml = html.slice(0, i1)
-  + `<script src="bundle.js?v=${VERSION}"></script>`
+  + `<link rel="modulepreload" href="bundle.js?v=${VERSION}" crossorigin>\n`
+  + `<script src="bundle.js?v=${VERSION}" crossorigin></script>`
   + html.slice(i2);
 // v0.9.14：删除 v0.7.8 的「构建期把 og 地址改写成抱脸 Space」逻辑。
 // 原因：抱脸 Space 已停在 v0.9.0 且令牌失效，唯一在维护的入口是 Instabox；
@@ -91,17 +217,17 @@ const distHtml = html.slice(0, i1)
 if (!/property="og:url" content="https:\/\/[^"]+"/.test(distHtml)) throw new Error('og:url 缺失或不是绝对地址');
 fs.writeFileSync(path.join(OUT, 'index.html'), distHtml);
 
-// 3) sw.js：预缓存清单只留主 bundle；英文包不进 precache，首次切换时走网络并由运行时缓存。
+// 3) sw.js：预缓存清单 = 首屏 core + 路由 chunk；英文包不进 precache，首次切换时走网络并由运行时缓存。
+// v0.9.57：chunk 也必须预缓存，否则离线时打开电话/朋友圈等 App 会 404；它们只在 SW install 阶段下载，
+// 不占首屏关键路径。
 const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-// v0.4.3 起预缓存清单含按需缓存调整，行集与 index.html 不再一一对应——
-// 稳妥做法：删除全部 .js 预缓存行（含 i18n 各文件），插入单 bundle 行。
-// 英文包故意不写入：否则首装仍会下载 300KB 英文，懒加载就失去意义。
 const swLines = sw.split('\n').filter(l => !/^\s*'\.\/[^']+\.js',\s*$/.test(l));
 const anchorLine = swLines.findIndex(l => l.includes("style.css"));
 if (anchorLine < 0) throw new Error('sw.js 中未找到 style.css 锚点');
-swLines.splice(anchorLine, 0, "  './bundle.js',");
+const precacheChunkLines = Object.keys(CHUNK_DEFS).map(name => `  './chunks/${name}.js',`);
+swLines.splice(anchorLine, 0, "  './bundle.js',", ...precacheChunkLines);
 const swDist = swLines.join('\n').replace(/neon-heart-v[\d.]+/, `neon-heart-v${VERSION}`);
-if (!swDist.includes("./bundle.js") || swDist === sw) throw new Error('sw.js 预缓存清单替换失败');
+if (!swDist.includes("./bundle.js") || !swDist.includes("./chunks/life.js") || swDist === sw) throw new Error('sw.js 预缓存清单替换失败');
 fs.writeFileSync(path.join(OUT, 'sw.js'), swDist);
 
 // 4) 其余静态资产原样复制
@@ -126,9 +252,12 @@ fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
 
 // 5) 产物报告
 const size = p => (fs.statSync(path.join(OUT, p)).size / 1024).toFixed(0);
-console.log(`✓ dist/bundle.js ${size('bundle.js')}KB（${mainSrcs.length} 源文件合并）`);
+console.log(`✓ dist/bundle.js ${size('bundle.js')}KB（core ${coreSrcs.length} 源文件）`);
+for (const name of Object.keys(CHUNK_DEFS)) {
+  console.log(`✓ dist/chunks/${name}.js ${size(`chunks/${name}.js`)}KB（${CHUNK_DEFS[name].length} 源文件）`);
+}
 console.log(`✓ dist/i18n/en-US.bundle.js ${size('i18n/en-US.bundle.js')}KB（${enSrcs.length} 个英文译包合并）`);
-console.log(`✓ dist/index.html（单脚本引用）`);
-console.log(`✓ dist/sw.js（预缓存已对齐）`);
+console.log(`✓ dist/index.html（core + modulepreload）`);
+console.log(`✓ dist/sw.js（core + ${Object.keys(CHUNK_DEFS).length} 个 chunk 预缓存）`);
 const total = (function walk(d){ let t=0; for(const n of fs.readdirSync(d)){ const p=path.join(d,n); if(fs.statSync(p).isDirectory()) t+=walk(p); else t+=fs.statSync(p).size; } return t; })(OUT);
 console.log(`✓ dist 总体积 ${(total/1024/1024).toFixed(2)}MB`);
