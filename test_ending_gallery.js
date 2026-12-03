@@ -1,4 +1,4 @@
-/* v0.9.50：结局图鉴元数据与存档迁移 4 条用例 */
+/* v0.9.56：结局图鉴元数据、次数与存档迁移 4 条用例 */
 const assert = require('assert');
 const { makeEngine, readContainer, writeContainer } = require('./test_save_utils');
 
@@ -28,12 +28,14 @@ const { makeEngine, readContainer, writeContainer } = require('./test_save_utils
     assert.ok(first.seen, '应标记已解锁');
     assert.ok(first.unlockedAt && Number.isFinite(Date.parse(first.unlockedAt)), '解锁时间应为合法 ISO');
     assert.equal(first.routeId, 'shenyan');
+    assert.equal(first.count, 1, '首次解锁次数应为 1');
     const originalAt = first.unlockedAt;
     engine.state.route = 'luci';
     engine.recordEndingGallery('shenyan_good');
     const again = engine.getEndingGallery().find(e => e.id === 'shenyan_good');
     assert.equal(again.unlockedAt, originalAt, '重复记录不应覆盖首次时间');
     assert.equal(again.routeId, 'shenyan', '重复记录不应覆盖首次路线');
+    assert.equal(again.count, 2, '重复落屏应累加次数');
   });
 
   check('存档迁移：三槽都保留元数据；旧档只有 endingGallerySeen 时保留解锁，不伪造元数据', () => {
@@ -43,10 +45,12 @@ const { makeEngine, readContainer, writeContainer } = require('./test_save_utils
       const box = readContainer(storage);
       const meta = box[slot]?.state?.endingGalleryMeta?.shenyan_good;
       assert.ok(meta && meta.unlockedAt && meta.routeId === 'shenyan', `${slot} 应保存图鉴元数据`);
+      assert.equal(box[slot]?.state?.endingGalleryCounts?.shenyan_good, 2, `${slot} 应保存结局次数`);
     }
     const box = readContainer(storage);
     box.slot1.v = 2;
     box.slot1.state.endingGalleryMeta = {};
+    box.slot1.state.endingGalleryCounts = {};
     writeContainer(storage, box);
     engine._savesCache = null; // 模拟刷新后从 localStorage 重新读，而不是复用内存缓存
     const ok = engine.load('slot1');
@@ -54,6 +58,7 @@ const { makeEngine, readContainer, writeContainer } = require('./test_save_utils
     const item = engine.getEndingGallery().find(e => e.id === 'shenyan_good');
     assert.ok(item.seen, '迁移后图鉴解锁状态应保留');
     assert.equal(item.unlockedAt, null, '旧档无元数据时不应编造时间');
+    assert.equal(item.count, 1, '旧档无 counts 时应按 1 次兼容显示');
   });
 
   check('空档：读取空槽位返回 false，图鉴状态不变', () => {

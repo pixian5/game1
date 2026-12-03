@@ -281,6 +281,67 @@
     setupCompactCards(content, { selector: '.ending-card.seen' });
   }
 
+  // ===== v0.9.56：统计 CSV 导出 =====
+  // 列名固定为「结局/时间/选择路径/次数」，UTF-8 BOM + CRLF，Excel 打开中文不乱码。
+  // 不用第三方库；只导出已有图鉴与结局次数，不新增埋点。
+  const CSV_ROUTE_NAMES = {
+    shenyan: '沈砚之线',
+    luci: '陆辞线',
+    jiangyu: '江屿线',
+    solo: '独行线',
+  };
+  const CSV_ROUTE_ORDER = ['shenyan', 'luci', 'jiangyu', 'solo'];
+  const CSV_TIER_ORDER = {GOOD: 0, NORMAL: 1, BAD: 2, HIDDEN: 3};
+  function endingRouteId(e){
+    if(CSV_ROUTE_NAMES[e.routeId]) return e.routeId;
+    if(e.id && e.id.indexOf('shenyan') === 0) return 'shenyan';
+    if(e.id && e.id.indexOf('luci') === 0) return 'luci';
+    if(e.id && e.id.indexOf('jiangyu') === 0) return 'jiangyu';
+    return 'solo';
+  }
+  function csvEscape(value){
+    const text = value == null ? '' : String(value);
+    return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  }
+  function buildEndingCsv(){
+    const rows = (engine.getEndingGallery ? engine.getEndingGallery() : []).slice().sort((a, b) => {
+      const ra = CSV_ROUTE_ORDER.indexOf(endingRouteId(a));
+      const rb = CSV_ROUTE_ORDER.indexOf(endingRouteId(b));
+      if(ra !== rb) return ra - rb;
+      const ta = CSV_TIER_ORDER[a.tier] == null ? 9 : CSV_TIER_ORDER[a.tier];
+      const tb = CSV_TIER_ORDER[b.tier] == null ? 9 : CSV_TIER_ORDER[b.tier];
+      if(ta !== tb) return ta - tb;
+      return String(a.id || '').localeCompare(String(b.id || ''));
+    });
+    const lines = [['结局', '时间', '选择路径', '次数']];
+    rows.forEach(e => {
+      const routeId = endingRouteId(e);
+      lines.push([
+        e.seen ? e.name : '???',
+        e.seen ? formatUnlockTime(e.unlockedAt) : '',
+        `${CSV_ROUTE_NAMES[routeId]} · ${e.tier || ''}`,
+        e.seen ? (e.count || 1) : 0,
+      ]);
+    });
+    return '\uFEFF' + lines.map(line => line.map(csvEscape).join(',')).join('\r\n') + '\r\n';
+  }
+  function downloadEndingCsv(){
+    const csv = buildEndingCsv();
+    const blob = new Blob([csv], {type: 'text/csv;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const name = `neon-heart-endings-${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.csv`;
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   // ===== v0.9.50 统计 App =====
   // 口径全部来自 state / firedEvents，不新增埋点；显示时明确标注“游戏内”避免与真实时长混淆。
   function formatGameDuration(minutes){
@@ -297,8 +358,11 @@
       return;
     }
     const routeNames = {shenyan:'沈砚之', luci:'陆辞', jiangyu:'江屿', solo:'独行线'};
-    let html = `<div class="watch-info" style="margin-bottom:12px;">
-      ${escapeHtml(window.t('统计口径来自事件日志，不新增埋点；时长为游戏内时间。'))}
+    let html = `<div class="stats-head">
+      <div class="watch-info">
+        ${escapeHtml(window.t('统计口径来自事件日志，不新增埋点；时长为游戏内时间。'))}
+      </div>
+      <button id="stats-export-csv" class="stats-export-btn" type="button">${escapeHtml(window.t('导出 CSV'))}</button>
     </div>`;
     html += `<div class="aff-dim-card">
       <div class="aff-dim-name">⏱️ ${escapeHtml(window.t('游戏内游玩时长'))}</div>
@@ -330,6 +394,8 @@
     });
     html += `</div>`;
     content.innerHTML = html;
+    const exportBtn = content.querySelector('#stats-export-csv');
+    if(exportBtn) exportBtn.addEventListener('click', downloadEndingCsv);
     setupCompactCards(content, { selector: '.aff-dim-card' });
   }
 

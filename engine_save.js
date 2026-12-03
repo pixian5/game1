@@ -82,6 +82,19 @@ Object.assign(PhoneEngine.prototype, {
     return out;
   },
 
+  // v0.9.56：结局次数白名单；只保留真实结局 id 与 1..9999 的整数。
+  // 旧档没有这个字段时返回空对象，getEndingGallery() 会对已解锁结局回退显示 1 次。
+  _sanitizeEndingGalleryCounts(value){
+    const out = {};
+    if(!value || typeof value !== 'object' || Array.isArray(value)) return out;
+    Object.entries(value).slice(0,50).forEach(([key, raw])=>{
+      if(!this.story.endingGallery?.[key]) return;
+      const n = Number(raw);
+      if(Number.isFinite(n) && n > 0) out[key] = Math.min(9999, Math.trunc(n));
+    });
+    return out;
+  },
+
   _sanitizeLoadedState(raw){
     const def = this.defaultState();
     const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
@@ -417,6 +430,7 @@ Object.assign(PhoneEngine.prototype, {
         endingSeen: record(ngc.endingSeen, 50, v => !!v),
         endingGallery: record(ngc.endingGallery, 50, (_v, key) => !!this.story.endings?.[key]),
         endingGalleryMeta: this._sanitizeEndingGalleryMeta(ngc.endingGalleryMeta),
+        endingGalleryCounts: this._sanitizeEndingGalleryCounts(ngc.endingGalleryCounts),
         easterEggsSeen: record(ngc.easterEggsSeen, 100, v => !!v),
         tarotHistory: array(ngc.tarotHistory, 200, t => {const o=object(t); return this.story.tarot?.cards?.[o.cardId] ? {day:asInt(o.day,0,0,9999), cardId:o.cardId, reversed:asBool(o.reversed), ts:asInt(o.ts,0,0,9999999999999)} : null;}),
         unlockedThemes: record(ngc.unlockedThemes, 50, v => !!v),
@@ -428,6 +442,7 @@ Object.assign(PhoneEngine.prototype, {
     }
     out.endingGallerySeen = record(source.endingGallerySeen,50,(_value,key)=>!!this.story.endingGallery?.[key]);
     out.endingGalleryMeta = this._sanitizeEndingGalleryMeta(source.endingGalleryMeta);
+    out.endingGalleryCounts = this._sanitizeEndingGalleryCounts(source.endingGalleryCounts);
     Object.keys(out.endingSeen).forEach(key=>{ if(!out.endingSeen[key]) delete out.endingSeen[key]; });
     Object.keys(out.endingGallerySeen).forEach(key=>{ if(!out.endingGallerySeen[key]) delete out.endingGallerySeen[key]; });
     out.dateLastDone = record(source.dateLastDone,20,value=>asInt(value,0,0,9999));

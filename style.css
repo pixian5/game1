@@ -1127,6 +1127,10 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .watch-strategy-name{font-size:13px;color:var(--ink);font-weight:600;}
 .watch-strategy-desc{font-size:11px;color:var(--ink-mute);margin-top:2px;}
 .watch-strategy-check{font-size:14px;color:var(--accent);flex-shrink:0;}
+.stats-head{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;margin-bottom:12px;}
+.stats-head .watch-info{flex:1 1 180px;margin-top:0;margin-bottom:0;}
+.stats-export-btn{flex:0 0 auto;min-height:38px;padding:8px 14px;border:0.5px solid rgba(255,95,168,0.45);border-radius:10px;background:rgba(255,95,168,0.1);color:var(--accent);font:11px/1.4 inherit;cursor:pointer;}
+.stats-export-btn:active{opacity:.65;}
 .watch-info{margin-top:18px;padding:12px 14px;background:rgba(255,255,255,0.04);border-radius:10px;border-left:2px solid var(--accent2);font-size:11px;color:var(--ink-mute);line-height:1.7;font-family:var(--serif);}
 
 /* ===== v0.0.15 好感度深度 App ===== */
@@ -1242,6 +1246,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
   #stats-content .aff-dim-card{position:relative;}
   #stats-content .aff-dim-card > .card-toggle{position:absolute;top:8px;right:10px;margin:0;}
   #stats-content .aff-dim-card > .aff-dim-name{padding-right:62px;}
+  .stats-export-btn{width:100%;}
   .card-toggle{
     display:inline-block;margin-top:6px;padding:2px 7px;
     border:0.5px solid rgba(255,95,168,0.35);border-radius:8px;

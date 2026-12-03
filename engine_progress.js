@@ -575,6 +575,12 @@ Object.assign(PhoneEngine.prototype, {
     if(!endingId) return;
     const firstUnlock = !this.state.endingGallerySeen[endingId];
     this.state.endingGallerySeen[endingId] = true;
+    // v0.9.56：每次真实落屏都累加次数；旧档没有 counts 时只在下一次落屏时从 1 起算。
+    if(!this.state.endingGalleryCounts || typeof this.state.endingGalleryCounts !== 'object' || Array.isArray(this.state.endingGalleryCounts)){
+      this.state.endingGalleryCounts = {};
+    }
+    const previousCount = Number(this.state.endingGalleryCounts[endingId]) || 0;
+    this.state.endingGalleryCounts[endingId] = Math.min(9999, previousCount + 1);
     // v0.9.50：只在首次解锁时写时间与路线，避免重复记录覆盖第一次。
     if(firstUnlock || !this.state.endingGalleryMeta[endingId]){
       this.state.endingGalleryMeta[endingId] = {
@@ -588,13 +594,19 @@ Object.assign(PhoneEngine.prototype, {
   getEndingGallery(){
     const all = this.story.endingGallery || {};
     const meta = this.state.endingGalleryMeta || {};
-    return Object.values(all).map(e => ({
-      ...e,
-      seen: !!this.state.endingGallerySeen[e.id],
-      unlockedAt: meta[e.id]?.unlockedAt || null,
-      routeId: meta[e.id]?.routeId || null,
-      charName: e.charId ? (this.story.characters[e.charId]?.name || e.charId) : '独行线'
-    }));
+    const counts = this.state.endingGalleryCounts || {};
+    return Object.values(all).map(e => {
+      const seen = !!this.state.endingGallerySeen[e.id];
+      return {
+        ...e,
+        seen,
+        unlockedAt: meta[e.id]?.unlockedAt || null,
+        routeId: meta[e.id]?.routeId || null,
+        // 旧档可能只有 endingGallerySeen：显示 1 次，不伪造更多次数。
+        count: Number(counts[e.id]) > 0 ? Math.min(9999, Math.trunc(Number(counts[e.id]))) : (seen ? 1 : 0),
+        charName: e.charId ? (this.story.characters[e.charId]?.name || e.charId) : '独行线'
+      };
+    });
   },
 
   // v0.9.50：统计页口径全部来自已有 state/firedEvents，不新增埋点。

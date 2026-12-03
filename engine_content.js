@@ -599,6 +599,7 @@ Object.assign(PhoneEngine.prototype, {
       collected: [...this.state.collected], achievements: {...this.state.achievements},
       endingSeen: {...this.state.endingSeen}, endingGallery: {...this.state.endingGallery},
       endingGalleryMeta: {...(this.state.endingGalleryMeta || {})},
+      endingGalleryCounts: {...(this.state.endingGalleryCounts || {})},
       easterEggsSeen: {...this.state.easterEggsSeen}, tarotHistory: [...this.state.tarotHistory],
       unlockedThemes: {...this.state.unlockedThemes}, unlockedIconThemes: {...this.state.unlockedIconThemes},
       ngPlus: this.state.ngPlus || 0,
