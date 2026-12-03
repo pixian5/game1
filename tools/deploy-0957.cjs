@@ -70,7 +70,7 @@ function verifyLocal() {
 
   console.log('== 4/5 远程 md5/字节校验');
   const remoteCmd = files.map(f => `md5sum '${f.path}'`).join(' && ') + ` && md5sum 'server/index.mjs' && ` +
-    files.map(f => `stat -c '%s ${f.path}'`).join(' && ') + ` && stat -c '%s server/index.mjs'`;
+    files.map(f => `stat -c '%s' '${f.path}'`).join(' && ') + ` && stat -c '%s' 'server/index.mjs'`;
   const checks = await run(`cd ${REMOTE} && ${remoteCmd}`);
   console.log(checks);
   const lineMap = new Map();
