@@ -171,6 +171,42 @@
     const pad = n => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
+
+  // ===== v0.9.53：320 宽紧凑卡片 =====
+  // 窄屏下卡片默认折叠：图鉴描述 2 行、解锁元数据隐藏；统计卡只留标题与主数值。
+  // “查看详情”只在小屏显示（CSS 控制），展开/收起不改变数据，也不写存档。
+  function setupCompactCards(content, options){
+    const opts = options || {};
+    const selector = opts.selector || '.ending-card';
+    content.querySelectorAll(selector).forEach(card => {
+      if(opts.seenOnly && !card.classList.contains('seen')) return;
+      if(card.querySelector(':scope > .card-toggle')) return;
+      if(content.id === 'stats-content'){
+        const detail = document.createElement('div');
+        detail.className = 'stat-detail';
+        [...card.children].forEach(child => {
+          if(!child.classList.contains('aff-dim-name') && !child.classList.contains('aff-dim-total')){
+            detail.appendChild(child);
+          }
+        });
+        if(detail.children.length) card.appendChild(detail);
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'card-toggle';
+      btn.setAttribute('aria-expanded', 'false');
+      btn.textContent = window.t('查看详情');
+      btn.addEventListener('click', ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const expanded = card.classList.toggle('is-expanded');
+        btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        btn.textContent = window.t(expanded ? '收起' : '查看详情');
+      });
+      card.appendChild(btn);
+    });
+  }
+
   function renderEndings(){
     const content = $('endings-content');
     if(!content) return;
@@ -230,6 +266,7 @@
     }
     content.innerHTML = html;
     updateEndingsBadge();
+    setupCompactCards(content, { selector: '.ending-card.seen' });
   }
 
   // ===== v0.9.50 统计 App =====
@@ -281,6 +318,7 @@
     });
     html += `</div>`;
     content.innerHTML = html;
+    setupCompactCards(content, { selector: '.aff-dim-card' });
   }
 
   // ===== v0.0.15 约会 App =====

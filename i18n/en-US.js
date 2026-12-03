@@ -286,6 +286,8 @@
     '未解锁': 'Locked',
     '角色线完成度': 'Route Completion',
     '统计口径来自事件日志，不新增埋点；时长为游戏内时间。': 'Stats are derived from the event log with no new tracking; time is in-game time.',
+    '查看详情': 'View details',
+    '收起': 'Collapse',
     '统计暂不可用': 'Stats unavailable',
     '解锁于': 'Unlocked at',
     '旧存档未记录': 'Not recorded in old save',
