@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.58**（版本唯一来源：[VERSION](VERSION)；线上为 v0.9.57）
+- 当前版本：**v0.9.59**（版本唯一来源：[VERSION](VERSION)；线上为 v0.9.59）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -17,7 +17,7 @@
 
 | 入口 | 地址 | 说明 |
 |---|---|---|
-| Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上 **v0.9.57**（`/VERSION` 200、与 `/api/health` 一致）；0.9.57 已部署 11 静态 + server，`immutable`/`no-cache` 已生效；服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`） |
+| Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上 **v0.9.59**（`/VERSION` 200、与 `/api/health` 一致）；0.9.59 已部署 11 静态 + server，CSS 内联、SW stale-while-revalidate、Brotli q11 预热已生效；服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`） |
 | GitHub Pages | https://pixian5.github.io/game1/ | 纯静态，**v0.9.7**，需手动更新 |
 | 抱脸 Space | https://xbzsb-neon-heart.static.hf.space/index.html | 纯静态，**v0.9.0**，令牌失效待重签 |
 | 自有服务器 `uw` / `ue.sbbz.tech` | — | **2026-11-28 已由用户删除**，不再作为部署或备份目标 |
@@ -103,9 +103,11 @@ npm run check:i18n-leak:deep  # 同上，再逐类点进详情页与弹层；约
 npm run check:security     # 安全检查（存档注入 / 跨站脚本 / 恶意图片）
 npm run qa:stats-csv       # 统计 CSV 两视口导出验收（320×568 / 390×844，需先构建 dist）
 npm run build               # 构建 dist（core + 5 路由 chunk + 英文包 + SW）
-npm run check:first-screen  # 首屏 core ≤750KB、关键请求 ≤3（含 --selftest 负例）
+npm run check:first-screen  # 首屏 core ≤750KB、关键请求 ≤2（CSS 内联后；含 --selftest 负例）
+npm run check:sw-update    # SW 更新一致性：cache/index/bundle 同版本
+npm run check:sw-update:test # 正常 + 注入旧 bundle 负例自检
 npm run perf:public-cold    # 公网首访冷启 3 轮×10；PUBLIC_BASE 可覆盖目标地址
-npm run perf:public-0958    # 公网首访/二访 3 轮×7；PERF_SAMPLES / PERF_GAP_MS 可调
+npm run perf:public-0958    # 公网首访/二访 3 轮×7；阈值 2,800/900，异常样本 >5s 单列
 npm run perf:network        # 本地 3G Fast / 4G 冷启 3 轮×5（禁预热/缓存/SW，需先构建 dist）
 npm run check:pwa          # 离线可用性
 npm run test:db            # 依赖数据库：账号 API 集成测试（74 项）+ 账号与云存档浏览器端到端（1 条）
@@ -119,6 +121,10 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+v0.9.59（0.9.58 上线 + SW 切换 + 首访 2,702.7ms / 二访 307.9ms）：0.9.58 先部署，远程 12/12、`/VERSION`/`/api/health` 0.9.58；旧 SW `neon-heart-v0.9.57` 遇新 SW 后激活 0.9.58、删除旧 cache，强刷后页面 meta/cache index 均 0.9.58。0.9.59 把首屏 style 内联（关键请求 3→2，预算 2/2），SW 导航改 stale-while-revalidate，Brotli q11 + 启动预热，新增 SW 更新一致性门（注入旧 bundle 必须失败）。部署 0.9.59：12/12、备份 423,164B、health database ok；SW 再切到 0.9.59。公网 3 轮×7、21 样本、10s 间隔：首访 P95 **2,702.7ms**（基线 3,165.3ms，-14.6%）、二访 P95 **307.9ms**（基线 1,140ms，-73.0%），异常样本单列不混入。`gate:full` 12/12；0.9.59 已提交并双推 GitCode/GitHub。
+
+👉 当前进度详情：[docs/20261203-2132-当前开发进度-豆包.md](docs/20261203-2132-当前开发进度-豆包.md) · [下一步待实现](docs/20261203-2132-下一步待实现-豆包.md) · [本轮报告](docs/20261203-2132-v0.9.59-0.9.58上线与SW切换与首访2703二访308-豆包.md) · [上一份 0.9.58](docs/20261203-2023-当前开发进度-豆包.md)
 
 v0.9.58（0.9.57 上线 + 公网双口径 + 首屏预算硬门）：0.9.57 已部署，线上 **0.9.57**（`/VERSION`/`/api/health` 一致、database ok；12/12 md5/字节匹配；备份 403,568B；服务 active）。首屏只保留 1 个 bundle script + 1 个 style，5 个 chunk 均 200；`index.html`/`sw.js` `no-cache`，带 `?v=` 的 JS/CSS `immutable 1y`；SW `neon-heart-v0.9.57` 预缓存 core + 5 chunk。公网首访（清缓存、禁 SW）3 轮×7、21 样本 P95 **3,165.3ms**（≤5,000ms），二访（SW/缓存命中）P95 **1,140ms**（≤1,500ms）；首访中位分段 TCP 814.3ms / TLS 544.0ms / 导航 TTFB 448.1ms / bundle TTFB 477.4ms、下载 704.2ms。新增首屏预算硬门：core **694KB ≤750KB**、首屏关键请求 **3 ≤3**，两个负例均 exit 1；接入 `perf:gate:cold`，gate 仍 **12 项、12/12 全绿**（冷启 426.1ms / 837px / 4 张）。0.9.58 已 bump/build，**未部署**。部署脚本本轮修掉 chunks 目录缺失、stat 参数、字节文件名 3 个问题。
 

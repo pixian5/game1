@@ -1,7 +1,7 @@
 {
   "name": "neon-heart-game",
   "private": true,
-  "version": "0.9.58",
+  "version": "0.9.59",
   "scripts": {
     "test:regressions": "node test_regressions.js",
     "test:story": "node test_story.js",
@@ -80,6 +80,8 @@
     "build": "node tools/build_bundle.mjs",
     "check:first-screen": "node tools/check_first_screen_budget.mjs",
     "check:first-screen:test": "node tools/check_first_screen_budget.mjs --selftest",
+    "check:sw-update": "node tools/sw-update-check.mjs",
+    "check:sw-update:test": "node tools/sw-update-check.mjs --selftest",
     "perf:public-0958": "node tools/perf-public-0958.mjs"
   },
   "devDependencies": {

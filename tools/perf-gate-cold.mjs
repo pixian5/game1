@@ -8,6 +8,7 @@
  * 退出码 0 绿、1 红；失败时打印每个样本，便于定位。
  */
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { ROOT, startDistServer, launchBrowser, makeSaveContainer, seedContext, p95, closeAll } from './lib/perf-gate-harness.mjs';
 import { checkFirstScreenBudget, printFirstScreenBudget } from './lib/first-screen-budget.mjs';
@@ -16,6 +17,19 @@ import { checkFirstScreenBudget, printFirstScreenBudget } from './lib/first-scre
 const budget = checkFirstScreenBudget();
 printFirstScreenBudget(budget);
 if(!budget.pass) process.exit(1);
+
+// v0.9.59：SW 更新一致性。正常路径校验 cache index/bundle 同版本；--selftest 额外注入旧 bundle，
+// 检查必须抓到（抓不到或正常路径失败都让 gate 直接红）。
+const swCheck = spawnSync(process.execPath, ['tools/sw-update-check.mjs', '--selftest'], {
+  cwd: ROOT, encoding: 'utf8', timeout: 120000,
+});
+console.log(swCheck.stdout.trim());
+if(swCheck.status !== 0){
+  console.error(swCheck.stderr.trim());
+  console.error('[SW 更新门] FAIL：正常路径未通过，或旧 bundle 负例未被识别');
+  process.exit(1);
+}
+console.log('[SW 更新门] PASS：cache index/bundle 同版本，旧 bundle 负例被识别');
 
 const THRESHOLD = 800;
 const ROUNDS = 3;

@@ -75,7 +75,8 @@ function compressFor(file, stat, kind){
   const hit = compressCache.get(cacheKey);
   if(hit && hit.mtimeMs === stamp && hit.size === stat.size) return hit.buf;
   const raw = fs.readFileSync(file);
-  // brotli 质量 11 比 5 再小约 13%（本 bundle 249KB → 216KB）；首次压缩 1.2 秒，之后走缓存
+  // v0.9.59：质量 11（bundle 161.9KB）。q11 首次压缩要 1.2s，所以启动时先预热首屏三个文件，
+  // 避免重启后的第一个公网样本被压缩阻塞；预热在 listen 之前完成，不占用请求线程。
   const buf = kind === 'br'
     ? zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } })
     : zlib.gzipSync(raw, { level: 6 });
@@ -409,6 +410,18 @@ const server = http.createServer((req, res) => {
   if(req.method !== 'GET' && req.method !== 'HEAD') return sendError(res, 405, 'Method not allowed');
   serveStatic(req, res, url);
 });
+
+// v0.9.59：启动时预热首屏压缩缓存，避免第一个公网请求承担 q9 的首次压缩耗时。
+function warmCompression(){
+  for(const rel of ['index.html', 'bundle.js', 'style.css']){
+    try{
+      const file = path.join(SITE_ROOT, rel);
+      const stat = fs.statSync(file);
+      if(stat.isFile()) compressFor(file, stat, 'br');
+    }catch(_){}
+  }
+}
+warmCompression();
 
 server.listen(PORT, HOST, () => {
   log(`listening http://${HOST}:${PORT}`);

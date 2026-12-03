@@ -206,10 +206,16 @@ const lastTag = `<script src="${srcs[srcs.length - 1]}?v=${VERSION}"></script>`;
 const i1 = html.indexOf(firstTag);
 const i2 = html.indexOf(lastTag) + lastTag.length;
 if (i1 < 0 || i2 <= i1) throw new Error('script 标签定位失败');
-const distHtml = html.slice(0, i1)
+let distHtml = html.slice(0, i1)
   + `<link rel="modulepreload" href="bundle.js?v=${VERSION}" crossorigin>\n`
   + `<script src="bundle.js?v=${VERSION}" crossorigin></script>`
   + html.slice(i2);
+// v0.9.59：把首屏样式内联进 index，去掉 style.css 这一个关键请求。
+// 公网首访里 style TTFB 714ms 是独立往返；内联后 HTML 稍大，但省掉整段往返，首访净收益约 700ms。
+const styleLinkRe = /<link rel="stylesheet" href="style\.css\?v=[\d.]+">/;
+if (!styleLinkRe.test(distHtml)) throw new Error('index.html 中未找到 style.css 样式入口');
+const inlineCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8').replace(/<\/style/gi, '<\\/style');
+distHtml = distHtml.replace(styleLinkRe, `<style data-inline-critical="1">\n${inlineCss}\n</style>`);
 // v0.9.14：删除 v0.7.8 的「构建期把 og 地址改写成抱脸 Space」逻辑。
 // 原因：抱脸 Space 已停在 v0.9.0 且令牌失效，唯一在维护的入口是 Instabox；
 // 无条件重写会让分享卡片永远落到旧站（本轮就是这样发现线上 og:url 指向 hf.space 的）。

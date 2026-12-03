@@ -1,6 +1,6 @@
 {
   "firstScreenCoreMaxBytes": 768000,
-  "firstScreenRequestBaseline": 3,
-  "firstScreenRequestMax": 3,
-  "note": "首屏关键请求口径=文档+core bundle+style.css；0.9.57 公网 21 个首访样本全部为 3（criticalWithDocument=3），+10% 向下取整仍为 3。750KB 按 1024 字节/KB 计为 768000B。"
+  "firstScreenRequestBaseline": 2,
+  "firstScreenRequestMax": 2,
+  "note": "首屏关键请求口径=文档+core bundle；0.9.59 起 style.css 已内联进 index.html，不再产生独立样式请求。750KB 按 1024 字节/KB 计为 768000B。"
 }

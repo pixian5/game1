@@ -1,0 +1,62 @@
+{
+  "version": "0.9.58",
+  "generatedAt": "2026-12-03T12:38:34.802303Z",
+  "note": "首屏六文件 + 路由 chunk：线上 md5 必须逐项一致，缺任一或字节数不符即失败。",
+  "files": [
+    {
+      "path": "VERSION",
+      "bytes": 7,
+      "md5": "e32065816adf017b46d904e0a96247db"
+    },
+    {
+      "path": "index.html",
+      "bytes": 37627,
+      "md5": "c68ed0d6f97e640b8e19fd1511fb2e50"
+    },
+    {
+      "path": "bundle.js",
+      "bytes": 710612,
+      "md5": "ffb959dfcde904ca1dbececc379f7076"
+    },
+    {
+      "path": "sw.js",
+      "bytes": 3418,
+      "md5": "3719960117207baabe984cc12af81122"
+    },
+    {
+      "path": "i18n/en-US.bundle.js",
+      "bytes": 317890,
+      "md5": "32fdbbd734f6eb5aa719caae9cc6c393"
+    },
+    {
+      "path": "style.css",
+      "bytes": 103104,
+      "md5": "bd72a43e45eba9608aa124cb0f2fe9b3"
+    },
+    {
+      "path": "chunks/account.js",
+      "bytes": 35335,
+      "md5": "4a509e89a5d57342bdbcf9f7e1d1764b"
+    },
+    {
+      "path": "chunks/gallery.js",
+      "bytes": 24752,
+      "md5": "5aff9129c40a583c6fdb2e87ecf500d6"
+    },
+    {
+      "path": "chunks/growth.js",
+      "bytes": 37556,
+      "md5": "f37f2f9822801d4216fd21989d3bcd88"
+    },
+    {
+      "path": "chunks/life.js",
+      "bytes": 25246,
+      "md5": "147a5bb0c7fe987093ec54ccba999651"
+    },
+    {
+      "path": "chunks/social.js",
+      "bytes": 25483,
+      "md5": "d868118314acb837ae1cce5b392bd44e"
+    }
+  ]
+}

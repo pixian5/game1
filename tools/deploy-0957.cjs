@@ -1,5 +1,5 @@
-// 0.9.57 Instabox 部署：11 个静态文件 + server/index.mjs（缓存头）
-// 只在 2026-12-03 19:20 CST 之后使用；默认 dry-run，确认后加 --apply。
+// Instabox 部署：11 个静态文件 + server/index.mjs（缓存头）
+// 默认部署 v0.9.57；用 DEPLOY_MANIFEST 指向其它版本清单（如 v0.9.58）。默认 dry-run，确认后加 --apply。
 // 规则：先备份，再上传，远程 md5/字节逐项匹配后才重启；任何一项不符立即停止。
 const fs = require('node:fs');
 const path = require('node:path');
@@ -8,11 +8,13 @@ const { Sandbox } = require('/home/user/instabox-cli/node_modules/@insforge/inst
 
 const ROOT = '/home/user/code/game1';
 const REMOTE = '/data/neon-heart';
-const MANIFEST = path.join(ROOT, 'deploy/manifests/v0.9.57.json');
+const MANIFEST = path.join(ROOT, process.env.DEPLOY_MANIFEST || 'deploy/manifests/v0.9.57.json');
 const SERVER_LOCAL = path.join(ROOT, 'server/index.mjs');
 const APPLY = process.argv.includes('--apply');
 const md5 = b => crypto.createHash('md5').update(b).digest('hex');
 const manifest = JSON.parse(fs.readFileSync(MANIFEST, 'utf8'));
+const localVersion = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();
+if(localVersion !== manifest.version) throw new Error(`本地 VERSION=${localVersion} 与清单 version=${manifest.version} 不一致`);
 const files = manifest.files.map(f => ({ ...f, local: path.join(ROOT, f.path === 'VERSION' ? 'VERSION' : 'dist/' + f.path) }));
 
 function verifyLocal() {
@@ -55,11 +57,11 @@ function verifyLocal() {
   await run(`mkdir -p ${REMOTE}/chunks ${REMOTE}/server && test -f ${REMOTE}/VERSION && test -f ${REMOTE}/server/index.mjs && test -d ${REMOTE}/chunks`);
   console.log('== 2/5 远程备份');
   const stamp = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' }).replace(/[-: ]/g, '').slice(0, 14);
-  const backup = `${REMOTE}/data/site-backup-before-v0.9.57-${stamp}.tgz`;
+  const backup = `${REMOTE}/data/site-backup-before-v${manifest.version}-${stamp}.tgz`;
   const names = ['VERSION','index.html','bundle.js','sw.js','i18n/en-US.bundle.js','style.css','chunks'];
   console.log(await run(`cd ${REMOTE} && tar czf '${backup}' ${names.join(' ')} && stat -c 'backup=%n bytes=%s' '${backup}' && tar tzf '${backup}' | grep -E '^(VERSION|index.html|bundle.js|sw.js|i18n/en-US.bundle.js|style.css|chunks/)' | wc -l`));
 
-  console.log('== 3/5 上传 11 静态 + server/index.mjs');
+  console.log(`== 3/5 上传 11 静态 + server/index.mjs（v${manifest.version}）`);
   for (const f of files) {
     const remote = path.posix.join(REMOTE, f.path);
     await sb.files.write(remote, fs.readFileSync(f.local));
