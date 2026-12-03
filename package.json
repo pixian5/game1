@@ -1,7 +1,7 @@
 {
   "name": "neon-heart-game",
   "private": true,
-  "version": "0.9.54",
+  "version": "0.9.55",
   "scripts": {
     "test:regressions": "node test_regressions.js",
     "test:story": "node test_story.js",
@@ -69,7 +69,11 @@
     "test:ending-gallery": "node test_ending_gallery.js",
     "test:stats": "node test_stats.js",
     "test:ending-assertions": "node test_ending_assertions.js",
-    "test:stats-real-saves": "node test_stats_real_saves.js"
+    "test:stats-real-saves": "node test_stats_real_saves.js",
+    "perf:gate:cold": "node tools/perf-gate-cold.mjs",
+    "perf:gate:layout": "node tools/perf-gate-layout.mjs",
+    "perf:gate:cards": "node tools/perf-gate-cards.mjs",
+    "qa:locked-gallery": "node tools/capture-locked-gallery.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.52.0",

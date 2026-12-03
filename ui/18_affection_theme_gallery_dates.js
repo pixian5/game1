@@ -147,23 +147,29 @@
   }
 
   // ===== v0.0.15 结局图鉴 App =====
-  // v0.5.10（F3）：未解锁结局的模糊线索（不剧透 flag 名）
-  const DIRECTOR_HINTS = {
-    shenyan_hidden: '在晚宴上守住自己，并留住一支画了五年的钢笔……',
-    luci_hidden: '雨夜里追出去的人，会看到一封九年前的信……',
-    jiangyu_hidden: '陪他唱完那首歌，歌词的线索藏在储物柜里……',
-    shenyan_good: '正视他画的"她"，也正视自己的位置。',
-    luci_good: '他收拾行李的那天，你的回答会改变一切。',
-    jiangyu_good: '舞台上的最后一句，等一个人来接。',
-    shenyan_bad: '被"展示"的时候，你沉默了。',
-    luci_bad: '有些告别，一旦说出口就收不回。',
-    jiangyu_bad: '空着的那个座位，等的人没有来。',
-    solo_good: '谁的消息都不回的那个夜晚，你听见了自己。',
-    solo_normal: '善意可以收下，边界也可以留下。',
-    solo_bad: '把自己关在门里，窗也忘了开。',
-    solo_hidden: '十件收藏，或一颗足够独立的心。',
-    true_ending: '不依附任何路线，把霓城走完。',
+  // v0.9.55：未解锁卡片只给「章节 + 条件」，不写结局名/结局描述/关键剧情画面。
+  // 同一路线的 GOOD/NORMAL/BAD 共用条件，避免把最终抉择的正负分支直接告诉玩家；
+  // HIDDEN/真结局额外标出隐藏条件或成就门槛，仍然不剧透结局内容。
+  const ENDING_UNLOCK_CONDITIONS = {
+    shenyan_good: '沈砚之线 · 终章最终抉择',
+    shenyan_normal: '沈砚之线 · 终章最终抉择',
+    shenyan_bad: '沈砚之线 · 终章最终抉择',
+    shenyan_hidden: '沈砚之线 · 终章最终抉择 · 隐藏信物或好感达标',
+    luci_good: '陆辞线 · 终章最终抉择',
+    luci_normal: '陆辞线 · 终章最终抉择',
+    luci_bad: '陆辞线 · 终章最终抉择',
+    luci_hidden: '陆辞线 · 终章最终抉择 · 隐藏信物或好感达标',
+    jiangyu_good: '江屿线 · 终章最终抉择',
+    jiangyu_normal: '江屿线 · 终章最终抉择',
+    jiangyu_bad: '江屿线 · 终章最终抉择',
+    jiangyu_hidden: '江屿线 · 终章最终抉择 · 隐藏信物或好感达标',
+    solo_good: '独行线 · 终章最终抉择',
+    solo_normal: '独行线 · 终章最终抉择',
+    solo_bad: '独行线 · 终章最终抉择',
+    solo_hidden: '独行线 · 终章最终抉择 · 10 件收藏或独立 ≥12',
+    true_ending: '独行线 · 终章最终抉择 · 成就 ≥60%',
   };
+  const SILHOUETTE_SVG = '<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><circle cx="24" cy="14" r="7.5" fill="currentColor"/><path d="M8.5 42c0-8.56 6.94-15.5 15.5-15.5S39.5 33.44 39.5 42" fill="currentColor"/></svg>';
   // v0.9.50：存档里是 ISO（UTC），图鉴展示按玩家本地时区；避免北京时间显示成凌晨。
   function formatUnlockTime(iso){
     const d = new Date(iso);
@@ -244,11 +250,17 @@
       const metaHtml = e.seen
         ? `<div class="ending-card-meta">${when ? `${escapeHtml(window.t('解锁于'))} ${escapeHtml(when)}` : escapeHtml(window.t('旧存档未记录'))} · ${escapeHtml(window.t('路线'))}：${escapeHtml(routeLabel)}</div>`
         : '';
+      const unlockText = ENDING_UNLOCK_CONDITIONS[e.id] || '完成本线终章最终抉择';
+      const silhouette = e.seen ? '' : `<div class="ending-card-silhouette" aria-hidden="true">${SILHOUETTE_SVG}</div>`;
+      const body = e.seen
+        ? `<div class="ending-card-desc">${tEsc(e.desc)}</div>`
+        : `<div class="ending-card-unlock"><span class="ending-card-unlock-label">${escapeHtml(window.t('解锁条件'))}</span>${tEsc(unlockText)}</div>`;
       return `<div class="ending-card ${e.seen?'seen':'unseen'}">
+        ${silhouette}
         <div class="ending-card-tier ${e.tier}">${e.tier}</div>
         <div class="ending-card-char">${escapeHtml(window.t(e.charName))}</div>
         <div class="ending-card-name">${e.seen ? tEsc(e.name) : '???'}</div>
-        <div class="ending-card-desc">${e.seen ? tEsc(e.desc) : tEsc(DIRECTOR_HINTS[e.id] || '尚未解锁此结局，继续游戏以发现它。')}</div>
+        ${body}
         ${metaHtml}
       </div>`;
     }
