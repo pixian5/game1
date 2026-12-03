@@ -1,10 +1,17 @@
-/* v0.9.51：16 条具体结局断言（不含需 10 件收集品的 solo_hidden）
- * 目的：把此前分散在浏览器用例里的 16 条结局，收敛为一条可逐条打印的引擎级断言；
+/* v0.9.52：17 条具体结局断言（含需 10 件收集品的 solo_hidden）
+ * 目的：把此前 16 条结局与新增的 solo_hidden 收敛为一条可逐条打印的引擎级断言；
  * 每条先走真实 computeEnding，再真实 triggerEnding，最后核对 lastEndingId 与图鉴。
+ * solo_hidden 使用剧情文档列出的 10 件真实收集品，并逐件校验存在于 STORY.collectibles。
  * 不修改剧情正文、不写 hidden 标记；状态只补正常游玩可达的 flag / 收集品 / 成就。
  */
 const assert = require('assert');
 const { makeEngine } = require('./test_save_utils');
+
+// docs/ending-paths.md 第 17 条列出的 10 件收集品（全部有真实发放点）。
+const SOLO_HIDDEN_ITEMS = [
+  'postcard_neon', 'stamp_first', 'stamp_route', 'ticket_gallery', 'ticket_bar',
+  'postcard_rain', 'memento_pen', 'evidence_letter', 'evidence_lyrics', 'stamp_bff',
+];
 
 const CASES = [
   { id: 'shenyan_hidden', route: 'shenyan', flags: { shenyan_choice: 'confront' }, collected: ['memento_pen'] },
@@ -19,6 +26,7 @@ const CASES = [
   { id: 'jiangyu_good', route: 'jiangyu', flags: { jiangyu_choice: 'stay', jiangyu_hold: 1 }, collected: [] },
   { id: 'jiangyu_bad', route: 'jiangyu', flags: { jiangyu_choice: 'leave', jiangyu_leave: 1 }, collected: [] },
   { id: 'jiangyu_normal', route: 'jiangyu', flags: { jiangyu_choice: 'stay' }, collected: [] },
+  { id: 'solo_hidden', route: 'solo', flags: {}, collected: SOLO_HIDDEN_ITEMS },
   { id: 'solo_good', route: 'solo', flags: { solo_independent: 1 }, collected: [] },
   { id: 'solo_normal', route: 'solo', flags: { solo_accept: 1 }, collected: [] },
   { id: 'solo_bad', route: 'solo', flags: {}, collected: [] },
@@ -49,8 +57,11 @@ const CASES = [
     state.endingGalleryMeta = {};
 
     const computed = engine.story.computeEnding(state, c.route);
-    const label = `${String(i+1).padStart(2,'0')}/16 ${c.id}`;
+    const label = `${String(i+1).padStart(2,'0')}/17 ${c.id}`;
     try {
+      assert.equal(new Set(state.collected).size, state.collected.length, '收集品不应重复');
+      for(const id of state.collected) assert.ok(engine.story.collectibles[id], `未知收集品 ${id}`);
+      if(c.id === 'solo_hidden') assert.equal(state.collected.length, 10, 'solo_hidden 必须恰好 10 件收集品');
       assert.equal(computed, c.id, `computeEnding 期望 ${c.id}，实际 ${computed}`);
       const ok = engine.triggerEnding(computed);
       assert.ok(ok, 'triggerEnding 应返回 true');
@@ -67,6 +78,6 @@ const CASES = [
     }
   }
 
-  console.log(`\n[结局断言] ${passed}/16 通过`);
-  if(passed !== 16) process.exit(1);
+  console.log(`\n[结局断言] ${passed}/17 通过`);
+  if(passed !== 17) process.exit(1);
 })().catch(e => { console.error(e); process.exit(1); });
