@@ -149,6 +149,15 @@ export async function seedContext(context, container){
 export async function gotoAndOpen(page, baseUrl, app){
   await page.goto(baseUrl + '/index.html', { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 60000 });
+  // v0.9.62：全量样式改为首帧后懒加载；布局门量的是完整样式，先强制加载并等 link onload。
+  const hasFullStyles = await page.evaluate(() => {
+    if(typeof window.__neonLoadStyles !== 'function') return false;
+    window.__neonLoadStyles();
+    return true;
+  });
+  if(hasFullStyles){
+    await page.waitForFunction(() => !!document.querySelector('link[data-full-style-loaded="1"]'), null, { timeout: 15000 });
+  }
   // v0.9.57：图鉴/统计已拆到 gallery chunk；gate 直接调用 renderXxx 前先确保 chunk 执行。
   await page.evaluate(async app => {
     if(window.__neonEnsureApp) await window.__neonEnsureApp(app);

@@ -254,7 +254,28 @@ const loader = `/* neon-heart v${VERSION} 首屏 chunk 加载器（由 tools/bui
     window.addEventListener('touchstart', function(){ if(lazyTimer){ clearTimeout(lazyTimer); lazyTimer = null; } bootLazy(); }, { once: true, passive: true });
     window.addEventListener('keydown', function(){ if(lazyTimer){ clearTimeout(lazyTimer); lazyTimer = null; } bootLazy(); }, { once: true });
   }
+  // v0.9.62：全量样式加载器从内联 script 移入 bundle，避免 CSP script-src 'self' 拦截。
+  var styleHref = 'style.css?v=' + VERSION;
+  var styleLoaded = false;
+  function loadStyles(){
+    if(styleLoaded) return;
+    styleLoaded = true;
+    var link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = styleHref;
+    link.setAttribute('data-full-style', '1');
+    link.onload = function(){ link.setAttribute('data-full-style-loaded', '1'); };
+    document.head.appendChild(link);
+  }
+  window.__neonLoadStyles = loadStyles;
+  window.addEventListener('pointerdown', loadStyles, { once: true, passive: true });
+  window.addEventListener('touchstart', loadStyles, { once: true, passive: true });
+  window.addEventListener('keydown', loadStyles, { once: true });
+  if(document.readyState === 'complete') setTimeout(loadStyles, 2500);
+  else window.addEventListener('load', function(){ setTimeout(loadStyles, 2500); }, { once: true });
   window.__neonLoadLazy = loadLazy;
+  // v0.9.62：补齐 openApp/性能门使用的全局入口，否则按需 chunk 永远不会加载。
+  window.__neonEnsureApp = ensureApp;
   window.__neonLoadChunk = load;
   window.__neonIsAppChunkReady = isAppReady;
   window.__neonPreloadChunks = preload;
@@ -319,8 +340,7 @@ if (criticalEnd < 0) throw new Error('style.css 中未找到 App header 关键 C
 const criticalCss = fullCss.slice(0, criticalEnd);
 if (criticalCss.length < 5000) throw new Error('关键 CSS 片段异常：' + criticalCss.length + 'B');
 const inlineCss = minifyCss(criticalCss, 'inline critical style.css').replace(/<\/style/gi, '<\\/style');
-const lazyStyleLoader = `<script data-lazy-style="1">(function(){var loaded=false,href='style.css?v=${VERSION}';function load(){if(loaded)return;loaded=true;var l=document.createElement('link');l.rel='stylesheet';l.href=href;l.setAttribute('data-full-style','1');document.head.appendChild(l);}window.__neonLoadStyles=load;window.addEventListener('pointerdown',load,{once:true,passive:true});window.addEventListener('touchstart',load,{once:true,passive:true});window.addEventListener('keydown',load,{once:true});if(document.readyState==='complete')setTimeout(load,2500);else window.addEventListener('load',function(){setTimeout(load,2500);},{once:true});})();</script>`;
-distHtml = distHtml.replace(styleLinkRe, `<style data-inline-critical="1">\n${inlineCss}\n</style>\n${lazyStyleLoader}`);
+distHtml = distHtml.replace(styleLinkRe, `<style data-inline-critical="1">\n${inlineCss}\n</style>`);
 // v0.9.14：删除 v0.7.8 的「构建期把 og 地址改写成抱脸 Space」逻辑。
 // 原因：抱脸 Space 已停在 v0.9.0 且令牌失效，唯一在维护的入口是 Instabox；
 // 无条件重写会让分享卡片永远落到旧站（本轮就是这样发现线上 og:url 指向 hf.space 的）。
