@@ -573,17 +573,67 @@ Object.assign(PhoneEngine.prototype, {
 
   recordEndingGallery(endingId){
     if(!endingId) return;
+    const firstUnlock = !this.state.endingGallerySeen[endingId];
     this.state.endingGallerySeen[endingId] = true;
+    // v0.9.50：只在首次解锁时写时间与路线，避免重复记录覆盖第一次。
+    if(firstUnlock || !this.state.endingGalleryMeta[endingId]){
+      this.state.endingGalleryMeta[endingId] = {
+        unlockedAt: new Date().toISOString(),
+        routeId: this.state.route || 'unknown'
+      };
+    }
     this.emit('endingGalleryUpdated', endingId);
   },
 
   getEndingGallery(){
     const all = this.story.endingGallery || {};
+    const meta = this.state.endingGalleryMeta || {};
     return Object.values(all).map(e => ({
       ...e,
       seen: !!this.state.endingGallerySeen[e.id],
+      unlockedAt: meta[e.id]?.unlockedAt || null,
+      routeId: meta[e.id]?.routeId || null,
       charName: e.charId ? (this.story.characters[e.charId]?.name || e.charId) : '独行线'
     }));
+  },
+
+  // v0.9.50：统计页口径全部来自已有 state/firedEvents，不新增埋点。
+  // - 游戏内时长：从第 1 天 22:30 起按 state.day/minute 累计；
+  // - 选择次数：已触发事件中实际带 choice 的 message 条数；
+  // - 路线完成度：已触发 / 该路线全部事件（trigger.route 口径）；
+  // - 结局收集：常规 16 个结局（不含 true_ending），真结局单列。
+  getGameStats(){
+    const state = this.state || {};
+    const events = this.story.events || {};
+    const fired = state.firedEvents || {};
+    const eventIds = Object.keys(events);
+    const firedIds = eventIds.filter(id => !!fired[id]);
+    const startMinute = 22 * 60 + 30;
+    const day = Math.max(1, Number(state.day) || 1);
+    const totalMinutes = Math.max(0, (day - 1) * 1440 + (Number(state.minute) || 0) - startMinute);
+    let choiceCount = 0;
+    firedIds.forEach(id => {
+      (events[id]?.messages || []).forEach(m => { if(m && m.choice) choiceCount++; });
+    });
+    const routeStats = ['shenyan','luci','jiangyu','solo'].map(route => {
+      const ids = eventIds.filter(id => events[id]?.trigger?.route === route);
+      const done = ids.filter(id => !!fired[id]).length;
+      return {routeId:route, done, total:ids.length, rate: ids.length ? Math.round(done * 1000 / ids.length) / 10 : 0};
+    });
+    const regularEndings = Object.values(this.story.endingGallery || {}).filter(e => e.id !== 'true_ending');
+    const endingSeen = regularEndings.filter(e => !!state.endingGallerySeen?.[e.id]).length;
+    const trueEndingSeen = !!state.endingGallerySeen?.true_ending;
+    return {
+      eventTotal: eventIds.length,
+      firedTotal: firedIds.length,
+      totalMinutes,
+      choiceCount,
+      routeStats,
+      endingSeen,
+      endingTotal: regularEndings.length,
+      endingRate: regularEndings.length ? Math.round(endingSeen * 1000 / regularEndings.length) / 10 : 0,
+      trueEndingSeen
+    };
   },
 
   computeCurrentEnding(){

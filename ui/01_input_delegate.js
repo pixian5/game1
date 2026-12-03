@@ -224,6 +224,7 @@
       case 'affection': renderAffection(); showScreen('affection'); break;
       case 'themes': renderThemes(); showScreen('themes'); break;
       case 'endings': renderEndings(); showScreen('endings'); break;
+      case 'stats': renderStats(); showScreen('stats'); break;
       case 'dates': renderDates(); showScreen('dates'); break;
       // v0.0.16 新玩法
       case 'dreams': renderDreams(); showScreen('dreams'); break;

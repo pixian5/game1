@@ -29,6 +29,7 @@
     player:      s => s.day >= 4,
     themes:      s => Object.keys(s.unlockedThemes || {}).length >= 2,     // 第二套主题解锁时
     endings:     s => Object.keys(s.endingSeen || {}).length >= 1,         // 首个结局后（或图鉴预测）
+    stats:       s => s.day >= 3,                                          // v0.9.50：第 3 天开放统计
     dreams:      s => s.day >= 7,
     tasks:       s => s.day >= 5,     // v0.6.7：每日任务 day5 上线（此前漏配导致开局可见）
     watch:       s => s.day >= 8,
@@ -40,7 +41,7 @@
     calendar:'日历', map:'出行', profile:'画像', contacts:'通讯录', shop:'礼物商城',
     tarot:'塔罗占卜', mood:'心情', groups:'群聊', collection:'收集柜', achievements:'成就',
     puzzles:'线索本', hints:'智能提示', dates:'约会', affection:'好感度深度',
-    relations:'关系', player:'主角档案', themes:'主题', endings:'结局图鉴',
+    relations:'关系', player:'主角档案', themes:'主题', endings:'结局图鉴', stats:'统计',
     dreams:'梦魇录', watch:'观赏模式', perspective:'男主视角', calendar2:'节日',
   };
 

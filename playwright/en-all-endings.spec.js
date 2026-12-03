@@ -49,7 +49,12 @@ async function waitForStableEnding(page){
   while(Date.now() < deadline){
     const call = page.locator('#incoming-call.active');
     if(await call.isVisible().catch(() => false)){
-      await page.locator('[data-call="decline"]').click().catch(() => {});
+      // v0.9.50：只给 1.5s 点击窗口；结局屏盖在上面时 Playwright 的可操作性等待会拖满
+      // 默认 30s，两个来电就能把 70s 用例拖死（实测独行 GOOD 超时）。失败再走 DOM 点击兜底。
+      await page.locator('[data-call="decline"]').click({ timeout: 1500 }).catch(() => {});
+      if(await call.isVisible().catch(() => false)){
+        await page.evaluate(() => document.querySelector('#incoming-call.active [data-call="decline"]')?.click()).catch(() => {});
+      }
       stableMs = 0;
       await page.waitForTimeout(200);
       continue;

@@ -87,7 +87,7 @@
     if(modal) modal.remove();
     modal = document.createElement('div');
     modal.id = 'narrator-choice-modal';
-    modal.style.cssText = 'position:absolute;inset:0;background:rgba(0,0,0,0.88);backdrop-filter:blur(8px);z-index:160;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:32px;animation:screenIn .4s ease;';
+    modal.style.cssText = 'position:absolute;inset:0;background:rgba(0,0,0,0.88);backdrop-filter:blur(8px);z-index:160;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:24px 16px;animation:fadeIn .18s ease;';
     modal.innerHTML = `
       <div style="font-family:var(--serif);font-size:15px;color:var(--ink-dim);margin-bottom:20px;text-align:center;line-height:1.9;letter-spacing:0.05em;max-width:300px;">
         ${escapeHtml(_t(choice.prompt))}

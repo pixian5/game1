@@ -598,6 +598,7 @@ Object.assign(PhoneEngine.prototype, {
     this.state.ngCarry = {
       collected: [...this.state.collected], achievements: {...this.state.achievements},
       endingSeen: {...this.state.endingSeen}, endingGallery: {...this.state.endingGallery},
+      endingGalleryMeta: {...(this.state.endingGalleryMeta || {})},
       easterEggsSeen: {...this.state.easterEggsSeen}, tarotHistory: [...this.state.tarotHistory],
       unlockedThemes: {...this.state.unlockedThemes}, unlockedIconThemes: {...this.state.unlockedIconThemes},
       ngPlus: this.state.ngPlus || 0,

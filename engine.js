@@ -287,6 +287,8 @@ class PhoneEngine {
       unlockedIconThemes: {default:true},
       // v0.0.15 结局图鉴
       endingGallerySeen: {},     // {endingId: true}
+      // v0.9.50：解锁元数据，用于图鉴显示时间与路线；旧档没有时按旧图鉴兼容
+      endingGalleryMeta: {},     // {endingId: {unlockedAt, routeId}}
       // v0.0.15 每日约会小剧场
       dateLastDone: {},          // {charId: day}
       dateHistory: [],           // [{charId, sceneId, day, ts}]

@@ -88,7 +88,10 @@
     }
     const counter = $('endings-counter');
     if(counter && all.length){
-      counter.textContent = `${seenCount}/${all.length}`;
+      // v0.9.50：主计数只算 16 个常规结局；真结局仍显示在图鉴隐藏区，不混入 16 宫格口径。
+      const regular = all.filter(e=>e.id !== 'true_ending');
+      const seenRegular = regular.filter(e=>e.seen).length;
+      counter.textContent = `${seenRegular}/${regular.length}`;
     }
   }
   function updateDatesBadge(){

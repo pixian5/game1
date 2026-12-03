@@ -68,6 +68,20 @@ Object.assign(PhoneEngine.prototype, {
     };
   },
 
+  // v0.9.50：图鉴元数据白名单。只保留真实结局 id、合法 ISO 时间与路线 id；
+  // 旧档没有这个字段时返回空对象，图鉴仍按 endingGallerySeen 正常显示。
+  _sanitizeEndingGalleryMeta(value){
+    const out = {};
+    if(!value || typeof value !== 'object' || Array.isArray(value)) return out;
+    Object.entries(value).slice(0,50).forEach(([key,item])=>{
+      if(!this.story.endingGallery?.[key] || !item || typeof item !== 'object') return;
+      const ts = typeof item.unlockedAt === 'string' ? Date.parse(item.unlockedAt) : NaN;
+      const routeId = ['shenyan','luci','jiangyu','solo','unknown'].includes(item.routeId) ? item.routeId : 'unknown';
+      if(Number.isFinite(ts)) out[key] = {unlockedAt:new Date(ts).toISOString(), routeId};
+    });
+    return out;
+  },
+
   _sanitizeLoadedState(raw){
     const def = this.defaultState();
     const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
@@ -402,6 +416,7 @@ Object.assign(PhoneEngine.prototype, {
         achievements: record(ngc.achievements, 100, (_v, key) => !!this.story.achievements?.[key]),
         endingSeen: record(ngc.endingSeen, 50, v => !!v),
         endingGallery: record(ngc.endingGallery, 50, (_v, key) => !!this.story.endings?.[key]),
+        endingGalleryMeta: this._sanitizeEndingGalleryMeta(ngc.endingGalleryMeta),
         easterEggsSeen: record(ngc.easterEggsSeen, 100, v => !!v),
         tarotHistory: array(ngc.tarotHistory, 200, t => {const o=object(t); return this.story.tarot?.cards?.[o.cardId] ? {day:asInt(o.day,0,0,9999), cardId:o.cardId, reversed:asBool(o.reversed), ts:asInt(o.ts,0,0,9999999999999)} : null;}),
         unlockedThemes: record(ngc.unlockedThemes, 50, v => !!v),
@@ -412,6 +427,7 @@ Object.assign(PhoneEngine.prototype, {
       Object.keys(out.ngCarry.endingGallery).forEach(k => { if(!out.ngCarry.endingGallery[k]) delete out.ngCarry.endingGallery[k]; });
     }
     out.endingGallerySeen = record(source.endingGallerySeen,50,(_value,key)=>!!this.story.endingGallery?.[key]);
+    out.endingGalleryMeta = this._sanitizeEndingGalleryMeta(source.endingGalleryMeta);
     Object.keys(out.endingSeen).forEach(key=>{ if(!out.endingSeen[key]) delete out.endingSeen[key]; });
     Object.keys(out.endingGallerySeen).forEach(key=>{ if(!out.endingGallerySeen[key]) delete out.endingGallerySeen[key]; });
     out.dateLastDone = record(source.dateLastDone,20,value=>asInt(value,0,0,9999));

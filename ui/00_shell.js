@@ -32,7 +32,7 @@
     watch:$('watch-app'),
     // v0.0.15 新玩法
     affection:$('affection-app'), themes:$('themes-app'),
-    endings:$('endings-app'), dates:$('dates-app'),
+    endings:$('endings-app'), dates:$('dates-app'), stats:$('stats-app'),
     dateScene:$('date-scene-screen'),
     // v0.0.16 新玩法
     dreams:$('dreams-app'), hints:$('hints-app'),

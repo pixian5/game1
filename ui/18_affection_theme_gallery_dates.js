@@ -164,6 +164,13 @@
     solo_hidden: '十件收藏，或一颗足够独立的心。',
     true_ending: '不依附任何路线，把霓城走完。',
   };
+  // v0.9.50：存档里是 ISO（UTC），图鉴展示按玩家本地时区；避免北京时间显示成凌晨。
+  function formatUnlockTime(iso){
+    const d = new Date(iso);
+    if(isNaN(d.getTime())) return '';
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
   function renderEndings(){
     const content = $('endings-content');
     if(!content) return;
@@ -190,23 +197,90 @@
     } else {
       html += `<div class="watch-info" style="margin-bottom:12px;">尚未进入任何路线。完成剧情后这里会预测你的结局走向。</div>`;
     }
+    // v0.9.50：16 个常规结局进四档网格；真结局单列，不混进 16 宫格与档位分母。
+    const regularAll = all.filter(e => e.id !== 'true_ending');
+    const trueEnding = all.find(e => e.id === 'true_ending');
+    function endingCardHtml(e){
+      const when = e.unlockedAt ? formatUnlockTime(e.unlockedAt) : '';
+      const routeLabel = e.routeId
+        ? (STORY.characters[e.routeId]?.name || (e.routeId === 'solo' ? window.t('独行线') : window.t('未知路线')))
+        : window.t('旧存档未记录');
+      const metaHtml = e.seen
+        ? `<div class="ending-card-meta">${when ? `${escapeHtml(window.t('解锁于'))} ${escapeHtml(when)}` : escapeHtml(window.t('旧存档未记录'))} · ${escapeHtml(window.t('路线'))}：${escapeHtml(routeLabel)}</div>`
+        : '';
+      return `<div class="ending-card ${e.seen?'seen':'unseen'}">
+        <div class="ending-card-tier ${e.tier}">${e.tier}</div>
+        <div class="ending-card-char">${escapeHtml(window.t(e.charName))}</div>
+        <div class="ending-card-name">${e.seen ? tEsc(e.name) : '???'}</div>
+        <div class="ending-card-desc">${e.seen ? tEsc(e.desc) : tEsc(DIRECTOR_HINTS[e.id] || '尚未解锁此结局，继续游戏以发现它。')}</div>
+        ${metaHtml}
+      </div>`;
+    }
     tiers.forEach(tier => {
-      const items = all.filter(e => e.tier === tier.id);
+      const items = regularAll.filter(e => e.tier === tier.id);
       if(items.length === 0) return;
       html += `<div class="endings-tier-title ${tier.id.toLowerCase()}">${tEsc(tier.label)} · ${items.filter(e=>e.seen).length}/${items.length}</div>`;
       html += '<div class="endings-grid">';
-      items.forEach(e => {
-        html += `<div class="ending-card ${e.seen?'seen':'unseen'}">
-          <div class="ending-card-tier ${e.tier}">${e.tier}</div>
-          <div class="ending-card-char">${escapeHtml(window.t(e.charName))}</div>
-          <div class="ending-card-name">${e.seen ? tEsc(e.name) : '???'}</div>
-          <div class="ending-card-desc">${e.seen ? tEsc(e.desc) : tEsc(DIRECTOR_HINTS[e.id] || '尚未解锁此结局，继续游戏以发现它。')}</div>
-        </div>`;
-      });
+      items.forEach(e => { html += endingCardHtml(e); });
       html += '</div>';
     });
+    if(trueEnding){
+      html += `<div class="endings-tier-title hidden">${escapeHtml(window.t('真结局'))} · ${trueEnding.seen ? escapeHtml(window.t('已解锁')) : escapeHtml(window.t('未解锁'))}</div>`;
+      html += '<div class="endings-grid">' + endingCardHtml(trueEnding) + '</div>';
+    }
     content.innerHTML = html;
     updateEndingsBadge();
+  }
+
+  // ===== v0.9.50 统计 App =====
+  // 口径全部来自 state / firedEvents，不新增埋点；显示时明确标注“游戏内”避免与真实时长混淆。
+  function formatGameDuration(minutes){
+    const h = Math.floor(minutes / 60);
+    const m = Math.round(minutes % 60);
+    return h > 0 ? window.t('{h}小时 {m}分钟', {h, m}) : window.t('{m}分钟', {m});
+  }
+  function renderStats(){
+    const content = $('stats-content');
+    if(!content) return;
+    const s = engine.getGameStats ? engine.getGameStats() : null;
+    if(!s){
+      content.innerHTML = `<div class="watch-info">${escapeHtml(window.t('统计暂不可用'))}</div>`;
+      return;
+    }
+    const routeNames = {shenyan:'沈砚之', luci:'陆辞', jiangyu:'江屿', solo:'独行线'};
+    let html = `<div class="watch-info" style="margin-bottom:12px;">
+      ${escapeHtml(window.t('统计口径来自事件日志，不新增埋点；时长为游戏内时间。'))}
+    </div>`;
+    html += `<div class="aff-dim-card">
+      <div class="aff-dim-name">⏱️ ${escapeHtml(window.t('游戏内游玩时长'))}</div>
+      <div class="aff-dim-total"><strong>${escapeHtml(formatGameDuration(s.totalMinutes))}</strong></div>
+      <div class="ending-card-desc">${escapeHtml(window.t('从第 1 天 22:30 起累计'))} · ${escapeHtml(window.t('第 {day} 天 {time}', {day: engine.state.day, time: engine.getTime().time}))}</div>
+    </div>`;
+    html += `<div class="aff-dim-card">
+      <div class="aff-dim-name">📨 ${escapeHtml(window.t('事件日志'))}</div>
+      <div class="aff-dim-total"><strong>${s.firedTotal}/${s.eventTotal}</strong> ${escapeHtml(window.t('已触发事件'))}</div>
+      <div class="aff-dim-bar"><div class="aff-dim-bar-fill trust" style="width:${s.eventTotal ? Math.min(100, s.firedTotal*100/s.eventTotal) : 0}%"></div></div>
+    </div>`;
+    html += `<div class="aff-dim-card">
+      <div class="aff-dim-name">🔀 ${escapeHtml(window.t('选择次数'))}</div>
+      <div class="aff-dim-total"><strong>${s.choiceCount}</strong> ${escapeHtml(window.t('次'))}</div>
+      <div class="ending-card-desc">${escapeHtml(window.t('统计已触发事件里实际出现过的选择'))}</div>
+    </div>`;
+    html += `<div class="aff-dim-card">
+      <div class="aff-dim-name">📖 ${escapeHtml(window.t('结局收集率'))}</div>
+      <div class="aff-dim-total"><strong>${s.endingSeen}/${s.endingTotal}</strong> · ${s.endingRate}%</div>
+      <div class="ending-card-desc">${escapeHtml(window.t('常规结局（不含真结局）'))} · ${escapeHtml(window.t('真结局'))}：${s.trueEndingSeen ? escapeHtml(window.t('已解锁')) : escapeHtml(window.t('未解锁'))}</div>
+    </div>`;
+    html += `<div class="aff-dim-card"><div class="aff-dim-name">🧭 ${escapeHtml(window.t('角色线完成度'))}</div>`;
+    s.routeStats.forEach(r=>{
+      const label = routeNames[r.routeId] ? window.t(routeNames[r.routeId]) : r.routeId;
+      html += `<div class="aff-dim-row">
+        <div class="aff-dim-row-header"><div class="aff-dim-label">${escapeHtml(label)}</div><div class="aff-dim-value">${r.done}/${r.total} · ${r.rate}%</div></div>
+        <div class="aff-dim-bar"><div class="aff-dim-bar-fill closeness" style="width:${Math.min(100,r.rate)}%"></div></div>
+      </div>`;
+    });
+    html += `</div>`;
+    content.innerHTML = html;
   }
 
   // ===== v0.0.15 约会 App =====
