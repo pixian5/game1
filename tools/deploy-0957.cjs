@@ -45,8 +45,13 @@ function verifyLocal() {
   };
 
   console.log('== 1/5 部署前探活（409 只记录，不重试）');
-  console.log(await run(`curl -sS -o /dev/null -w 'health_http=%{http_code}\\n' ${'${PUBLIC_BASE:-https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech}'}/api/health || true`));
+  const publicBase = process.env.PUBLIC_BASE || 'https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech';
+  const probe = await run(`curl -sS -o /dev/null -w 'health_http=%{http_code}\\n' '${publicBase}/api/health' || true`);
+  console.log(probe);
+  if (/health_http=409/.test(probe)) throw new Error('Instabox 平台仍在冷却（409），按用户要求停止，不重试');
+  if (!/health_http=200/.test(probe)) throw new Error('部署前探活不是 200，停止');
 
+  await run(`test -f ${REMOTE}/VERSION && test -f ${REMOTE}/server/index.mjs && test -d ${REMOTE}/chunks`);
   console.log('== 2/5 远程备份');
   const stamp = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' }).replace(/[-: ]/g, '').slice(0, 14);
   const backup = `${REMOTE}/data/site-backup-before-v0.9.57-${stamp}.tgz`;
