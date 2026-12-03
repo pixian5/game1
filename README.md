@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.57**（版本唯一来源：[VERSION](VERSION)；线上为 v0.9.54）
+- 当前版本：**v0.9.58**（版本唯一来源：[VERSION](VERSION)；线上为 v0.9.57）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -17,7 +17,7 @@
 
 | 入口 | 地址 | 说明 |
 |---|---|---|
-| Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上 **v0.9.54**（`/VERSION` 200、与 `/api/health` 一致）；服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`） |
+| Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上 **v0.9.57**（`/VERSION` 200、与 `/api/health` 一致）；0.9.57 已部署 11 静态 + server，`immutable`/`no-cache` 已生效；服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`） |
 | GitHub Pages | https://pixian5.github.io/game1/ | 纯静态，**v0.9.7**，需手动更新 |
 | 抱脸 Space | https://xbzsb-neon-heart.static.hf.space/index.html | 纯静态，**v0.9.0**，令牌失效待重签 |
 | 自有服务器 `uw` / `ue.sbbz.tech` | — | **2026-11-28 已由用户删除**，不再作为部署或备份目标 |
@@ -102,20 +102,27 @@ npm run check:i18n-leak:deep  # 同上，再逐类点进详情页与弹层；约
                            #   也可直接测线上：BASE=https://… npm run check:i18n-leak（线上没有调试入口，只查已解锁的应用）
 npm run check:security     # 安全检查（存档注入 / 跨站脚本 / 恶意图片）
 npm run qa:stats-csv       # 统计 CSV 两视口导出验收（320×568 / 390×844，需先构建 dist）
+npm run build               # 构建 dist（core + 5 路由 chunk + 英文包 + SW）
+npm run check:first-screen  # 首屏 core ≤750KB、关键请求 ≤3（含 --selftest 负例）
 npm run perf:public-cold    # 公网首访冷启 3 轮×10；PUBLIC_BASE 可覆盖目标地址
+npm run perf:public-0958    # 公网首访/二访 3 轮×7；PERF_SAMPLES / PERF_GAP_MS 可调
 npm run perf:network        # 本地 3G Fast / 4G 冷启 3 轮×5（禁预热/缓存/SW，需先构建 dist）
 npm run check:pwa          # 离线可用性
 npm run test:db            # 依赖数据库：账号 API 集成测试（74 项）+ 账号与云存档浏览器端到端（1 条）
                            # ↑ 只在允许跑数据库的环境里用；在本机上请用上面的 test:db:instabox
 ```
 
-> 说明：GitHub Actions 工作流已按用户要求删除，上述检查在本地执行，由推送前钩子强制。
+> 说明：GitHub Actions 目前只保留首屏预算硬门（`.github/workflows/first-screen-budget.yml`：push/PR 构建 dist 后跑正向 + 负例）；其余上述检查仍在本地执行，由推送前钩子强制。
 > 后四项检查需要本地服务器在 4187 端口：单独运行时先执行 `node test_server.js`；
 > 走总闸时脚本会代为启动并在结束后关闭。容器内若没有 Playwright 默认内核，可显式指定：
 > `PW_CHANNEL=none PW_EXECUTABLE_PATH=$HOME/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome`。
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+v0.9.58（0.9.57 上线 + 公网双口径 + 首屏预算硬门）：0.9.57 已部署，线上 **0.9.57**（`/VERSION`/`/api/health` 一致、database ok；12/12 md5/字节匹配；备份 403,568B；服务 active）。首屏只保留 1 个 bundle script + 1 个 style，5 个 chunk 均 200；`index.html`/`sw.js` `no-cache`，带 `?v=` 的 JS/CSS `immutable 1y`；SW `neon-heart-v0.9.57` 预缓存 core + 5 chunk。公网首访（清缓存、禁 SW）3 轮×7、21 样本 P95 **3,165.3ms**（≤5,000ms），二访（SW/缓存命中）P95 **1,140ms**（≤1,500ms）；首访中位分段 TCP 814.3ms / TLS 544.0ms / 导航 TTFB 448.1ms / bundle TTFB 477.4ms、下载 704.2ms。新增首屏预算硬门：core **694KB ≤750KB**、首屏关键请求 **3 ≤3**，两个负例均 exit 1；接入 `perf:gate:cold`，gate 仍 **12 项、12/12 全绿**（冷启 426.1ms / 837px / 4 张）。0.9.58 已 bump/build，**未部署**。部署脚本本轮修掉 chunks 目录缺失、stat 参数、字节文件名 3 个问题。
+
+👉 当前进度详情：[docs/20261203-2023-当前开发进度-豆包.md](docs/20261203-2023-当前开发进度-豆包.md) · [下一步待实现](docs/20261203-2023-下一步待实现-豆包.md) · [本轮报告](docs/20261203-2023-v0.9.58-0.9.57上线与公网双口径与首屏预算硬门-豆包.md) · [上一份 0.9.57](docs/20261203-1743-当前开发进度-豆包.md)
 
 v0.9.57（首屏路由拆分 + 缓存头 + 慢网复测）：单一 `bundle.js` 拆成 **首屏 core（63 个源文件）+ 5 个按需 chunk**，首屏原始体积 **853,850B → 710,612B（694.0KB，-16.78%）**，Brotli **187,521B → 161,926B（158.1KB，-13.65%）**；首屏 script 请求 **1**、交互前 chunk 请求 **0**。`modulepreload` 与 classic script 必须同时带 `crossorigin`，否则 bundle 会请求 2 次（已实测）。SW 预缓存 core + 5 chunk；版本化 JS/CSS `immutable 1y`，`index.html`/`sw.js` `no-cache`。本地 Chrome 3G Fast 冷启 P95 **2,622ms**（≤4,000ms）、4G P95 **822ms**（≤1,500ms），3 轮×5 样本、禁预热/缓存/SW；三条性能门 **543.5ms / 837px / 4 张**。0.9.57 已 bump/build、生成 `deploy/manifests/v0.9.57.json`（11 文件）；部署与公网复测统一排在 **19:20 CST 后**，部署前线上仍为 **0.9.54**。
 
