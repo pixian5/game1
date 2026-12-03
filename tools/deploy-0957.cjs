@@ -51,7 +51,8 @@ function verifyLocal() {
   if (/health_http=409/.test(probe)) throw new Error('Instabox 平台仍在冷却（409），按用户要求停止，不重试');
   if (!/health_http=200/.test(probe)) throw new Error('部署前探活不是 200，停止');
 
-  await run(`test -f ${REMOTE}/VERSION && test -f ${REMOTE}/server/index.mjs && test -d ${REMOTE}/chunks`);
+  // 0.9.54 线上还没有 chunks 目录，先创建再校验；否则首次部署 0.9.57 会在预检直接退出。
+  await run(`mkdir -p ${REMOTE}/chunks ${REMOTE}/server && test -f ${REMOTE}/VERSION && test -f ${REMOTE}/server/index.mjs && test -d ${REMOTE}/chunks`);
   console.log('== 2/5 远程备份');
   const stamp = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' }).replace(/[-: ]/g, '').slice(0, 14);
   const backup = `${REMOTE}/data/site-backup-before-v0.9.57-${stamp}.tgz`;
