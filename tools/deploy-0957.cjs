@@ -1,4 +1,4 @@
-// Instabox 部署：11 个静态文件 + server/index.mjs（缓存头）
+// Instabox 部署：清单静态文件 + server/index.mjs（缓存头）；0.9.61 起含 audio.js/debug.js
 // 默认部署 v0.9.57；用 DEPLOY_MANIFEST 指向其它版本清单（如 v0.9.58）。默认 dry-run，确认后加 --apply。
 // 规则：先备份，再上传，远程 md5/字节逐项匹配后才重启；任何一项不符立即停止。
 const fs = require('node:fs');
@@ -58,10 +58,12 @@ function verifyLocal() {
   console.log('== 2/5 远程备份');
   const stamp = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' }).replace(/[-: ]/g, '').slice(0, 14);
   const backup = `${REMOTE}/data/site-backup-before-v${manifest.version}-${stamp}.tgz`;
-  const names = ['VERSION','index.html','bundle.js','sw.js','i18n/en-US.bundle.js','style.css','chunks'];
-  console.log(await run(`cd ${REMOTE} && tar czf '${backup}' ${names.join(' ')} && stat -c 'backup=%n bytes=%s' '${backup}' && tar tzf '${backup}' | grep -E '^(VERSION|index.html|bundle.js|sw.js|i18n/en-US.bundle.js|style.css|chunks/)' | wc -l`));
+  const names = ['VERSION','index.html','bundle.js','sw.js','i18n/en-US.bundle.js','style.css','audio.js','debug.js','chunks'];
+  // 0.9.61 新增文件在旧站可能不存在；只备份远程实际存在的项，避免 tar 因缺文件退出 2。
+  const backupCmd = `cd ${REMOTE} && _existing='' && for f in ${names.join(' ')}; do [ -e "$f" ] && _existing="$_existing $f"; done && tar czf '${backup}' $_existing && stat -c 'backup=%n bytes=%s' '${backup}' && tar tzf '${backup}' | grep -E '^(VERSION|index.html|bundle.js|sw.js|i18n/en-US.bundle.js|style.css|audio.js|debug.js|chunks/)' | wc -l`;
+  console.log(await run(backupCmd));
 
-  console.log(`== 3/5 上传 11 静态 + server/index.mjs（v${manifest.version}）`);
+  console.log(`== 3/5 上传 ${files.length} 静态 + server/index.mjs（v${manifest.version}）`);
   for (const f of files) {
     const remote = path.posix.join(REMOTE, f.path);
     await sb.files.write(remote, fs.readFileSync(f.local));
@@ -94,5 +96,5 @@ function verifyLocal() {
 
   console.log('== 5/5 重启服务');
   console.log(await run('XDG_RUNTIME_DIR=/run/user/1000 systemctl --user restart neon-heart.service && sleep 1 && XDG_RUNTIME_DIR=/run/user/1000 systemctl --user is-active neon-heart.service'));
-  console.log('DONE：静态 11/11 + server 1/1，服务已重启；公网验收另行执行。');
+  console.log(`DONE：静态 ${files.length}/${files.length} + server 1/1，服务已重启；公网验收另行执行。`);
 })().catch(e => { console.error('ERR:', e && (e.stack || e.message || e)); process.exit(1); });

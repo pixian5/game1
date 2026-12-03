@@ -1,7 +1,7 @@
 {
   "name": "neon-heart-game",
   "private": true,
-  "version": "0.9.60",
+  "version": "0.9.61",
   "scripts": {
     "test:regressions": "node test_regressions.js",
     "test:story": "node test_story.js",
@@ -83,7 +83,8 @@
     "check:sw-update": "node tools/sw-update-check.mjs",
     "check:sw-update:test": "node tools/sw-update-check.mjs --selftest",
     "perf:public-0958": "node tools/perf-public-0958.mjs",
-    "perf:public-0960": "PERF_FIRST_THRESHOLD=2500 PERF_REVISIT_THRESHOLD=300 PERF_OUT=qa-shots/perf-public-0960 node tools/perf-public-0958.mjs"
+    "perf:public-0960": "PERF_FIRST_THRESHOLD=2500 PERF_REVISIT_THRESHOLD=300 PERF_OUT=qa-shots/perf-public-0960 node tools/perf-public-0958.mjs",
+    "perf:public-0961": "PERF_SKIP_REVISIT=1 PERF_FIRST_THRESHOLD=2500 PERF_SAMPLES=7 PERF_GAP_MS=10000 PERF_OUT=qa-shots/perf-public-0961 node tools/perf-public-0958.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.52.0",

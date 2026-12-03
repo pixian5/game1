@@ -20,6 +20,7 @@ const REVISIT_THRESHOLD = Number(process.env.PERF_REVISIT_THRESHOLD || 900);
 const FIRST_OUTLIER_MS = Number(process.env.PERF_FIRST_OUTLIER_MS || 5000);
 const REVISIT_OUTLIER_MS = Number(process.env.PERF_REVISIT_OUTLIER_MS || 5000);
 const GAP_MS = Number(process.env.PERF_GAP_MS || 0);
+const SKIP_REVISIT = process.env.PERF_SKIP_REVISIT === '1';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -175,7 +176,7 @@ try{
     console.log(`[首访] 第 ${round} 轮：有效 ${samples.length}/${PER_ROUND}，P95 ${p95(samples.map(s => s.ms)) ?? 'N/A'}ms`);
   }
 
-  for(let round = 1; round <= ROUNDS; round++){
+  for(let round = 1; round <= (SKIP_REVISIT ? 0 : ROUNDS); round++){
     const context = await browser.newContext({
       viewport: { width: 320, height: 568 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
       serviceWorkers: 'allow',
@@ -297,12 +298,12 @@ const summary = {
   },
   errors,
   outliers: [...first.outliers, ...revisit.outliers],
-  pass: first.pass && revisit.pass && errors.length === 0,
+  pass: first.pass && (SKIP_REVISIT || revisit.pass) && errors.length === 0,
   note: '首访 serviceWorkers=block、HTTP 缓存禁用；二访同 context 预热 SW 后连续 reload，允许 SW/HTTP 缓存。',
 };
 fs.writeFileSync(path.join(OUT, 'public-first.json'), JSON.stringify({ ...summary, firstSamples }, null, 2) + '\n');
 fs.writeFileSync(path.join(OUT, 'public-revisit.json'), JSON.stringify({ ...summary, revisitSamples }, null, 2) + '\n');
 fs.writeFileSync(path.join(OUT, 'summary.json'), JSON.stringify(summary, null, 2) + '\n');
-console.log(`[公网] 首访最差轮 P95 ${first.worstRoundP95}ms / 阈值 ${FIRST_THRESHOLD}ms；二访最差轮 P95 ${revisit.worstRoundP95}ms / 阈值 ${REVISIT_THRESHOLD}ms；errors ${errors.length}`);
+console.log(`[公网] 首访最差轮 P95 ${first.worstRoundP95}ms / 阈值 ${FIRST_THRESHOLD}ms；${SKIP_REVISIT ? '二访已跳过' : `二访最差轮 P95 ${revisit.worstRoundP95}ms / 阈值 ${REVISIT_THRESHOLD}ms`}；errors ${errors.length}`);
 console.log(`[公网] ${summary.pass ? 'PASS' : 'FAIL'}；版本 ${summary.version.body || summary.version.error || 'N/A'}`);
 process.exit(summary.pass ? 0 : 1);

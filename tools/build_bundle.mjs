@@ -134,7 +134,12 @@ const chunkSrcSet = new Set(Object.values(CHUNK_DEFS).flat());
 for (const src of chunkSrcSet) {
   if (!mainSrcs.includes(src)) throw new Error(`chunk 源文件不在 index.html 脚本清单中：${src}`);
 }
-const coreSrcs = mainSrcs.filter(src => !chunkSrcSet.has(src));
+// v0.9.61：audio/debug 不阻塞首屏。首屏先放一个无副作用的音频桩；首帧后再异步加载真身。
+const LAZY_SRCS = new Set(['audio.js', 'debug.js']);
+for (const src of LAZY_SRCS) {
+  if (!mainSrcs.includes(src)) throw new Error(`懒加载源文件不在 index.html 脚本清单中：${src}`);
+}
+const coreSrcs = mainSrcs.filter(src => !chunkSrcSet.has(src) && !LAZY_SRCS.has(src));
 if (coreSrcs.length < 20) throw new Error('core 源文件异常：仅 ' + coreSrcs.length + ' 个');
 
 function mergeScripts(label, files){
@@ -205,8 +210,52 @@ const loader = `/* neon-heart v${VERSION} 首屏 chunk 加载器（由 tools/bui
     }
     next(0);
   }
+  // v0.9.61：audio/debug 首帧后再加载，避免和锁屏首屏抢带宽；点击时立即补载。
+  var LAZY = { audio: 'audio.js', debug: 'debug.js' };
+  var lazyState = Object.create(null);
+  function loadLazy(key){
+    var src = LAZY[key];
+    if(!src || lazyState[key]) return lazyState[key];
+    if(key === 'audio' && window.AudioSys && !window.AudioSys.__stub) return Promise.resolve();
+    if(key === 'debug' && window.NeonDebug) return Promise.resolve();
+    var state = lazyState[key] = { promise: null };
+    state.promise = new Promise(function(resolve, reject){
+      var s = document.createElement('script');
+      s.src = src + '?v=' + VERSION;
+      s.async = true;
+      s.onload = function(){
+        if(key === 'debug' && window.NeonDebug && window.__neonEngine){
+          try { window.NeonDebug.attach(window.__neonEngine); } catch(_) {}
+        }
+        resolve();
+      };
+      s.onerror = function(){ lazyState[key] = null; reject(new Error('lazy load failed: ' + key)); };
+      document.head.appendChild(s);
+    });
+    return state.promise;
+  }
+  function bootLazy(){ loadLazy('audio'); loadLazy('debug'); }
+  var lazyTimer = null;
+  function scheduleLazy(delay){
+    if(lazyTimer) return;
+    lazyTimer = setTimeout(function(){ lazyTimer = null; bootLazy(); }, delay);
+  }
+  function firstFrameLazy(){
+    // 首帧完成后再排 2.5s，确保锁屏可交互时不被 30KB 音效/调试代码抢带宽；
+    // 用户提前点击时 pointerdown 会立即补载，不阻塞现有交互。
+    if(typeof window.requestAnimationFrame === 'function'){
+      window.requestAnimationFrame(function(){ window.requestAnimationFrame(function(){ scheduleLazy(2500); }); });
+    } else scheduleLazy(2500);
+  }
+  if(document.readyState === 'complete') firstFrameLazy();
+  else window.addEventListener('load', firstFrameLazy, { once: true });
+  if(typeof window.addEventListener === 'function'){
+    window.addEventListener('pointerdown', function(){ if(lazyTimer){ clearTimeout(lazyTimer); lazyTimer = null; } bootLazy(); }, { once: true, passive: true });
+    window.addEventListener('touchstart', function(){ if(lazyTimer){ clearTimeout(lazyTimer); lazyTimer = null; } bootLazy(); }, { once: true, passive: true });
+    window.addEventListener('keydown', function(){ if(lazyTimer){ clearTimeout(lazyTimer); lazyTimer = null; } bootLazy(); }, { once: true });
+  }
+  window.__neonLoadLazy = loadLazy;
   window.__neonLoadChunk = load;
-  window.__neonEnsureApp = ensureApp;
   window.__neonIsAppChunkReady = isAppReady;
   window.__neonPreloadChunks = preload;
   window.__neonChunkState = CHUNKS;
@@ -222,7 +271,17 @@ const loader = `/* neon-heart v${VERSION} 首屏 chunk 加载器（由 tools/bui
 })();
 `;
 
-const bundle = minifyJs(loader + mergeScripts('bundle', coreSrcs), 'bundle');
+// v0.9.61：audio.js 改成首帧后加载，先放一个同名无副作用桩，保证 ui 初始化与点击音调用不炸。
+// 真正的 audio.js 加载后会整体覆盖 window.AudioSys；桩的 __stub 标记用于避免重复加载。
+const audioStub = `/* v${VERSION} AudioSys 首屏桩：真实 audio.js 在首帧后异步加载并覆盖 */
+window.AudioSys = window.AudioSys || {
+  __stub: true,
+  play(){}, startVoicemail(){}, stopVoicemail(){}, playTrack(){}, playingTrack(){ return null; },
+  isEnabled(){ return true; }, setVolume(){}, getVolumes(){ return { master: 1, music: 0.8, sfx: 1 }; },
+  isBgmEnabled(){ return false; }, setSound(){}, setBgm(){}, applyTheme(){}, applyAmbience(){}
+};
+`;
+const bundle = minifyJs(loader + audioStub + mergeScripts('bundle', coreSrcs), 'bundle');
 fs.writeFileSync(path.join(OUT, 'bundle.js'), bundle);
 
 // 写路由 chunk；chunk 之间的加载顺序由 loader 控制，但每个 chunk 内部严格按 index.html 原顺序合并。
@@ -252,8 +311,16 @@ distHtml = distHtml.slice(0, headOpen + '<head>'.length)
 // 公网首访里 style TTFB 714ms 是独立往返；内联后 HTML 稍大，但省掉整段往返，首访净收益约 700ms。
 const styleLinkRe = /<link rel="stylesheet" href="style\.css\?v=[\d.]+">/;
 if (!styleLinkRe.test(distHtml)) throw new Error('index.html 中未找到 style.css 样式入口');
-const inlineCss = minifyCss(fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8'), 'inline style.css').replace(/<\/style/gi, '<\\/style');
-distHtml = distHtml.replace(styleLinkRe, `<style data-inline-critical="1">\n${inlineCss}\n</style>`);
+// v0.9.61：只内联锁屏/主屏需要的 CSS（到 App header 之前），其余样式首帧/首次点击后加载。
+// 全量 dist/style.css 仍保留给 SW 预缓存与运行时兜底；内联部分重复加载无副作用。
+const fullCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+const criticalEnd = fullCss.indexOf('/* App header */');
+if (criticalEnd < 0) throw new Error('style.css 中未找到 App header 关键 CSS 分界');
+const criticalCss = fullCss.slice(0, criticalEnd);
+if (criticalCss.length < 5000) throw new Error('关键 CSS 片段异常：' + criticalCss.length + 'B');
+const inlineCss = minifyCss(criticalCss, 'inline critical style.css').replace(/<\/style/gi, '<\\/style');
+const lazyStyleLoader = `<script data-lazy-style="1">(function(){var loaded=false,href='style.css?v=${VERSION}';function load(){if(loaded)return;loaded=true;var l=document.createElement('link');l.rel='stylesheet';l.href=href;l.setAttribute('data-full-style','1');document.head.appendChild(l);}window.__neonLoadStyles=load;window.addEventListener('pointerdown',load,{once:true,passive:true});window.addEventListener('touchstart',load,{once:true,passive:true});window.addEventListener('keydown',load,{once:true});if(document.readyState==='complete')setTimeout(load,2500);else window.addEventListener('load',function(){setTimeout(load,2500);},{once:true});})();</script>`;
+distHtml = distHtml.replace(styleLinkRe, `<style data-inline-critical="1">\n${inlineCss}\n</style>\n${lazyStyleLoader}`);
 // v0.9.14：删除 v0.7.8 的「构建期把 og 地址改写成抱脸 Space」逻辑。
 // 原因：抱脸 Space 已停在 v0.9.0 且令牌失效，唯一在维护的入口是 Instabox；
 // 无条件重写会让分享卡片永远落到旧站（本轮就是这样发现线上 og:url 指向 hf.space 的）。
@@ -269,9 +336,10 @@ const swLines = sw.split('\n').filter(l => !/^\s*'\.\/[^']+\.js',\s*$/.test(l));
 const anchorLine = swLines.findIndex(l => l.includes("style.css"));
 if (anchorLine < 0) throw new Error('sw.js 中未找到 style.css 锚点');
 const precacheChunkLines = Object.keys(CHUNK_DEFS).map(name => `  './chunks/${name}.js',`);
-swLines.splice(anchorLine, 0, "  './bundle.js',", ...precacheChunkLines);
+const precacheLazyLines = [...LAZY_SRCS].map(src => `  './${src}',`);
+swLines.splice(anchorLine, 0, "  './bundle.js',", ...precacheChunkLines, ...precacheLazyLines);
 const swDist = swLines.join('\n').replace(/neon-heart-v[\d.]+/, `neon-heart-v${VERSION}`);
-if (!swDist.includes("./bundle.js") || !swDist.includes("./chunks/life.js") || swDist === sw) throw new Error('sw.js 预缓存清单替换失败');
+if (!swDist.includes("./bundle.js") || !swDist.includes("./chunks/life.js") || !swDist.includes("./audio.js") || !swDist.includes("./debug.js") || swDist === sw) throw new Error('sw.js 预缓存清单替换失败');
 fs.writeFileSync(path.join(OUT, 'sw.js'), swDist);
 
 // 4) 其余静态资产原样复制
@@ -288,8 +356,12 @@ for (const f of ['manifest.json', 'manifest-en.json', 'privacy.html', 'privacy-e
   if (fs.existsSync(path.join(ROOT, f))) cp(f);
 }
 for (const d of ['i18n', 'assets']) cp(d);
+// v0.9.61：audio/debug 从 bundle 拆出，单独发布；SW 预缓存它们，离线仍可用。
+for (const f of ['audio.js', 'debug.js']) {
+  fs.writeFileSync(path.join(OUT, f), minifyJs(fs.readFileSync(path.join(ROOT, f), 'utf8'), f));
+}
 // v0.9.60：style.css 仍保留在 dist 供运行时/离线兜底，但发布版也压缩。
-fs.writeFileSync(path.join(OUT, 'style.css'), minifyCss(fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8'), 'style.css'));
+fs.writeFileSync(path.join(OUT, 'style.css'), minifyCss(fullCss, 'style.css'));
 // 英文单包写入 dist/i18n，源目录不生成，避免开发期误把生成物当源文件。
 fs.writeFileSync(path.join(OUT, 'i18n', 'en-US.bundle.js'), enBundle);
 
@@ -303,7 +375,7 @@ for (const name of Object.keys(CHUNK_DEFS)) {
   console.log(`✓ dist/chunks/${name}.js ${size(`chunks/${name}.js`)}KB（${CHUNK_DEFS[name].length} 源文件）`);
 }
 console.log(`✓ dist/i18n/en-US.bundle.js ${size('i18n/en-US.bundle.js')}KB（${enSrcs.length} 个英文译包合并）`);
-console.log(`✓ dist/index.html（core + head preload + 内联关键 CSS）`);
+console.log(`✓ dist/index.html（core + head preload + 内联关键 CSS + 懒加载全量 CSS）`);
 console.log(`✓ dist/sw.js（core + ${Object.keys(CHUNK_DEFS).length} 个 chunk 预缓存）`);
 const total = (function walk(d){ let t=0; for(const n of fs.readdirSync(d)){ const p=path.join(d,n); if(fs.statSync(p).isDirectory()) t+=walk(p); else t+=fs.statSync(p).size; } return t; })(OUT);
 console.log(`✓ dist 总体积 ${(total/1024/1024).toFixed(2)}MB`);
