@@ -11,7 +11,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, startDistServer, launchBrowser, makeSaveContainer, seedContext, closeAll } from './lib/perf-gate-harness.mjs';
 
-const OUT = path.join(ROOT, 'qa-shots', 'perf-network-0957', 'network.json');
+const OUT = path.join(ROOT, process.env.PERF_OUT || 'qa-shots/perf-network-0957/network.json');
+const ALLOW_SW = process.env.PERF_SW === 'allow';
 const PROFILES = [
   { id: '3g-fast', label: '3G Fast', latency: 150, downMbps: 1.6, upMbps: 0.75, target: 4000 },
   { id: '4g', label: '4G', latency: 20, downMbps: 4, upMbps: 3, target: 1500 },
@@ -35,7 +36,7 @@ function median(values){
 async function oneRun(browser, baseUrl, profile, round, index){
   const context = await browser.newContext({
     viewport: VIEWPORT, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
-    serviceWorkers: 'block',
+    serviceWorkers: ALLOW_SW ? 'allow' : 'block',
   });
   await seedContext(context, makeSaveContainer(true));
   const page = await context.newPage();
