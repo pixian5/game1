@@ -124,9 +124,9 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
-v0.9.62（补齐按需 chunk 入口 + CSP 合规样式加载器；gate:full 12/12）：补 `window.__neonEnsureApp = ensureApp`，恢复 gallery chunk 按需加载；同时发现 0.9.61 的全量 CSS 加载器是内联脚本，被 CSP `script-src 'self'` 拦截，`style.css` 从未加载，已移入 bundle 并让布局门等待 `data-full-style-loaded`，避免 0.0px 假绿。`gate:full` **12/12**，布局 **837px**、卡片 **4 张**、冷启 P95 **420.9ms**、首屏 **465.4KB / 2 请求**。0.9.62 未部署，线上仍 0.9.61。
+v0.9.62（补齐按需 chunk 入口 + CSP 合规样式加载器；gate:full 12/12，已上线）：补 `window.__neonEnsureApp = ensureApp`，恢复 gallery chunk 按需加载；同时发现 0.9.61 的全量 CSS 加载器是内联脚本，被 CSP `script-src 'self'` 拦截，`style.css` 从未加载，已移入 bundle 并让布局门等待 `data-full-style-loaded`，避免 0.0px 假绿。`gate:full` **12/12**，布局 **837px**、卡片 **4 张**、冷启 P95 **420.9ms**、首屏 **465.4KB / 2 请求**。已部署 8081：13 静态 + server **14/14**，线上 **0.9.62**；SW `neon-heart-v0.9.62`、旧 cache 已清，线上全量样式加载、CSP 无报错、布局 837px 复现。首访 3×7 当前为 **2,959.0 / 3,007.6 / 2,798.0ms**，未达 2,500ms；同时段直连 TTFB 0.92–0.97s（0.9.61 采样时 205.8ms），待网络恢复后同口径复测。
 
-👉 当前进度详情：[docs/20261204-0547-当前开发进度-豆包.md](docs/20261204-0547-当前开发进度-豆包.md) · [下一步待实现](docs/20261204-0547-下一步待实现-豆包.md) · [本轮报告](docs/20261204-0547-v0.9.62-补ensureApp与CSP样式加载器-gate全绿-豆包.md) · [上一份 0.9.61](docs/20261204-0046-当前开发进度-豆包.md)
+👉 当前进度详情：[docs/20261204-0547-当前开发进度-豆包.md](docs/20261204-0547-当前开发进度-豆包.md) · [下一步待实现](docs/20261204-0547-下一步待实现-豆包.md) · [本轮报告](docs/20261204-0547-v0.9.62-补ensureApp与CSP样式加载器-gate全绿-豆包.md) · [部署与线上复验](docs/20261204-0634-v0.9.62部署与线上复验-豆包.md) · [上一份 0.9.61](docs/20261204-0046-当前开发进度-豆包.md)
 
 v0.9.61（关键 CSS 拆分 + audio/debug 首帧后加载）：只把锁屏/主屏关键 CSS 内联到 `/* App header */`，全量 `style.css` 改为首次交互或 load+2.5s 加载；`audio.js`/`debug.js` 从 bundle 拆出，首帧后 2.5s 或首次交互加载，bundle 前置 `AudioSys` 空桩、debug 加载后补 attach。构建：index 129,703B→**44,711B**、bundle 494,580B→**475,861B**；首访 ready 传输文档 19,287B→**7,891B**、bundle 118,219B→**112,940B**，合计 137,506B→**120,831B（-12.1%）**。部署 13 静态 + server **14/14**、备份 346,346B、health 0.9.61。公网首访 3×7 清洗后 P95 **2,477.5 / 2,346.8 / 2,313.5ms**，最差 **2,477.5ms**（≤2,500，PASS，余量 22.5ms）；2 个 32s 级异常单列。定向验证：lint、首屏 2/2、SW 一致、debug-guard、smoke/mobile-flow 36 项通过；`gate:full` 留到下一轮。
 
