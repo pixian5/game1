@@ -1,0 +1,24 @@
+name: first-screen-budget
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  budget:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 构建 dist（core + 路由 chunk）
+        run: node tools/build_bundle.mjs
+      - name: 首屏预算硬门（含超限负例，必须非 0）
+        run: npm run check:first-screen:test
+      - name: 版本号一致性
+        run: node check_version.js

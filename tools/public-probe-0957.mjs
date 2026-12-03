@@ -1,3 +1,4 @@
+/* global AbortSignal, performance, getComputedStyle */
 // 0.9.57 公网静态资源探针：只读，不部署。
 // 目的：把“页面慢”拆成 index / bundle / chunk / style 各自的 TTFB、总耗时与字节；
 // 公网测量统一在 19:20 CST 之后运行。

@@ -10,6 +10,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, startDistServer, launchBrowser, makeSaveContainer, seedContext, p95, closeAll } from './lib/perf-gate-harness.mjs';
+import { checkFirstScreenBudget, printFirstScreenBudget } from './lib/first-screen-budget.mjs';
+
+// v0.9.58：冷启测试前先锁首屏体积/请求数，任何超限直接失败，避免只测速度不锁预算。
+const budget = checkFirstScreenBudget();
+printFirstScreenBudget(budget);
+if(!budget.pass) process.exit(1);
 
 const THRESHOLD = 800;
 const ROUNDS = 3;
