@@ -1,7 +1,7 @@
 {
   "name": "neon-heart-game",
   "private": true,
-  "version": "0.9.48",
+  "version": "0.9.49",
   "scripts": {
     "test:regressions": "node test_regressions.js",
     "test:story": "node test_story.js",
@@ -20,7 +20,7 @@
     "test:route": "node test_route_timing.mjs",
     "matrix:route": "node tools/route_matrix.mjs",
     "probe:finale": "node tools/finale_gate_probe.mjs",
-    "verify:offline": "npm run check:i18n-syntax && npm run check:version && npm run check:true-choices && npm run check:unwritten-flags && npm run validate:story && npm run check:ui && npm run test:regressions && npm run test:story && npm run test:route && npm run matrix:route && npm run probe:choice && npm run test:i18n && npm run check:i18n-choices && npm run check:i18n-literals && npm run test:oldsave && npm run test:save-import && npm run check:ending-paths",
+    "verify:offline": "npm run check:i18n-syntax && npm run check:version && npm run check:true-choices && npm run check:unwritten-flags && npm run validate:story && npm run check:ui && npm run test:regressions && npm run test:story && npm run test:route && npm run matrix:route && npm run probe:choice && npm run test:i18n && npm run check:i18n-choices && npm run check:i18n-literals && npm run test:oldsave && npm run test:save-import && npm run test:save-offline && npm run check:ending-paths",
     "serve:account": "node server/index.mjs",
     "test:account-api": "node server/test_api.mjs",
     "probe:choice": "node tools/choice_override_probe.mjs",
@@ -52,6 +52,10 @@
     "matrix:endings": "node tools/ending_reachability_matrix.mjs",
     "test:oldsave": "node tools/old_save_compat.mjs",
     "test:save-import": "node tools/save_import_suite.mjs",
+    "test:save-ring": "node test_save_ring.js",
+    "test:save-io": "node test_save_io.js",
+    "test:save-quota": "node test_save_quota.js",
+    "test:save-offline": "npm run test:save-ring && npm run test:save-io && npm run test:save-quota",
     "check:unwritten-flags": "node tools/check_unwritten_flags.mjs",
     "check:ending-paths": "node tools/ending_paths.mjs",
     "perf:4g": "node tools/perf-4g.mjs",

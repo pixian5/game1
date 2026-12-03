@@ -21,6 +21,11 @@ class PhoneEngine {
     this._pendingDate = null;  // v0.0.16: 进行中的约会（不持久化）
     this._disableAutoSave = false;
     this._lastAutoSaveAt = 0;
+    // v0.9.49：本轮读到的坏槽位（供 load 回滚上一档）与坏档隔离记录
+    this._corruptedSlots = new Set();
+    this._corruptedKeys = [];
+    this._lastLoadInfo = null;
+    this._ringMeta = null;
     this._autoSaveStarted = false;
     this._autoSaveInterval = null;
     this._autoSaveStateListener = null;
@@ -1093,6 +1098,13 @@ class PhoneEngine {
   // v0.1.0: 多槽位 + 自动存档 + 继续游戏 + 导出导入
   static SAVE_VERSION = 3;
   static SAVE_KEY = 'neon_phone_saves';
+  // v0.9.49：上一份完好存档。主键被截断/写坏时用它恢复；写档时先写备份、再写主键。
+  static SAVE_BACKUP_KEY = 'neon_phone_saves_backup';
+  // v0.9.49：自动存档三槽位轮转。slot1→slot2→slot3→slot1，保留最近 3 份。
+  static SAVE_RING = ['slot1', 'slot2', 'slot3'];
+  static SAVE_RING_META_KEY = 'neon_phone_save_ring_meta';
+  // 坏档隔离前缀：localStorage 键形如 neon_phone_corrupted/slot1/<时间戳>
+  static SAVE_CORRUPT_PREFIX = 'neon_phone_corrupted/';
   static SLOT_AUTO = 'auto';
   static SLOT_MANUAL = ['slot1', 'slot2', 'slot3'];
   static AUTO_SAVE_MIN_INTERVAL_MS = 8000;

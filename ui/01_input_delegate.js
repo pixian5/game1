@@ -55,7 +55,8 @@
       const ok = engine.continueGame();
       if(ok){
         const restored = afterLoadRefresh();
-        toast('已继续游戏');
+        // 坏档回滚时 saveRollback 已给出“已回滚到上一档”的提示，不覆盖它。
+        if(!engine.lastLoadInfo?.rolledBack) toast('已继续游戏');
         if(!restored) showScreen('home');
       } else {
         toast('没有可继续的存档');

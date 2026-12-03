@@ -85,6 +85,12 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
   color:#ffd9e2;font-size:12px;line-height:1.5;text-align:left;
   box-shadow:0 6px 20px rgba(0,0,0,.18);
 }
+.lock-health-action{
+  display:block;margin-top:8px;padding:6px 10px;border-radius:8px;
+  border:1px solid rgba(255,217,226,.5);background:rgba(255,255,255,.12);
+  color:#fff;font-size:12px;cursor:pointer;
+}
+.lock-health-action[hidden]{display:none;}
 .lock-notif .ln-item{
   background:rgba(255,255,255,0.1);backdrop-filter:blur(20px);
   border-radius:12px;padding:10px 14px;margin-top:8px;text-align:left;

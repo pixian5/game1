@@ -14,8 +14,13 @@
       return '—';
     }
   }
-  function slotDisplayName(slot){
+  function slotDisplayName(slot, data=null){
     if(slot === 'auto') return window.t('自动存档');
+    // v0.9.49：slot1-3 现在同时承担自动轮转；有 auto 标记时显示“自动存档 N”，手动档仍显示“手动槽位 N”。
+    if(data?.auto){
+      const idx = PhoneEngine.SAVE_RING.indexOf(slot);
+      if(idx >= 0) return window.t('自动存档 {n}', {n: idx + 1});
+    }
     if(slot === 'slot1') return window.t('手动槽位 1');
     if(slot === 'slot2') return window.t('手动槽位 2');
     if(slot === 'slot3') return window.t('手动槽位 3');
@@ -63,14 +68,30 @@
   }
   // v0.9.45：存档健康提示。坏档回退、配额写满都走这里，保证玩家能看见原因。
   let saveHealthTimer = null;
-  function showSaveHealthNotice(message){
+  function showSaveHealthNotice(message, opts={}){
     const box = $('save-health-notice');
     const text = $('save-health-text');
     if(!box || !text) return;
     text.textContent = message || '';
     box.hidden = false;
+    const action = $('save-health-action');
+    if(action){
+      if(opts.exportBackup){
+        action.hidden = false;
+        action.textContent = window.t('导出备份');
+        action.onclick = ()=>{
+          const text = engine.exportCurrentSave ? engine.exportCurrentSave() : null;
+          if(!text){ toast(t('导出失败')); return; }
+          downloadText(`neon-heart-backup-${Date.now()}.json`, text);
+          toast(t('已导出备份'));
+        };
+      } else {
+        action.hidden = true;
+        action.onclick = null;
+      }
+    }
     clearTimeout(saveHealthTimer);
-    saveHealthTimer = setUiTimeout(()=>{ box.hidden = true; }, 12000);
+    saveHealthTimer = setUiTimeout(()=>{ box.hidden = true; }, opts.duration || 12000);
   }
 
   function setImportStatus(kind, html){
@@ -92,7 +113,7 @@
     const content = $('saves-content');
     if(!content || !engine.listSaveSlots) return;
     const slots = engine.listSaveSlots();
-    let html = `<div class="saves-intro">${escapeHtml(window.t('自动存档会在关键进度变化时写入。手动槽位可长期保留；支持导出/导入 JSON。'))}</div>`;
+    let html = `<div class="saves-intro">${escapeHtml(window.t('自动存档按槽位 1→2→3 轮转，保留最近 3 份；手动槽位可长期保留。支持导出/导入 JSON。'))}</div>`;
     // v0.9.34：当前进度可以直接导出，不必先覆盖某个槽位；导入入口固定在顶部，空档期也能用。
     html += `<div class="save-transfer">
       <div class="save-transfer-title">${escapeHtml(window.t('当前进度'))}</div>
@@ -104,8 +125,8 @@
     </div>`;
     slots.forEach(s => {
       const summary = s.summary || {};
-      const title = slotDisplayName(s.slot);
-      const tag = s.isAuto ? 'AUTO' : 'MANUAL';
+      const title = slotDisplayName(s.slot, s);
+      const tag = (s.isAuto || s.auto) ? 'AUTO' : 'MANUAL';
       const meta = s.empty
         ? window.t('空槽位 · 可写入当前进度')
         : `${escapeHtml(s.label || '')}<br>${escapeHtml(window.t(summary.playerName || '林夏'))} · ${escapeHtml(window.t(summary.routeLabel || '未选线'))}<br>${escapeHtml(formatSaveTime(s.time))}${s.note ? ' · ' + escapeHtml(window.t(s.note)) : ''}`;
@@ -138,7 +159,7 @@
   function handleSaveAction(action, slot){
     if(!action) return;
     if(action === 'write'){
-      const ok = engine.save(slot || 'slot1', {note: '手动存档'});
+      const ok = engine.save(slot || 'slot1', {note: '手动存档', manual: true});
       toast(ok ? t('已保存到 {slot}', {slot: slotDisplayName(slot)}) : '保存失败');
       renderSaves();
       updateLockContinueBtn();
@@ -148,7 +169,10 @@
       const ok = engine.load(slot);
       if(ok){
         const restored = afterLoadRefresh();
-        toast(t('已读取 {slot}', {slot: slotDisplayName(slot)}));
+        // 坏档回滚时 saveRollback 监听器已经给出更具体的提示，这里不再覆盖。
+        if(!engine.lastLoadInfo?.rolledBack){
+          toast(t('已读取 {slot}', {slot: slotDisplayName(slot)}));
+        }
         if(!restored) showScreen('home');
       } else toast('读取失败');
       return;
@@ -251,14 +275,29 @@
     updateSavesBadge();
     updateLockContinueBtn();
   });
-  engine.on('saveRecovery', ({reason, detail})=>{
+  engine.on('saveRecovery', ({kind, reason, detail})=>{
     const suffix = detail ? `（${detail}）` : '';
-    const msg = t('存档损坏，已回退默认档：{reason}', {reason: t(reason || '未知错误')}) + suffix;
+    let msg;
+    if(kind === 'backup'){
+      msg = t('存档主文件损坏，已从上一份备份恢复') + (detail ? `（${t(detail)}）` : '');
+    } else if(kind === 'partial'){
+      msg = t('部分存档损坏，已隔离坏档并保留好档：{detail}', {detail: detail || '—'});
+    } else {
+      msg = t('存档损坏，已回退默认档：{reason}', {reason: t(reason || '未知错误')});
+    }
+    msg += suffix && kind !== 'partial' ? suffix : '';
     showSaveHealthNotice(msg);
     toast(msg);
   });
-  engine.on('saveFailed', ({error})=>{
-    const msg = t('存档失败：{reason}', {reason: t(error || '未知错误')});
-    showSaveHealthNotice(msg);
+  engine.on('saveRollback', ({loadedSlot})=>{
+    const msg = t('当前存档损坏，已回滚到上一档：{slot}', {slot: slotDisplayName(loadedSlot)});
+    showSaveHealthNotice(msg, {duration: 20000});
+    toast(msg);
+  });
+  engine.on('saveFailed', ({error, quota})=>{
+    const msg = quota
+      ? t('浏览器存储已满，当前进度仍在内存中；请导出备份后清理空间')
+      : t('存档失败：{reason}', {reason: t(error || '未知错误')});
+    showSaveHealthNotice(msg, {exportBackup: !!quota, duration: quota ? 30000 : 12000});
     toast(msg);
   });

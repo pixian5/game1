@@ -24,7 +24,7 @@ Object.assign(PhoneEngine.prototype, {
     };
   },
 
-  _buildSaveData(slot, note){
+  _buildSaveData(slot, note, opts={}){
     const t = this.getTime();
     const date = this.getDateLabel();
     const summary = this._buildSaveSummary(this.state);
@@ -35,7 +35,12 @@ Object.assign(PhoneEngine.prototype, {
       time: new Date().toISOString(),
       note: typeof note === 'string' ? note.slice(0, 140) : '',
       label: `第${this.state.day}天 · ${t.time}`,
-      summary: {...summary, dateLabel: date.full}
+      summary: {...summary, dateLabel: date.full},
+      // v0.9.49：自动轮转/手动标记。旧档没有这两个字段，按手动档处理，自动轮转不会覆盖它。
+      auto: opts.auto === true,
+      manual: opts.manual === true,
+      autoSeq: Number.isFinite(Number(opts.autoSeq)) ? Math.max(0, Math.trunc(Number(opts.autoSeq))) : 0,
+      ringSlot: opts.ringSlot && this._isSaveSlot(opts.ringSlot) ? opts.ringSlot : null
     };
   },
 
@@ -55,7 +60,11 @@ Object.assign(PhoneEngine.prototype, {
       time,
       note: typeof raw.note === 'string' ? raw.note.slice(0, 140) : '',
       label: `第${state.day}天 · ${clock}`,
-      summary: this._buildSaveSummary(state)
+      summary: this._buildSaveSummary(state),
+      auto: raw.auto === true,
+      manual: raw.manual === true,
+      autoSeq: Number.isFinite(Number(raw.autoSeq)) ? Math.max(0, Math.trunc(Number(raw.autoSeq))) : 0,
+      ringSlot: this._isSaveSlot(raw.ringSlot) ? raw.ringSlot : null
     };
   },
 
@@ -514,22 +523,84 @@ Object.assign(PhoneEngine.prototype, {
     }
   },
 
+  _readRingMeta(){
+    if(this._ringMeta) return {...this._ringMeta};
+    let meta = { cursor:0, seq:0 };
+    try {
+      if(typeof localStorage !== 'undefined' && localStorage && typeof localStorage.getItem === 'function'){
+        const raw = localStorage.getItem(PhoneEngine.SAVE_RING_META_KEY);
+        if(raw){
+          const parsed = JSON.parse(raw);
+          const cursor = Number(parsed?.cursor);
+          const seq = Number(parsed?.seq);
+          if(Number.isInteger(cursor) && cursor >= 0) meta.cursor = cursor % PhoneEngine.SAVE_RING.length;
+          if(Number.isInteger(seq) && seq >= 0) meta.seq = seq;
+        }
+      }
+    } catch(_) {}
+    this._ringMeta = meta;
+    return {...meta};
+  },
+
+  _writeRingMeta(meta){
+    this._ringMeta = {
+      cursor: Math.max(0, Math.trunc(Number(meta?.cursor) || 0)) % PhoneEngine.SAVE_RING.length,
+      seq: Math.max(0, Math.trunc(Number(meta?.seq) || 0))
+    };
+    try {
+      if(typeof localStorage !== 'undefined' && localStorage && typeof localStorage.setItem === 'function'){
+        localStorage.setItem(PhoneEngine.SAVE_RING_META_KEY, JSON.stringify(this._ringMeta));
+      }
+    } catch(e){
+      // 元数据写失败不回滚已经成功的存档；最坏情况下一轮覆盖同一槽位，仍保留三份中的其它两份。
+      console.warn('[save ring meta failed]', this._describeStorageError(e));
+    }
+  },
+
+  _autoSaveRing(){
+    const saves = this.getAllSaves();
+    const meta = this._readRingMeta();
+    let idx = meta.cursor % PhoneEngine.SAVE_RING.length;
+    let slot = PhoneEngine.SAVE_RING[idx];
+    let guard = 0;
+    // 非自动档（手动档/旧版遗留档）不自动覆盖：向后找空槽/自动档；三个槽都被占用时只更新 auto 最新副本。
+    const isProtected = item => !!item && item.auto !== true;
+    while(isProtected(saves[slot]) && guard < PhoneEngine.SAVE_RING.length){
+      idx = (idx + 1) % PhoneEngine.SAVE_RING.length;
+      slot = PhoneEngine.SAVE_RING[idx];
+      guard++;
+    }
+    const seq = meta.seq + 1;
+    const overwriteManual = isProtected(saves[slot]);
+    const latest = this._buildSaveData(PhoneEngine.SLOT_AUTO, '自动存档', { auto:true, autoSeq:seq, ringSlot:overwriteManual ? null : slot });
+    saves[PhoneEngine.SLOT_AUTO] = latest;
+    if(!overwriteManual){
+      saves[slot] = this._buildSaveData(slot, '自动存档', { auto:true, autoSeq:seq, ringSlot:slot });
+    }
+    if(!this._writeAllSaves(saves)) return false;
+    this._lastAutoSaveAt = Date.now();
+    this._writeRingMeta({ cursor: overwriteManual ? meta.cursor : (idx + 1) % PhoneEngine.SAVE_RING.length, seq });
+    return true;
+  },
+
   save(slot='auto', opts={}){
     const note = opts.note || '';
     const silent = !!opts.silent;
     try {
       if(!this._isSaveSlot(slot)) throw new Error('无效存档槽位');
-      const data = this._buildSaveData(slot, note);
+      // 手动档带 manual 标记；自动轮转遇到 manual 会跳过，避免覆盖玩家手动存档。
+      const manual = opts.manual === true || (slot !== PhoneEngine.SLOT_AUTO && opts.auto !== true);
+      const data = this._buildSaveData(slot, note, { manual, auto:opts.auto === true });
       const saves = this.getAllSaves();
       saves[slot] = data;
-      if(!this._writeAllSaves(saves)) throw new Error('浏览器存储不可用');
-      this._lastAutoSaveAt = Date.now();
+      if(!this._writeAllSaves(saves)) throw new Error(this.lastStorageError || '浏览器存储不可用');
+      if(slot === PhoneEngine.SLOT_AUTO) this._lastAutoSaveAt = Date.now();
       if(!silent) this.emit('gameSaved', {slot, data});
       return true;
     } catch(e){
       const reason = this.lastStorageError || e.message || '浏览器存储不可用';
       console.error('[save failed]', reason);
-      this.emit('saveFailed', {slot, error: reason});
+      this.emit('saveFailed', {slot, error: reason, quota: reason === '浏览器存储已满'});
       return false;
     }
   },
@@ -540,7 +611,17 @@ Object.assign(PhoneEngine.prototype, {
     if(!force && this._lastAutoSaveAt && (now - this._lastAutoSaveAt) < PhoneEngine.AUTO_SAVE_MIN_INTERVAL_MS){
       return false;
     }
-    return this.save(PhoneEngine.SLOT_AUTO, {silent: true, note: '自动存档'});
+    try {
+      const ok = this._autoSaveRing();
+      if(!ok){
+        this.emit('saveFailed', {slot:PhoneEngine.SLOT_AUTO, error:this.lastStorageError || '浏览器存储不可用', quota:this.lastStorageError === '浏览器存储已满'});
+      }
+      return ok;
+    } catch(e){
+      const reason = this.lastStorageError || e.message || '浏览器存储不可用';
+      this.emit('saveFailed', {slot:PhoneEngine.SLOT_AUTO, error:reason, quota:reason === '浏览器存储已满'});
+      return false;
+    }
   },
 
   startAutoSave(){
@@ -570,12 +651,50 @@ Object.assign(PhoneEngine.prototype, {
     this._autoSaveStarted = false;
   },
 
+  _previousValidSlot(slot, saves){
+    if(slot === PhoneEngine.SLOT_AUTO){
+      // auto 是“最新副本”，坏了就按自动序号回退到最近一份轮转档。
+      let best = null;
+      for(const ringSlot of PhoneEngine.SAVE_RING){
+        const item = saves[ringSlot];
+        if(item && (!best || (item.autoSeq || 0) > (best.autoSeq || 0))) best = item;
+      }
+      return best ? best.slot : null;
+    }
+    const idx = PhoneEngine.SAVE_RING.indexOf(slot);
+    if(idx < 0) return null;
+    for(let step = 1; step < PhoneEngine.SAVE_RING.length; step++){
+      const prev = PhoneEngine.SAVE_RING[(idx - step + PhoneEngine.SAVE_RING.length) % PhoneEngine.SAVE_RING.length];
+      if(saves[prev]?.state) return prev;
+    }
+    return null;
+  },
+
   load(slot){
     if(!this._isSaveSlot(slot)) return false;
     const saves = this.getAllSaves();
-    const data = saves[slot];
-    if(!data) return false;
-    return this._applySaveData(data);
+    let data = saves[slot];
+    let loadedSlot = slot;
+    let rolledBack = false;
+    // v0.9.49：目标槽坏档/被隔离时，读上一档并明确告诉玩家，避免只弹一句“读取失败”。
+    if(!data && this._corruptedSlots.has(slot)){
+      const prev = this._previousValidSlot(slot, saves);
+      if(prev && saves[prev]){
+        data = saves[prev];
+        loadedSlot = prev;
+        rolledBack = true;
+      }
+    }
+    if(!data){
+      this._lastLoadInfo = null;
+      this.lastLoadInfo = null;
+      return false;
+    }
+    const ok = this._applySaveData(data);
+    this._lastLoadInfo = ok ? { requestedSlot:slot, loadedSlot, rolledBack } : null;
+    this.lastLoadInfo = this._lastLoadInfo;  // 供 UI 在 load 返回后读取，判断是否需要提示“已回滚上一档”
+    if(ok && rolledBack) this.emit('saveRollback', this._lastLoadInfo);
+    return ok;
   },
 
   hasSave(slot){
@@ -620,6 +739,9 @@ Object.assign(PhoneEngine.prototype, {
         slot,
         empty: !data || !data.state,
         isAuto: slot === PhoneEngine.SLOT_AUTO,
+        auto: data?.auto === true,
+        manual: data?.manual === true,
+        ringSlot: data?.ringSlot || null,
         label: data?.label || '空槽位',
         time: data?.time || null,
         note: data?.note || '',
@@ -629,13 +751,39 @@ Object.assign(PhoneEngine.prototype, {
     });
   },
 
-  _wrapSaveExport(slot, data){
+  // v0.9.49：FNV-1a 32 位校验和。只用于发现导出文件被截断/手改，不作为安全签名。
+  _checksum(text){
+    let hash = 0x811c9dc5;
+    const input = String(text || '');
+    for(let i = 0; i < input.length; i++){
+      hash ^= input.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193);
+    }
+    return (hash >>> 0).toString(16).padStart(8, '0');
+  },
+
+  _exportChecksumPayload(parsed){
     return JSON.stringify({
+      app: parsed.app,
+      exportVersion: parsed.exportVersion,
+      version: parsed.version,
+      slot: parsed.slot,
+      save: parsed.save
+    });
+  },
+
+  _wrapSaveExport(slot, data){
+    const meta = {
       app: 'neon-heart',
-      exportVersion: 1,
-      exportedAt: new Date().toISOString(),
+      exportVersion: 2,
+      version: PhoneEngine.SAVE_VERSION,
       slot,
       save: data
+    };
+    return JSON.stringify({
+      ...meta,
+      exportedAt: new Date().toISOString(),
+      checksum: this._checksum(JSON.stringify(meta))
     }, null, 2);
   },
 
@@ -731,6 +879,17 @@ Object.assign(PhoneEngine.prototype, {
       } catch(e){
         return {ok:false, reason:'解析失败', errors:[{field:'JSON', message:'解析失败'}]};
       }
+      // v0.9.49：导出文件先验校验和，再校验结构与迁移；校验不过绝不写任何槽位。
+      if(parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        && (parsed.checksum !== undefined || Number(parsed.exportVersion) >= 2)){
+        if(typeof parsed.checksum !== 'string' || !parsed.checksum){
+          return {ok:false, reason:'存档校验和缺失', errors:[{field:'checksum', message:'缺失'}]};
+        }
+        const expected = this._checksum(this._exportChecksumPayload(parsed));
+        if(expected !== parsed.checksum){
+          return {ok:false, reason:'存档校验和不匹配', errors:[{field:'checksum', message:'校验和不匹配'}]};
+        }
+      }
       // 先校验骨架，再迁移；这样缺字段报的是 state.day，而不是迁移后一句笼统的「无效存档文件」。
       const validation = this._validateSavePayload(parsed);
       if(!validation.ok){
@@ -808,66 +967,140 @@ Object.assign(PhoneEngine.prototype, {
     this.emit('saveRecovery', this.saveRecovery);
   },
 
+  // v0.9.49：坏档隔离。坏数据本身不覆盖好档，只移动到 neon_phone_corrupted/ 供排查。
+  _quarantineRaw(kind, slot, raw){
+    let text = '';
+    try { text = typeof raw === 'string' ? raw : JSON.stringify(raw); } catch(_) { text = String(raw ?? ''); }
+    const key = `${PhoneEngine.SAVE_CORRUPT_PREFIX}${kind}/${slot || 'raw'}/${Date.now()}`;
+    try {
+      if(typeof localStorage !== 'undefined' && localStorage && typeof localStorage.setItem === 'function'){
+        // 5MB 级坏档不整份塞进隔离区，避免隔离动作自己再把配额打爆；保留前 200KB 足够定位。
+        localStorage.setItem(key, text.length > 200000 ? text.slice(0, 200000) : text);
+        if(!this._corruptedKeys.includes(key)) this._corruptedKeys.push(key);
+      }
+    } catch(e){
+      console.warn('[save quarantine failed]', key, e && e.message ? e.message : e);
+    }
+    return key;
+  },
+
+  listCorruptedSaves(){
+    const keys = [];
+    try {
+      if(typeof localStorage !== 'undefined' && localStorage && typeof localStorage.length === 'number'){
+        for(let i = 0; i < localStorage.length; i++){
+          const key = localStorage.key(i);
+          if(key && key.startsWith(PhoneEngine.SAVE_CORRUPT_PREFIX)) keys.push(key);
+        }
+      }
+    } catch(_) {}
+    return keys.sort();
+  },
+
+  _parseSaveContainer(raw){
+    if(!raw) return { ok:true, normalized:{}, invalid:[] };
+    if(raw.length > PhoneEngine.MAX_SAVE_BYTES){
+      return { ok:false, recovery:{ kind:'oversize', reason:'存档超出容量上限' } };
+    }
+    let parsed;
+    try { parsed = JSON.parse(raw || '{}') || {}; }
+    catch(e){ return { ok:false, recovery:{ kind:'json', reason:'存档 JSON 已损坏' } }; }
+    if(!parsed || typeof parsed !== 'object' || Array.isArray(parsed)){
+      return { ok:false, recovery:{ kind:'shape', reason:'存档结构异常' } };
+    }
+    const normalized = {};
+    const invalid = [];
+    let known = 0;
+    for(const slot of [PhoneEngine.SLOT_AUTO, ...PhoneEngine.SLOT_MANUAL]){
+      if(parsed[slot] === undefined) continue;
+      known++;
+      const validation = this._validateSavePayload(parsed[slot]);
+      const save = validation.ok ? this._normalizeSaveData(parsed[slot], slot) : null;
+      if(save) normalized[slot] = save;
+      else invalid.push({ slot, raw: parsed[slot], errors: validation.errors || [] });
+    }
+    if(!known) return { ok:false, recovery:{ kind:'shape', reason:'存档结构异常' } };
+    // 一个可用槽位都没有时按整包坏档处理，交给备份恢复，而不是把“全坏”当成“部分损坏”。
+    if(!Object.keys(normalized).length && invalid.length){
+      return { ok:false, recovery:{ kind:'shape', reason:'存档结构异常' } };
+    }
+    return { ok:true, normalized, invalid };
+  },
+
   getAllSaves(){
     // v0.1.7: 命中内存缓存直接返回（UI 高频调用，避免每次重读 localStorage + 全量规范化）。
     // 缓存在写档时更新，其他标签页改动时由 storage 监听失效。
     if(this._savesCache) return {...this._savesCache};
-    // 优先 localStorage；坏档不让页面白屏：回退到内存/默认档，并把原因交给 UI 提示。
+    this._corruptedSlots = new Set();
+    this._corruptedKeys = [];
     let recovery = null;
-    try{
-      if(typeof localStorage !== 'undefined' && localStorage && typeof localStorage.getItem === 'function'){
-        const raw = localStorage.getItem(PhoneEngine.SAVE_KEY);
-        if(raw){
-          // 先看体积：超限的坏档不解析，避免 5MB 级字符串卡住主线程。
-          if(raw.length > PhoneEngine.MAX_SAVE_BYTES){
-            recovery = {kind:'oversize', reason:'存档超出容量上限'};
+    let normalized = {};
+    let usedBackup = false;
+    const hasStorage = typeof localStorage !== 'undefined' && localStorage && typeof localStorage.getItem === 'function';
+    if(hasStorage){
+      let mainRaw = null;
+      let readError = null;
+      try { mainRaw = localStorage.getItem(PhoneEngine.SAVE_KEY); }
+      catch(e){ readError = e; }
+      if(readError){
+        recovery = { kind:'read', reason:'浏览器存储不可用' };
+      } else {
+        const main = this._parseSaveContainer(mainRaw);
+        if(main.ok){
+          normalized = main.normalized;
+          main.invalid.forEach(item => {
+            this._corruptedSlots.add(item.slot);
+            this._quarantineRaw('slot', item.slot, JSON.stringify(item.raw));
+          });
+          if(main.invalid.length) recovery = { kind:'partial', reason:'部分存档槽位损坏', detail:main.invalid.map(i=>i.slot).join(' / ') };
+        } else {
+          // 整包坏：隔离主文件，再尝试上一份备份。备份只在主文件不可解析时使用，正常读写不碰它。
+          if(mainRaw) this._quarantineRaw('raw', 'main', mainRaw);
+          let backupRaw = null;
+          try { backupRaw = localStorage.getItem(PhoneEngine.SAVE_BACKUP_KEY); }
+          catch(_) {}
+          const backup = backupRaw ? this._parseSaveContainer(backupRaw) : null;
+          if(backup && backup.ok && Object.keys(backup.normalized).length){
+            normalized = backup.normalized;
+            usedBackup = true;
+            recovery = {
+              kind:'backup',
+              reason:'存档主文件损坏，已从上一份备份恢复',
+              detail: main.recovery?.reason || '存档结构异常'
+            };
           } else {
-            let parsed;
-            try{
-              parsed = JSON.parse(raw || '{}') || {};
-            } catch(e){
-              recovery = {kind:'json', reason:'存档 JSON 已损坏'};
-            }
-            if(!recovery){
-              if(!parsed || typeof parsed !== 'object' || Array.isArray(parsed)){
-                recovery = {kind:'shape', reason:'存档结构异常'};
-              } else {
-                const normalized = {};
-                const invalidSlots = [];
-                for(const slot of [PhoneEngine.SLOT_AUTO, ...PhoneEngine.SLOT_MANUAL]){
-                  if(parsed[slot] === undefined) continue;
-                  const save = this._normalizeSaveData(parsed[slot], slot);
-                  if(save) normalized[slot] = save;
-                  else invalidSlots.push(slot);
-                }
-                if(Object.keys(normalized).length){
-                  // 部分槽位坏、部分槽位好：保留好档，只提示坏槽位，不整包丢弃。
-                  this._memorySaves = normalized;
-                  this._savesCache = normalized;
-                  if(invalidSlots.length){
-                    this._reportSaveRecovery('partial', '部分存档槽位损坏', invalidSlots.join(' / '));
-                  }
-                  return {...normalized};
-                }
-                if(invalidSlots.length || Object.keys(parsed).length){
-                  recovery = {kind:'shape', reason:'存档结构异常'};
-                }
-              }
+            if(backupRaw) this._quarantineRaw('raw', 'backup', backupRaw);
+            recovery = main.recovery || { kind:'shape', reason:'存档结构异常' };
+          }
+        }
+        // 主键不存在但备份存在（例如首次写主键前断电）：使用备份，不丢最近一次成功落盘。
+        if(!mainRaw && !Object.keys(normalized).length){
+          let backupRaw = null;
+          try { backupRaw = localStorage.getItem(PhoneEngine.SAVE_BACKUP_KEY); } catch(_) {}
+          if(backupRaw){
+            const backup = this._parseSaveContainer(backupRaw);
+            if(backup.ok && Object.keys(backup.normalized).length){
+              normalized = backup.normalized;
+              usedBackup = true;
+              recovery = { kind:'backup', reason:'存档主文件缺失，已从上一份备份恢复' };
             }
           }
         }
       }
-    } catch(e){
-      recovery = recovery || {kind:'read', reason:'浏览器存储不可用'};
     }
-    if(recovery) this._reportSaveRecovery(recovery.kind, recovery.reason);
-    const normalized = {};
-    for(const slot of [PhoneEngine.SLOT_AUTO, ...PhoneEngine.SLOT_MANUAL]){
-      const save = this._normalizeSaveData(this._memorySaves?.[slot], slot);
-      if(save) normalized[slot] = save;
+    if(!Object.keys(normalized).length && this._memorySaves){
+      for(const slot of [PhoneEngine.SLOT_AUTO, ...PhoneEngine.SLOT_MANUAL]){
+        const save = this._normalizeSaveData(this._memorySaves?.[slot], slot);
+        if(save) normalized[slot] = save;
+      }
     }
+    if(recovery) this._reportSaveRecovery(recovery.kind, recovery.reason, recovery.detail || '');
     this._memorySaves = normalized;
     this._savesCache = normalized;
+    // 部分坏档/备份恢复后，把好档重新写回；写失败也不影响这次读到的内存进度。
+    if(hasStorage && (usedBackup || Object.keys(normalized).length) && (usedBackup || recovery?.kind === 'partial')){
+      this._writeAllSaves(normalized);
+    }
     return {...normalized};
   },
 
@@ -892,7 +1125,20 @@ Object.assign(PhoneEngine.prototype, {
       const serialized = JSON.stringify(payload);
       if(serialized.length > PhoneEngine.MAX_SAVE_BYTES) throw new Error('存档数据过大');
       if(typeof localStorage !== 'undefined' && localStorage && typeof localStorage.setItem === 'function'){
-        localStorage.setItem(PhoneEngine.SAVE_KEY, serialized);
+        let oldBackup = null;
+        try { oldBackup = localStorage.getItem(PhoneEngine.SAVE_BACKUP_KEY); } catch(_) {}
+        // v0.9.49：先写备份，再写主键。主键写坏/断电截断时，至少还有上一份完整存档。
+        localStorage.setItem(PhoneEngine.SAVE_BACKUP_KEY, serialized);
+        try {
+          localStorage.setItem(PhoneEngine.SAVE_KEY, serialized);
+        } catch(e){
+          // 主键写失败：尽量把备份回滚到旧值，避免备份比主键还新造成“假恢复”。
+          try {
+            if(oldBackup !== null) localStorage.setItem(PhoneEngine.SAVE_BACKUP_KEY, oldBackup);
+            else localStorage.removeItem(PhoneEngine.SAVE_BACKUP_KEY);
+          } catch(_) {}
+          throw e;
+        }
       }
       this.lastStorageError = null;
       this._memorySaves = {...payload};
@@ -906,4 +1152,5 @@ Object.assign(PhoneEngine.prototype, {
       return false;
     }
   },
+
 });

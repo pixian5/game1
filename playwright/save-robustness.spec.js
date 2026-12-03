@@ -121,6 +121,9 @@ test.describe('存档健壮性（390×844）', () => {
     expect(result.raw).toBe(oldRaw);
     await expect(page.locator('#save-health-notice')).toBeVisible();
     await expect(page.locator('#save-health-text')).toContainText('浏览器存储已满');
+    // v0.9.49：配额失败时锁屏提示必须给出“导出备份”动作，而不是只显示失败原因。
+    await expect(page.locator('#save-health-action')).toBeVisible();
+    await expect(page.locator('#save-health-action')).toContainText('导出备份');
 
     // 旧档仍能读回：第 3 天、旧标记还在，新标记没有落盘。
     const loaded = await page.evaluate(() => {
