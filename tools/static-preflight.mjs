@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import { checkHeadersParity } from './check-headers-parity.mjs';
+import { checkCachePolicy } from './check-cache-policy.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -307,6 +308,15 @@ try {
   const versionRes = await get('/VERSION');
   check('/VERSION 可读', versionRes.res.status === 200 && versionRes.body.trim() === version, versionRes.body.trim());
   check('/VERSION no-store', (versionRes.res.headers.get('cache-control') || '').includes('no-store'), versionRes.res.headers.get('cache-control') || '缺失');
+
+  // v0.9.69：缓存策略不只写在 _headers 里，还在这里按真实响应断言。
+  // HTML/VERSION 禁止强缓存；带 hash 资源必须 immutable >=30 天；_headers 路径必须命中 dist。
+  const cachePolicy = await checkCachePolicy({ base, dist: DIST });
+  for (const failure of cachePolicy.failures) check(`缓存策略：${failure}`, false);
+  if (!cachePolicy.failures.length) {
+    check('缓存策略：HTML 与 /VERSION 禁强缓存、hashed 资源 immutable、_headers 路径匹配', true,
+      `HTML ${cachePolicy.htmlPaths.length}，hashed ${cachePolicy.hashedPaths.length}，_headers 路径 ${cachePolicy.rules.length}`);
+  }
 
   const missing = await get('/definitely-not-found');
   check('普通缺失路径 404', missing.res.status === 404 && missing.body.includes('这扇门后面没有房间'), `HTTP ${missing.res.status}`);

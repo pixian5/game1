@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.68**（本地构建，未部署；线上仍 v0.9.62；版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.69**（本地构建，未部署；线上仍 v0.9.62；版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -125,6 +125,10 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+v0.9.69（缓存策略断言，本地构建未部署）：新增 `tools/check-cache-policy.mjs`，在 `check:static-preflight` 的本地服务上断言所有 HTML 与 `/VERSION` 禁止强缓存（`no-cache` / `no-store` / `max-age=0, must-revalidate`）；文件名带 8 位以上内容 hash 的静态资源必须 `immutable` 且 `max-age>=2592000`（30 天）；`_headers` 声明的每个静态路径必须命中 `dist` 实际文件或非空目录。隐私页从 1 小时缓存改为 `no-cache`，保证所有 HTML 同一策略。正向通过（HTML 4 个、hashed 0 个、`_headers` 路径 20 条）；负向把首页两条缓存规则改成 1 年后 `check:static-preflight` 退出 **1**，指名 `/` 实际 `public, max-age=31536000`；hashed 资源 7 天缓存也实测退出 **1**。**未部署、未改 DNS，线上仍 0.9.62。**
+
+👉 当前进度详情：[docs/20261205-0204-当前开发进度-豆包.md](docs/20261205-0204-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-0204-下一步待实现-豆包.md) · [本轮报告](docs/20261205-0204-v0.9.69-缓存策略断言-豆包.md) · [部署清单](docs/部署清单.md) · [上一份 0.9.68](docs/20261205-0139-当前开发进度-豆包.md)
 
 v0.9.68（precheck 接入 CI，本地构建未部署）：新增 `.github/workflows/precheck.yml`，push main / PR 自动 `npm ci` → `SITE_ORIGIN=https://precheck.invalid npm run build` → `npm run deploy:precheck`。precheck 新增部署文档门：`docs/部署清单.md` 与 `docs/` 最新“当前开发进度”必须存在且非空；缺文档直接退出 1。precheck 内部用 `127.0.0.1` 随机端口，不依赖固定 8788。GitHub Actions [run 47389936864](https://github.com/pixian5/game1/actions/runs/47389936864) 已通过（4/4）。**未部署、未改 DNS，线上仍 0.9.62。**
 
