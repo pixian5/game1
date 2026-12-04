@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.66**（本地构建，未部署；线上仍 v0.9.62；版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.67**（本地构建，未部署；线上仍 v0.9.62；版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -126,9 +126,13 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
+v0.9.67（部署前总检，本地构建未部署）：新增 `npm run deploy:precheck`，版本门检查 `package.json` / 根 `VERSION` / `dist/VERSION` / `functions` 硬编码版本，再串行跑 lint、`check:version`、`check:static-preflight`（含头一致性正向）、`check-headers-parity --selftest`（两例负向）；任一失败非 0 并打印失败项。正向 **4/4**；负向把 `dist/VERSION` 改为 0.9.66 后退出 **1**，指名版本不一致。新增 [部署清单](docs/部署清单.md)：前置条件、命令顺序、线上版本/health 7 头/API 404/noindex/缓存头验证、Dashboard 回滚与旧 commit 重部署。**未部署、未改 DNS、未碰 Cloudflare 登录，线上仍 0.9.62。**
+
+👉 当前进度详情：[docs/20261205-0125-当前开发进度-豆包.md](docs/20261205-0125-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-0125-下一步待实现-豆包.md) · [本轮报告](docs/20261205-0125-v0.9.67-部署前总检-豆包.md) · [部署清单](docs/部署清单.md) · [上一份 0.9.66](docs/20261205-0036-当前开发进度-豆包.md)
+
 v0.9.66（头一致性 CI 断言，本地构建未部署）：新增 `tools/check-headers-parity.mjs`，拉 `/api/health` 与 `/api/account/sessions`，断言 7 个安全头齐全且值一致、两边 `X-Robots-Tag` 各 1 份、404 正文逐字节等于 `dist/404.html`；失败输出缺失头/重复份数/正文差值与首个差异偏移，退出码 1。已接入 `check:static-preflight`，**38/38 通过**；`--selftest` 两例负向（删头、重复头）均实测退出码 1；lint、版本校验通过。**未部署、未改 DNS，线上仍 0.9.62。**
 
-👉 当前进度详情：[docs/20261205-0036-当前开发进度-豆包.md](docs/20261205-0036-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-0036-下一步待实现-豆包.md) · [本轮报告](docs/20261205-0036-v0.9.66-头一致性CI断言-豆包.md) · [上一份 0.9.65](docs/20261204-2155-当前开发进度-豆包.md)
+👉 v0.9.66 进度详情：[docs/20261205-0036-当前开发进度-豆包.md](docs/20261205-0036-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-0036-下一步待实现-豆包.md) · [本轮报告](docs/20261205-0036-v0.9.66-头一致性CI断言-豆包.md) · [上一份 0.9.65](docs/20261204-2155-当前开发进度-豆包.md)
 
 v0.9.65（Functions 安全头 + 404 noindex，本地构建未部署）：`functions/api/health.js` 不再依赖 Pages `_headers`，自行返回 HSTS、X-Content-Type-Options、Referrer-Policy、X-Frame-Options、CSP `frame-ancestors 'none'`、Permissions-Policy、`X-Robots-Tag: noindex` 共 7 个头；新增 `functions/_middleware.js` 对最终 404 响应补 `X-Robots-Tag: noindex`，保留状态码与 `dist/404.html` 正文，不兜底成首页；`_headers` 的 `/404.html` 同步补 noindex。`check:static-preflight` 透传真实 Function 响应头并新增 7 项安全头断言，**37/37 通过**；静态账号金丝雀 4/4、lint 通过。**未部署、未改 DNS，线上仍 0.9.62。**
 
