@@ -4,13 +4,24 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: '要发布的 git ref（默认 main）'
+        required: false
+        default: main
+        type: string
+      reason:
+        description: '手动发布原因（至少 8 个字符）'
+        required: true
+        type: string
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: deploy-precheck-${{ github.ref }}
+  group: deploy-precheck-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -18,7 +29,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: 校验手动发布 reason（至少 8 字符）
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          REASON: ${{ inputs.reason }}
+        run: |
+          set -euo pipefail
+          REASON_TRIMMED="$(printf '%s' "$REASON" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+          if [ "${#REASON_TRIMMED}" -lt 8 ]; then
+            echo "::error::reason 至少 8 个字符（当前 ${#REASON_TRIMMED}）"
+            exit 1
+          fi
+          echo "手动发布原因：$REASON_TRIMMED"
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -34,11 +59,13 @@ jobs:
       - name: 部署前总检（版本/lint/preflight/头一致性 selftest）
         run: npm run deploy:precheck
 
-  # 发布包只在 main push 产出；PR 仍只跑上面的 precheck。
+  # 发布包只在 main push 或手动 workflow_dispatch 产出；PR 仍只跑上面的 precheck。
   # 这里用目标站点 origin 重新构建，避免把 precheck 的占位域名封进可下载包。
   release:
     needs: precheck
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: |
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # 预览发布要写 gh-pages；artifact 下载仍只需要读 actions。
@@ -48,6 +75,8 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -61,11 +90,10 @@ jobs:
       - name: 生成发布包（内部再次强制 precheck）
         run: npm run build:release
       - name: 断言发布包来自干净 HEAD（git_dirty=false / commit 对得上）
-        env:
-          EXPECTED_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           VERSION="$(tr -d '[:space:]' < VERSION)"
+          EXPECTED_SHA="$(git rev-parse HEAD)"
           node tools/check-release-manifest.mjs \
             --manifest "release/$VERSION/manifest.json" \
             --expected-sha "$EXPECTED_SHA"
