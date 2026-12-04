@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
+import { checkHeadersParity } from './check-headers-parity.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -330,6 +331,17 @@ try {
   const hiddenRedirects = await get('/_redirects');
   check('_headers 不作为资源暴露', hiddenHeaders.res.status === 404);
   check('_redirects 不作为资源暴露', hiddenRedirects.res.status === 404);
+
+  // v0.9.66：把 Function 与 /api/* 404 的头一致性变成 CI 可判的硬断言。
+  const parity = await checkHeadersParity({
+    base,
+    expected404Body: fs.readFileSync(path.join(DIST, '404.html')),
+  });
+  if (parity.failures.length) {
+    for (const failure of parity.failures) check(`头一致性：${failure}`, false);
+  } else {
+    check('头一致性：health 与 /api/* 404 的 7 个头齐全且值一致', true, `404 body ${parity.notFound.body.length}B`);
+  }
 
   console.log(`\nSITE_ORIGIN=${siteOrigin}`);
   console.log(`VERSION=${version}`);
