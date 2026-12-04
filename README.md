@@ -126,7 +126,7 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
-v0.9.71（CI 发布包，本地构建未部署）：`precheck.yml` 新增 `release` job，仅在 push `main` 时运行；用目标 `SITE_ORIGIN` 重建 dist（避免把 precheck 占位域名封进包），再跑 `npm run build:release`、`sha256sum -c SHA256SUMS`，最后用 `actions/upload-artifact@v4` 上传 `release/<版本>/*`，命名 `site-<版本>-<short_sha>`。PR 仍只跑原 precheck job，不产出 artifact。**未部署、未上传 Cloudflare、未改 DNS，线上仍 0.9.62。**
+v0.9.71（CI 发布包，本地构建未部署）：`precheck.yml` 新增 `release` job，仅在 push `main` 时运行；用目标 `SITE_ORIGIN` 重建 dist（避免把 precheck 占位域名封进包），再跑 `npm run build:release`、`sha256sum -c SHA256SUMS`，最后用 `actions/upload-artifact@v4` 上传 `release/<版本>/*`，命名 `site-<版本>-<short_sha>`。PR 仍只跑原 precheck job，不产出 artifact。实际 run [47401282436](https://github.com/pixian5/game1/actions/runs/47401282436) 的 `precheck` 与 `release` 均 success，artifact `site-0.9.71-3536082`，`size_in_bytes=3329187`。**未部署、未上传 Cloudflare、未改 DNS，线上仍 0.9.62。**
 
 👉 当前进度详情：[docs/20261205-0243-当前开发进度-豆包.md](docs/20261205-0243-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-0243-下一步待实现-豆包.md) · [本轮报告](docs/20261205-0243-v0.9.71-CI发布包-豆包.md) · [部署清单](docs/部署清单.md) · [上一份 0.9.70](docs/20261205-0230-当前开发进度-豆包.md)
 
