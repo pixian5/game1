@@ -14,6 +14,9 @@
  *
  * 用法：
  *   node tools/rehearse-deploy.mjs
+ *   node tools/rehearse-deploy.mjs --from-dir <根目录>
+ *     # 根目录下放版本子目录，例如 <根>/0.9.72/、<根>/0.9.70/，
+ *     # 每个子目录都必须有 site.tar.gz、manifest.json、SHA256SUMS。
  *   node tools/rehearse-deploy.mjs --keep   # 保留临时解压目录，便于排查
  *
  * 说明：这是本地演练，不模拟 DNS、Cloudflare 边缘缓存、D1 或真实 Pages 发布。
@@ -28,13 +31,64 @@ import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const RELEASE_ROOT = path.join(ROOT, 'release');
 const HEALTH_FUNCTION = path.join(ROOT, 'functions', 'api', 'health.js');
 const KEEP = process.argv.includes('--keep');
-const CASES = [
+
+function failStartup(message) {
+  console.error(`✗ ${message}`);
+  process.exit(2);
+}
+
+function compareVersionsDesc(a, b) {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+    const diff = (pb[i] || 0) - (pa[i] || 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+// --from-dir 让 CI 复用下载下来的 artifact，而不是在 CI 里重新 build。
+// 约定根目录下是版本子目录，避免把运行时临时路径硬编码进脚本。
+let RELEASE_ROOT = path.join(ROOT, 'release');
+let CASES = [
   { label: '部署演练', version: '0.9.71' },
   { label: '回滚演练', version: '0.9.70' },
 ];
+const fromDirIndex = process.argv.indexOf('--from-dir');
+if (fromDirIndex >= 0) {
+  const value = process.argv[fromDirIndex + 1];
+  if (!value || value.startsWith('--')) failStartup('--from-dir 需要目录参数');
+  const fromDir = path.resolve(process.cwd(), value);
+  if (!fs.existsSync(fromDir) || !fs.statSync(fromDir).isDirectory()) {
+    failStartup(`--from-dir 目录不存在或不是目录：${fromDir}`);
+  }
+  const packageDirs = fs.readdirSync(fromDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .filter((name) => fs.existsSync(path.join(fromDir, name, 'site.tar.gz')))
+    .map((version) => ({ version, label: version === '0.9.70' ? '回滚演练' : '部署演练' }))
+    .sort((a, b) => compareVersionsDesc(a.version, b.version));
+  if (packageDirs.length !== 2) {
+    failStartup(`--from-dir 需要恰好 2 个发布包子目录（当前 ${packageDirs.length} 个）：${fromDir}`);
+  }
+  RELEASE_ROOT = fromDir;
+  CASES = packageDirs.map(({ version }) => ({
+    label: version === packageDirs[0].version ? '部署演练' : '回滚演练',
+    version,
+  }));
+  // 最新版本必须是部署，另一个是回滚；上面的排序已保证，保留显式标签便于日志阅读。
+  CASES[0].label = '部署演练';
+  CASES[1].label = '回滚演练';
+} else {
+  // 本地默认仍用当前 VERSION + 固定回滚基线 0.9.70。
+  const currentVersion = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();
+  CASES = [
+    { label: '部署演练', version: currentVersion },
+    { label: '回滚演练', version: '0.9.70' },
+  ];
+}
 
 const failures = [];
 const results = [];
@@ -533,7 +587,7 @@ async function main() {
     for (const failure of failures) log(`  - [${failure.caseLabel}] ${failure.step}：${failure.message}`);
     process.exit(1);
   }
-  log('\n✓ 演练通过：0.9.71 部署验证、0.9.70 回滚验证均成功');
+  log(`\n✓ 演练通过：${CASES[0].version} 部署验证、${CASES[1].version} 回滚验证均成功`);
 }
 
 main().catch((err) => {

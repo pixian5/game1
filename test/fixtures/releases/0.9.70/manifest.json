@@ -1,0 +1,13 @@
+{
+  "version": "0.9.70",
+  "git_commit": "2106702d059d3f8a0238759cafa759a346da18a5",
+  "git_commit_short": "2106702",
+  "git_dirty": false,
+  "file_count": 76,
+  "total_bytes": 4325420,
+  "build_time": "2026-12-04T18:31:38.552Z",
+  "archive": "site.tar.gz",
+  "archive_bytes": 3325802,
+  "archive_sha256": "4347976a2c76f5f7d339fcab90c724638e7cb69fb1b86dccb2abe15228cbdf2b",
+  "site_root": "dist/"
+}

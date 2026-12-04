@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: deploy-precheck-${{ github.ref }}
@@ -80,3 +81,24 @@ jobs:
           path: release/${{ steps.meta.outputs.version }}/*
           if-no-files-found: error
           retention-days: 30
+
+      # 演练只消费刚上传的 artifact 与仓库内固定的 0.9.70 回滚包，
+      # 不执行 npm run build / build:release，避免把“重新构建”混进部署演练。
+      - name: 下载刚上传的发布包（演练复用）
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.artifact }}
+          path: ${{ runner.temp }}/rehearsal/${{ steps.meta.outputs.version }}
+
+      - name: 放入 0.9.70 回滚包（固定 fixture，不重新 build）
+        run: |
+          set -euo pipefail
+          ROLLBACK="$RUNNER_TEMP/rehearsal/0.9.70"
+          mkdir -p "$ROLLBACK"
+          cp test/fixtures/releases/0.9.70/site.tar.gz "$ROLLBACK/"
+          cp test/fixtures/releases/0.9.70/manifest.json "$ROLLBACK/"
+          cp test/fixtures/releases/0.9.70/SHA256SUMS "$ROLLBACK/"
+          (cd "$ROLLBACK" && sha256sum -c SHA256SUMS)
+
+      - name: 本地部署 + 回滚演练（复用 artifact，不重新 build）
+        run: node tools/rehearse-deploy.mjs --from-dir "$RUNNER_TEMP/rehearsal"
