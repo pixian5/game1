@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.79**（源码/本地校验；正式线上仍 v0.9.62；GitHub Pages 预览仍 0.9.78；版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.80**（源码/本地构建；正式线上仍 v0.9.62；GitHub Pages 预览仍 0.9.78；版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -126,6 +126,10 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+v0.9.80（legacy 引用扫描，不发布）：扫描 gh-pages `a0b6291` / 0.9.78 的全部 HTML、JS、JSON、webmanifest，精确查找 legacy `bundle.js`。唯一直接引用是 `sw.js:20` 的 `'./bundle.js'`；入口 HTML 只引用 hashed 文件，manifest 与其他 JS 无引用。因此 **不能确认可以删除**，本轮不改构建默认值、不删线上文件。若未来移除，文件本体 477,121 B、gzip 137,333 B、gh-pages 对照 tar.gz 减少 137,721 B。**未发布 0.9.80、未动 Cloudflare、未改 DNS、未新增密钥。**
+
+👉 当前进度详情：[docs/20261205-0710-当前开发进度-豆包.md](docs/20261205-0710-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-0710-下一步待实现-豆包.md) · [本轮报告](docs/20261205-0710-legacy-bundle引用扫描-豆包.md) · [部署清单](docs/部署清单.md)
 
 v0.9.79（Pages 缓存实测，不发布）：对 0.9.78 预览的 `index.html`、`bundle.fdf906d4.js`、`bundle.js` 各抓两次响应头（间隔 6 秒）并做 `If-None-Match` 条件请求。结论：hash 文件名没有绕开 Pages 的 600s 缓存，三者均为 `max-age=600`、无 `immutable`，hash 的 age 9→18，条件请求 304；hash 的收益是换 URL 避免旧内容，不是改缓存策略。唯一解是换托管或加自定义 header，本轮不迁移。**未部署 0.9.79、未动 Cloudflare、未改 DNS。**
 
