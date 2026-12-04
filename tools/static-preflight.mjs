@@ -21,6 +21,9 @@ function fail(message) {
 }
 
 if (!fs.existsSync(DIST)) fail('dist 不存在，请先运行 npm run build');
+for (const f of ['VERSION', 'index.html', '_headers', '_redirects', '404.html']) {
+  if (!fs.existsSync(path.join(DIST, f))) fail(`dist/${f} 缺失，拒绝通过静态预检`);
+}
 const version = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();
 const distVersion = fs.readFileSync(path.join(DIST, 'VERSION'), 'utf8').trim();
 if (distVersion !== version) fail(`dist/VERSION=${distVersion} 与根 VERSION=${version} 不一致`);
@@ -51,6 +54,44 @@ function parseHeaders(file) {
 }
 
 const headerRules = parseHeaders(path.join(DIST, '_headers'));
+
+// 解析 Cloudflare Pages _redirects，并在预检服务里按规则路由。
+// 这样若有人误加 `/* /index.html 200`，/api/health 会真的变成 200 首页，下面的断言就会红。
+function parseRedirects(file) {
+  const rules = [];
+  for (const raw of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const parts = trimmed.split(/\s+/);
+    if (parts.length < 2) fail(`_redirects 规则不完整：${raw}`);
+    const [from, to, status = '302'] = parts;
+    if (!from.startsWith('/')) fail(`_redirects 来源必须以 / 开头：${raw}`);
+    if (!['200', '301', '302', '303', '307', '308'].includes(status)) {
+      fail(`_redirects 使用了不支持的状态码 ${status}（仅 200/301/302/303/307/308）：${raw}`);
+    }
+    rules.push({ from, to, status });
+  }
+  return rules;
+}
+const redirectRules = parseRedirects(path.join(DIST, '_redirects'));
+
+// 只实现预检需要的 * 通配；Cloudflare 的 :splat 目标占位符一并支持。
+function matchRedirect(pathname) {
+  for (const rule of redirectRules) {
+    const star = rule.from.indexOf('*');
+    if (star < 0) {
+      if (rule.from === pathname) return { rule, splat: '' };
+      continue;
+    }
+    const prefix = rule.from.slice(0, star);
+    const suffix = rule.from.slice(star + 1);
+    if (pathname.startsWith(prefix) && pathname.endsWith(suffix)) {
+      return { rule, splat: pathname.slice(prefix.length, pathname.length - suffix.length) };
+    }
+  }
+  return null;
+}
+
 function matchesPattern(pattern, pathname) {
   if (pattern === '/*') return true;
   if (pattern.endsWith('/*')) return pathname.startsWith(pattern.slice(0, -1));
@@ -109,6 +150,22 @@ const server = http.createServer((req, res) => {
       pathname = decodeURIComponent(url.pathname);
     } catch (_) {
       return send404(res, url.pathname);
+    }
+    // 先套 _redirects；200 rewrite 会继续走静态文件，3xx 直接返回 Location。
+    const redirect = matchRedirect(pathname);
+    if (redirect) {
+      const dest = redirect.rule.to.replace(':splat', redirect.splat);
+      if (redirect.rule.status === '200') {
+        pathname = new URL(dest, 'http://127.0.0.1').pathname;
+      } else {
+        res.writeHead(Number(redirect.rule.status), {
+          'Location': dest,
+          'Cache-Control': 'no-store',
+          'Content-Length': 0,
+        });
+        res.end();
+        return;
+      }
     }
     // 纯静态部署没有 API：明确 404，绝不返回首页 HTML 或 200 JSON。
     if (pathname === '/api' || pathname.startsWith('/api/')) return send404(res, pathname);
@@ -185,15 +242,20 @@ try {
   check('普通缺失路径 404', missing.res.status === 404 && missing.body.includes('这扇门后面没有房间'), `HTTP ${missing.res.status}`);
 
   const robots = await get('/robots.txt');
-  check('robots 注入 SITE_ORIGIN', robots.body.includes(`Sitemap: ${siteOrigin}/sitemap.xml`) && !robots.body.includes('__SITE_ORIGIN__'));
-  check('robots 不再指向旧站', !/oh\.sbbz\.tech|uw\.sbbz\.tech|ue\.sbbz\.tech/.test(robots.body));
+  check('robots 注入 SITE_ORIGIN', robots.body.includes(`Sitemap: ${siteOrigin}/sitemap.xml`));
 
   const sitemap = await get('/sitemap.xml');
-  check('sitemap 注入 SITE_ORIGIN', sitemap.body.includes(`<loc>${siteOrigin}/</loc>`) && !sitemap.body.includes('__SITE_ORIGIN__'));
+  check('sitemap 注入 SITE_ORIGIN', sitemap.body.includes(`<loc>${siteOrigin}/</loc>`));
 
   const og = await get('/index.html');
   check('OG 使用 SITE_ORIGIN', og.body.includes(`content="${siteOrigin}/assets/og-cover.jpg"`) && og.body.includes(`content="${siteOrigin}/"`));
-  check('源码占位符未泄漏', !/__SITE_ORIGIN__/.test(og.body + robots.body + sitemap.body));
+
+  // 三个对外索引文件必须同时满足：无构建占位符、无已废弃主机名。
+  const OLD_SITE_HOST_RE = /(?:oh|uw|ue)\.sbbz\.tech/i;
+  for (const [label, body] of [['OG', og.body], ['robots', robots.body], ['sitemap', sitemap.body]]) {
+    check(`${label} 无 __SITE_ORIGIN__ 残留`, !body.includes('__SITE_ORIGIN__'));
+    check(`${label} 无旧域名`, !OLD_SITE_HOST_RE.test(body));
+  }
 
   const hiddenHeaders = await get('/_headers');
   const hiddenRedirects = await get('/_redirects');

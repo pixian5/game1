@@ -124,7 +124,7 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
-v0.9.63（Cloudflare Pages 迁移前置产物，本地构建未部署）：新增 `dist/VERSION`、`dist/_headers`、`dist/_redirects`、`dist/404.html`；OG/Twitter/robots/sitemap 的域名统一由 `SITE_ORIGIN` 注入（默认当前 Instabox，正式域名用 `SITE_ORIGIN=https://<域名> npm run build`）。`_redirects` 因 Cloudflare 不支持 404 rewrite，改用默认 404 + `404.html`，并明确禁止 SPA 兜底。新增 `npm run check:static-preflight`：首页 200、`/api/health` **404**、bundle/style/OG 缓存头 7 天、`/VERSION` no-store、robots/sitemap 无旧域名，**22/22 通过**；`check:version`、lint、check:ui、check:pwa、check:security 均通过。**未部署、未切 DNS，线上仍 0.9.62。**
+v0.9.63（Cloudflare Pages 迁移前置产物，本地构建未部署）：新增 `dist/VERSION`、`dist/_headers`、`dist/_redirects`、`dist/404.html`；OG/Twitter/robots/sitemap 的域名统一由 `SITE_ORIGIN` 注入（默认当前 Instabox，正式域名用 `SITE_ORIGIN=https://<域名> npm run build`）。`_redirects` 因 Cloudflare 不支持 404 rewrite，改用默认 404 + `404.html`，并明确禁止 SPA 兜底。新增 `npm run check:static-preflight`：首页 200、`/api/health` **404**、bundle/style/OG 缓存头 7 天、`/VERSION` no-store、robots/sitemap 无旧域名，**26/26 通过**；CI 已接入 `first-screen-budget.yml`（`npm ci` → build → 静态预检），缺 VERSION/_headers/404 或 `/api/*` 被 SPA 兜底会红；`check:version`、lint、check:ui、check:pwa、check:security 均通过。**未部署、未切 DNS，线上仍 0.9.62。**
 
 👉 当前进度详情：[docs/20261204-1444-当前开发进度-豆包.md](docs/20261204-1444-当前开发进度-豆包.md) · [下一步待实现](docs/20261204-1444-下一步待实现-豆包.md) · [本轮报告](docs/20261204-1444-v0.9.63-Cloudflare迁移前置产物-豆包.md) · [上一份 0.9.62](docs/20261204-0547-当前开发进度-豆包.md)
 

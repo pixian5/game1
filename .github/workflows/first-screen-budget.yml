@@ -16,8 +16,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: 'npm'
+      - name: 安装依赖（构建需要 esbuild）
+        run: npm ci --no-audit --no-fund
       - name: 构建 dist（core + 路由 chunk）
-        run: node tools/build_bundle.mjs
+        run: npm run build
+      - name: 静态迁移预检（VERSION / _headers / 404 / API 404 / 域名断言）
+        run: npm run check:static-preflight
       - name: 首屏预算硬门（含超限负例，必须非 0）
         run: npm run check:first-screen:test
       - name: 版本号一致性
