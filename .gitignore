@@ -95,3 +95,6 @@ server/data/
 .gate-stamp
 
 dist.old-*/
+
+# Wrangler / Pages 本地模拟状态
+.wrangler/
