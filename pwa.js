@@ -8,8 +8,9 @@
   // v0.2.0：原来上报给自有服务器的 nginx（/collect-error → neon-errors.log）
   // v0.8.1：只在自有服务器启用，静态站没有该端点，避免制造 404
   // v0.9.14：自有服务器已废弃，改由账号服务自己收（POST /api/collect-error → data/errors.log）。
-  //          不再按域名白名单判断，而是启动后探测同源 /api/health：有账号服务的站点才上报，
-  //          纯静态部署（GitHub Pages / 抱脸 Space）探测失败就静默关闭，不会产生 404。
+  //          不再按域名白名单判断，而是启动后探测同源 /api/health：有账号服务的站点才上报。
+  // v0.9.64：/api/health 明确区分 neon-account（完整）与 neon-static（纯静态）；
+  //          只有 neon-account 才开错误上报，neon-static 静默关闭，避免往 Pages Functions 打 404。
   //          只上报摘要（消息 + 位置 + 版本），节流 30 秒一条，失败不影响游玩。
   // 懒探测：只有真的要上报错误时才去问一次 /api/health，正常浏览零额外请求。
   // （第一版是页面加载即探测，结果是每个页面都往静态站打一次 /api/health 并产生 404 噪音，
@@ -18,6 +19,8 @@
   let probePromise = null;
   let pendingReport = null;
   let lastReportAt = 0;
+  // v0.9.64：探测结果同时暴露给账号 UI/测试：full=完整账号服务，static=纯静态，unknown=未知。
+  let healthInfo = { service: '', mode: 'unknown', version: '' };
   // v0.9.18：带上设备摘要（屏幕尺寸@像素比,语言,是否触屏），线上报错才好复现。
   // 不上报 IP、时区、机型串——够定位就够，别把识别信息堆上来。
   const deviceTag = () => {
@@ -43,7 +46,16 @@
     if(probePromise) return probePromise;
     probePromise = fetch('/api/health', { cache: 'no-store', credentials: 'omit' })
       .then(r => (r.ok ? r.json() : null))
-      .then(d => { reportState = (d && d.ok && d.service === 'neon-account') ? 'on' : 'off'; return reportState; })
+      .then(d => {
+        const service = d && typeof d.service === 'string' ? d.service : '';
+        const mode = service === 'neon-static' || (d && d.mode === 'static')
+          ? 'static'
+          : service === 'neon-account' ? 'full' : 'unknown';
+        healthInfo = { service, mode, version: (d && d.version) || '' };
+        try { window.__neonHealth = healthInfo; } catch(_) {}
+        reportState = service === 'neon-account' ? 'on' : 'off';
+        return reportState;
+      })
       .catch(() => { reportState = 'off'; return reportState; });
     return probePromise;
   };

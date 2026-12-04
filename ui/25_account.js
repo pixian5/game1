@@ -16,7 +16,7 @@
   const state = {
     root: null,
     ready: false,
-    health: 'unknown',       // unknown | ok | down
+    health: 'unknown',       // unknown | ok | static | down
     me: null,                // /api/auth/me 的 user
     session: null,
     cloud: null,             // 云端存档元信息 {revision, updatedAt, ...}
@@ -167,12 +167,31 @@
   }
 
   /* ---------- 渲染 ---------- */
+  // v0.9.64：/api/health 的 service 决定账号能力。
+  // neon-account=完整；neon-static=纯静态，只禁用账号入口，不把 200 误判成“服务在线”。
+  function classifyHealth(data){
+    const service = data && data.service;
+    if(service === 'neon-static' || (data && data.mode === 'static')) return 'static';
+    if(service === 'neon-account') return 'full';
+    return 'unknown';
+  }
+
   function render(){
     if(!state.root) return;
     const box = state.root;
     if(state.health === 'unknown'){
       box.innerHTML = `<div class="set-group acct-card"><div class="set-title">${t('账号与云存档')}</div>
         <div class="set-note">${t('正在连接账号服务…')}</div></div>`;
+      return;
+    }
+    if(state.health === 'static'){
+      // 纯静态部署：/api/health 是 200，但没有账号 API。必须显示禁用态，
+      // 不能落入下面的“登录/注册”分支，否则用户会以为可以登录。
+      box.innerHTML = `<div class="set-group acct-card">
+        <div class="set-title">${t('账号与云存档')}</div>
+        <div class="acct-note">${t('当前为纯静态部署，账号与云存档未启用；本地存档不受影响。')}</div>
+        <div class="acct-actions"><button class="save-btn" type="button" disabled aria-disabled="true" data-acct-static="1">${t('账号服务未启用')}</button></div>
+      </div>`;
       return;
     }
     if(state.health === 'down'){
@@ -358,15 +377,31 @@
     const authRev = state.authRev;
     state.health = 'unknown';
     render();
+    let health;
     try {
-      await request('/api/health', { timeout: 6000 });
-      state.health = 'ok';
+      health = await request('/api/health', { timeout: 6000 });
     } catch(_){
       state.health = 'down';
       state.ready = true;
       render();
       return;
     }
+    const healthMode = classifyHealth(health);
+    if(healthMode === 'static'){
+      // 纯静态：接口 200 但 service=neon-static，只禁用账号入口，不请求 /api/auth/me。
+      state.health = 'static';
+      state.ready = true;
+      render();
+      return;
+    }
+    if(healthMode !== 'full'){
+      // 未知 service 不能当成在线；按“服务不可用”处理，避免误开登录表单。
+      state.health = 'down';
+      state.ready = true;
+      render();
+      return;
+    }
+    state.health = 'ok';
     try {
       const data = await request('/api/auth/me');
       if(bootId !== state.booted) return;

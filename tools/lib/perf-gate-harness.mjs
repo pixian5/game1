@@ -17,6 +17,7 @@ import { chromium } from 'playwright';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(__dirname, '..', '..');
 const DIST = path.join(ROOT, 'dist');
+const VERSION = fs.readFileSync(path.join(DIST, 'VERSION'), 'utf8').trim();
 const FIXTURE = path.join(ROOT, 'test/fixtures/saves/v0.9.40-shenyan.json');
 
 export const ENDING_IDS = [
@@ -43,8 +44,8 @@ export async function startDistServer(options = {}){
   const server = http.createServer((req, res) => {
     const requestPath = decodeURIComponent((req.url || '/').split('?')[0]);
     if(requestPath === '/api/health'){
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ ok: false, service: 'perf-gate-static' }));
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ service: 'neon-static', mode: 'static', version: VERSION }));
       return;
     }
     let rel = requestPath === '/' ? 'index.html' : requestPath.replace(/^\/+/, '');

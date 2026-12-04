@@ -19,6 +19,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 process.env.PLAYWRIGHT_BROWSERS_PATH = process.env.PLAYWRIGHT_BROWSERS_PATH || path.join(os.homedir(), '.cache', 'ms-playwright');
 const ROOT = path.join(__dirname, '..', 'dist');
 const PORT = Number(process.env.PERF_PORT || 4192);
+const VERSION = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();
 const RUNS = 3;
 
 function findChromium(){
@@ -52,8 +53,8 @@ function serve(){
     const server = http.createServer((req, res) => {
       const requestPath = decodeURIComponent((req.url || '/').split('?')[0]);
       if(requestPath === '/api/health'){
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ ok: false, service: 'perf-static-only' }));
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ service: 'neon-static', mode: 'static', version: VERSION }));
         return;
       }
       const rel = requestPath === '/' ? 'index.html' : requestPath.replace(/^\/+/, '');

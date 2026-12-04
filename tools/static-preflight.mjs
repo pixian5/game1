@@ -1,16 +1,18 @@
 #!/usr/bin/env node
 /* ===== dist 静态预检服务器 =====
- * 目的：在本地用「近似静态托管」的方式检查构建产物，不启动 Node 账号服务。
- * 与根目录 test_server.js 的区别：这里不特判 /api/health 为 200，而是按 Cloudflare Pages
- * 的纯静态行为返回 404；同时读取 dist/_headers 应用安全头/缓存头，验证迁移前置文件。
+ * 目的：在本地用「近似静态托管 + Pages Functions」的方式检查构建产物，不启动 Node 账号服务。
+ * 与根目录 test_server.js 的区别：这里按 Cloudflare Pages 的路由顺序，先执行
+ * functions/api/health.js（静态模式探针），其余 /api/* 仍明确 404；同时读取
+ * dist/_headers 应用安全头/缓存头，验证迁移前置文件。
  *
  * 用法：npm run build && node tools/static-preflight.mjs
- * 说明：这只是预检，不模拟 Cloudflare 全部行为（Functions、边缘缓存、DNS 均不在范围）。
+ * 说明：这只是预检，不模拟 Cloudflare 全部行为（D1、边缘缓存、DNS 均不在范围）。
  */
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as esbuild from 'esbuild';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -24,6 +26,8 @@ if (!fs.existsSync(DIST)) fail('dist 不存在，请先运行 npm run build');
 for (const f of ['VERSION', 'index.html', '_headers', '_redirects', '404.html']) {
   if (!fs.existsSync(path.join(DIST, f))) fail(`dist/${f} 缺失，拒绝通过静态预检`);
 }
+const healthFunctionPath = path.join(ROOT, 'functions/api/health.js');
+if (!fs.existsSync(healthFunctionPath)) fail('functions/api/health.js 缺失，静态站无法返回 neon-static 健康探针');
 const version = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();
 const distVersion = fs.readFileSync(path.join(DIST, 'VERSION'), 'utf8').trim();
 if (distVersion !== version) fail(`dist/VERSION=${distVersion} 与根 VERSION=${version} 不一致`);
@@ -32,6 +36,36 @@ const distHtml = fs.readFileSync(path.join(DIST, 'index.html'), 'utf8');
 const originMatch = distHtml.match(/property="og:url" content="([^"]+)"/);
 if (!originMatch) fail('dist/index.html 缺少 og:url');
 const siteOrigin = new URL(originMatch[1]).origin;
+
+// 直接执行真实的 Pages Function，而不是在预检里另写一份 JSON。
+// Node 不能直接 import Cloudflare 风格的 ESM（仓库 package.json 不是 type:module），
+// 这里用 esbuild 转成 CJS 后调用；env.ASSETS 用 dist/VERSION 模拟。
+async function loadStaticHealth() {
+  const source = fs.readFileSync(healthFunctionPath, 'utf8');
+  const { code } = esbuild.transformSync(source, {
+    loader: 'js',
+    format: 'cjs',
+    target: 'node20',
+    platform: 'node',
+  });
+  const mod = { exports: {} };
+  new Function('module', 'exports', code)(mod, mod.exports);
+  const handler = mod.exports.onRequestGet;
+  if (typeof handler !== 'function') fail('functions/api/health.js 未导出 onRequestGet');
+  const request = new Request('http://preflight.local/api/health');
+  const env = {
+    ASSETS: {
+      fetch: async () => new Response(version, { status: 200, headers: { 'Content-Type': 'text/plain' } }),
+    },
+  };
+  const response = await handler({ request, env });
+  if (!(response instanceof Response)) fail('functions/api/health.js 未返回 Response');
+  const body = await response.text();
+  let data;
+  try { data = JSON.parse(body); } catch (_) { fail(`/api/health 返回的不是 JSON：${body.slice(0, 120)}`); }
+  return { status: response.status, body, data, headers: Object.fromEntries(response.headers) };
+}
+const staticHealth = await loadStaticHealth();
 
 // 解析 Cloudflare Pages _headers：路径行顶格，header 行缩进，支持 /*、/foo、/foo/*。
 function parseHeaders(file) {
@@ -56,7 +90,8 @@ function parseHeaders(file) {
 const headerRules = parseHeaders(path.join(DIST, '_headers'));
 
 // 解析 Cloudflare Pages _redirects，并在预检服务里按规则路由。
-// 这样若有人误加 `/* /index.html 200`，/api/health 会真的变成 200 首页，下面的断言就会红。
+// /api/health 由 Functions 优先处理；若有人误加 `/* /index.html 200`，
+// 其余 /api/* 会变成 200 首页，下面的断言会红。
 function parseRedirects(file) {
   const rules = [];
   for (const raw of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
@@ -151,6 +186,14 @@ const server = http.createServer((req, res) => {
     } catch (_) {
       return send404(res, url.pathname);
     }
+    // Pages Functions 先于静态资源/重写执行：/api/health 是静态模式探针，
+    // 即使有人误加 `/* /index.html 200`，也不能让它变成首页 HTML。
+    if (pathname === '/api/health') {
+      return send(res, staticHealth.status, staticHealth.body, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+    }
     // 先套 _redirects；200 rewrite 会继续走静态文件，3xx 直接返回 Location。
     const redirect = matchRedirect(pathname);
     if (redirect) {
@@ -167,7 +210,8 @@ const server = http.createServer((req, res) => {
         return;
       }
     }
-    // 纯静态部署没有 API：明确 404，绝不返回首页 HTML 或 200 JSON。
+    // 除 /api/health 外的 API 没有 Functions：明确 404，绝不返回首页 HTML 或 200 JSON。
+    // 用 /api/account/sessions 验 SPA 兜底：若误加 `/* /index.html 200`，这里会变成 200 首页。
     if (pathname === '/api' || pathname.startsWith('/api/')) return send404(res, pathname);
     // 下划线文件是托管配置，不应对外暴露。
     if (pathname === '/_headers' || pathname === '/_redirects') return send404(res, pathname);
@@ -215,8 +259,16 @@ try {
   check('首页 no-cache', /no-cache/.test(home.res.headers.get('cache-control') || ''), home.res.headers.get('cache-control') || '缺失');
 
   const api = await get('/api/health');
-  check('/api/health 明确 404', api.res.status === 404, `HTTP ${api.res.status}`);
-  check('/api/health 不返回 200 JSON', !api.body.includes('"ok":true') && api.body.includes('这扇门后面没有房间'));
+  let health = null;
+  try { health = JSON.parse(api.body); } catch (_) {}
+  check('/api/health 200', api.res.status === 200, `HTTP ${api.res.status}`);
+  check('/api/health 可解析 JSON', !!health);
+  check('/api/health service 合法', !!health && ['neon-account', 'neon-static'].includes(health.service), health && health.service);
+  check('/api/health 静态模式与版本', !!health && health.mode === 'static' && health.version === version, health && `mode=${health.mode} version=${health.version}`);
+  check('/api/health 不返回首页 HTML', !api.body.includes('<title>霓虹心事'), `HTTP ${api.res.status}`);
+
+  const accountApi = await get('/api/account/sessions');
+  check('/api/account/* 明确 404（不被 SPA 兜底）', accountApi.res.status === 404 && accountApi.body.includes('这扇门后面没有房间'), `HTTP ${accountApi.res.status}`);
 
   const index = await get('/index.html');
   check('首页安全头', index.res.headers.get('x-frame-options') === 'DENY' && index.res.headers.get('x-content-type-options') === 'nosniff');
@@ -272,4 +324,4 @@ if (failures.length) {
   console.error(`\n静态预检失败 ${failures.length} 项：${failures.join('、')}`);
   process.exit(1);
 }
-console.log('\n静态预检通过：首页、API 404、缓存头、域名注入均符合预期。');
+console.log('\n静态预检通过：健康探针、其余 API 404、缓存头、域名注入均符合预期。');

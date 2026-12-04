@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.63**（本地构建，未部署；线上仍 v0.9.62；版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.64**（本地构建，未部署；线上仍 v0.9.62；版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -112,6 +112,8 @@ npm run perf:public-0960    # 公网首访/二访 3 轮×7；阈值 2,500/300（
 npm run perf:public-0961    # 0.9.61 首访 3×7（跳过二访）；阈值 2,500，10s 间隔
 npm run perf:network        # 本地 3G Fast / 4G 冷启 3 轮×5（禁预热/缓存/SW，需先构建 dist）
 npm run check:pwa          # 离线可用性
+npm run check:static-preflight # Pages 静态预检：/api/health=neon-static、其余 /api/* 404、产物/缓存/域名
+npm run check:static-account-mode # 静态假服务下账号入口禁用态 + pwa 不上报（需 Playwright，4193 端口）
 npm run test:db            # 依赖数据库：账号 API 集成测试（74 项）+ 账号与云存档浏览器端到端（1 条）
                            # ↑ 只在允许跑数据库的环境里用；在本机上请用上面的 test:db:instabox
 ```
@@ -124,9 +126,13 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
+v0.9.64（纯静态模式账号探测修正，本地构建未部署）：新增 `functions/api/health.js`，纯静态 Pages 下 `/api/health` 返回 `{service:'neon-static',mode:'static',version}`，不再 404；`pwa.js` 只在 `neon-account` 时开启错误上报，`ui/25_account.js` 对 `neon-static` 渲染“账号服务未启用”禁用卡片，不请求 `/api/auth/me`、不显示登录表单；未知 service 按不可用处理。`check:static-preflight` 改为直接执行真实 Functions health，断言 service 合法、mode/version 正确、其余 `/api/*` 仍 404，**30 项 HTTP 断言 + 6 个前置守卫**；新增 `check:static-account-mode` 用本地假静态服务验证禁用态与“不上报错误”，4 项通过。linter、版本、UI、PWA、首屏预算均过；账号 E2E 的 `slot2` 清理断言在基线 `3a0a7e5` 同样失败，属既有问题。**未部署、未切 DNS，线上仍 0.9.62。**
+
+👉 当前进度详情：[docs/20261204-1544-当前开发进度-豆包.md](docs/20261204-1544-当前开发进度-豆包.md) · [下一步待实现](docs/20261204-1544-下一步待实现-豆包.md) · [本轮报告](docs/20261204-1544-v0.9.64-纯静态模式账号探测-豆包.md) · [上一份 0.9.63](docs/20261204-1444-当前开发进度-豆包.md)
+
 v0.9.63（Cloudflare Pages 迁移前置产物，本地构建未部署）：新增 `dist/VERSION`、`dist/_headers`、`dist/_redirects`、`dist/404.html`；OG/Twitter/robots/sitemap 的域名统一由 `SITE_ORIGIN` 注入（默认当前 Instabox，正式域名用 `SITE_ORIGIN=https://<域名> npm run build`）。`_redirects` 因 Cloudflare 不支持 404 rewrite，改用默认 404 + `404.html`，并明确禁止 SPA 兜底。新增 `npm run check:static-preflight`：首页 200、`/api/health` **404**、bundle/style/OG 缓存头 7 天、`/VERSION` no-store、robots/sitemap 无旧域名，**26/26 通过**；CI 已接入 `first-screen-budget.yml`（`npm ci` → build → 静态预检），缺 VERSION/_headers/404 或 `/api/*` 被 SPA 兜底会红；`check:version`、lint、check:ui、check:pwa、check:security 均通过。**未部署、未切 DNS，线上仍 0.9.62。**
 
-👉 当前进度详情：[docs/20261204-1444-当前开发进度-豆包.md](docs/20261204-1444-当前开发进度-豆包.md) · [下一步待实现](docs/20261204-1444-下一步待实现-豆包.md) · [本轮报告](docs/20261204-1444-v0.9.63-Cloudflare迁移前置产物-豆包.md) · [上一份 0.9.62](docs/20261204-0547-当前开发进度-豆包.md)
+👉 原 v0.9.63 进度详情：[docs/20261204-1444-当前开发进度-豆包.md](docs/20261204-1444-当前开发进度-豆包.md) · [下一步待实现](docs/20261204-1444-下一步待实现-豆包.md) · [本轮报告](docs/20261204-1444-v0.9.63-Cloudflare迁移前置产物-豆包.md) · [上一份 0.9.62](docs/20261204-0547-当前开发进度-豆包.md)
 
 v0.9.62（补齐按需 chunk 入口 + CSP 合规样式加载器；gate:full 12/12，已上线）：补 `window.__neonEnsureApp = ensureApp`，恢复 gallery chunk 按需加载；同时发现 0.9.61 的全量 CSS 加载器是内联脚本，被 CSP `script-src 'self'` 拦截，`style.css` 从未加载，已移入 bundle 并让布局门等待 `data-full-style-loaded`，避免 0.0px 假绿。`gate:full` **12/12**，布局 **837px**、卡片 **4 张**、冷启 P95 **420.9ms**、首屏 **465.4KB / 2 请求**。已部署 8081：13 静态 + server **14/14**，线上 **0.9.62**；SW `neon-heart-v0.9.62`、旧 cache 已清，线上全量样式加载、CSP 无报错、布局 837px 复现。首访 3×7 当前为 **2,959.0 / 3,007.6 / 2,798.0ms**，未达 2,500ms；同时段直连 TTFB 0.92–0.97s（0.9.61 采样时 205.8ms），待网络恢复后同口径复测。2026-12-04 08:03 直连 5 组×5 复测：TTFB 中位 **943.1–1,021.6ms**，未恢复；8081 A 记录落在 AWS us-west-2，已出 [换亚洲边缘决策项](docs/20261204-0805-换亚洲边缘决策项-豆包.md)。东京影子因 Instabox 无 region 参数且 free 仅 1 台，已按指令停手（[停手记录](docs/20261204-0840-东京影子实例受Instabox区域限制停手-豆包.md)）。09:30 拆层：HTML/CSS/JS/API 的 TTFB **919.5–1,002.1ms**，keep-alive 第 2 请求与 TLS resumption 都不降；约 580–600ms 是跨洋握手，330–396ms 是每请求固定处理（[拆层报告](docs/20261204-0930-首访958ms拆层-豆包.md)）。11:31 箱内 loopback 100 次：API 中位 **0.24ms**、HTML **0.32ms**；本机公网仍 **952.78/980.29ms**，箱内公网 **433.84/452.46ms**。**应用侧无可优化，330ms 在 Instabox 入口/回程**（[网关 vs 应用](docs/20261204-1131-330ms网关vs应用-豆包.md)）。12:34 首访 5 次冷载中位 **2,840.1ms**：TTFB **57.6%**、bundle 请求+下载 **38.0%**、解析执行 **3.8%**；bundle 正文下载 377.2ms，应用侧再拆 20–30% 估算省 **80–130ms**（[非 TTFB 拆解](docs/20261204-1234-首访非TTFB拆解-豆包.md)）。13:31 量化定案：core 可拆 **364,139B（54.2%）**，全拆光最乐观中位仍 **2,635.8ms**，换区前不值得拆（[拆了也过不了门](docs/20261204-1331-拆了也过不了门-豆包.md)）。13:39 bundle 495ms 拆层：DNS/TCP/TLS 全 **0**，全是 Instabox 服务器/边缘等待；preconnect/HTTP2 无收益，preload/HTTP3 最多 **20–60ms**（[bundle 五段](docs/20261204-1339-bundle495五段-豆包.md)）。13:46 换区决策表：边缘等待 **200ms** 可双过 2.5s（中位 2,224 / P95 2,392）；**≤254ms** 才稳过 P95；放宽到 3s 仍差 7.6ms（[换区决策表](docs/20261204-1346-换区决策表-豆包.md)）。13:57 四家亚洲边缘实测：Cloudflare SIN 预期 **1,820/2,040**、Vercel sin1 **1,813/2,092** 双过；Netlify P95 受 TCP 1.1s 尾延迟拖累；GitHub Pages 直连北京不可用（[亚洲平台实测](docs/20261204-1357-亚洲平台实测-豆包.md)）。
 
@@ -134,7 +140,7 @@ v0.9.62（补齐按需 chunk 入口 + CSP 合规样式加载器；gate:full 12/1
 
 > **Cloudflare（SIN）迁移清单已出，未执行**：静态 Pages 可先上；账号 API 受 `node:sqlite` 与 scrypt CPU 限制，完整迁移需 D1 + Workers Paid（$5/月）或暂留 Instabox。清单含域名/DNS、Pages vs R2+Worker、Brotli 侧车、回滚、免费额度与仓库配置，以及三个待拍板点：[docs/20261204-1412-Cloudflare迁移清单-豆包.md](docs/20261204-1412-Cloudflare迁移清单-豆包.md)。
 
-> **纯静态可行性核查（只迁静态会坏什么）**：核心游戏/本地存档/PWA 可纯静态运行；账号注册登录、云存档、错误上报和 `/api/errors` 会失效；设置页账号卡片显示“账号服务暂时不可用”，不阻断游戏。当前未发现排行榜或第三方接口代理。保留账号只有两条路：Functions 反向代理旧 Node（仍需 Node、需重登），或 Functions + D1 重写（属于迁账号）。只补错误端点不能顺带保住账号，且需改 `pwa.js` 的探测语义。完整三类归类、损失清单与部署前 `_headers`/404/VERSION/OG 清理项：[docs/20261204-1427-纯静态可行性核查-豆包.md](docs/20261204-1427-纯静态可行性核查-豆包.md)。
+> **纯静态可行性核查（只迁静态会坏什么）**：核心游戏/本地存档/PWA 可纯静态运行；账号注册登录、云存档、错误上报和 `/api/errors` 会失效；v0.9.64 起设置页账号卡片按 `neon-static` 显示“账号服务未启用”并禁用登录（不再误判“服务在线”），不阻断游戏。当前未发现排行榜或第三方接口代理。保留账号只有两条路：Functions 反向代理旧 Node（仍需 Node、需重登），或 Functions + D1 重写（属于迁账号）。只补错误端点不能顺带保住账号，且需改 `pwa.js` 的探测语义。完整三类归类、损失清单与部署前 `_headers`/404/VERSION/OG 清理项：[docs/20261204-1427-纯静态可行性核查-豆包.md](docs/20261204-1427-纯静态可行性核查-豆包.md)。
 
 v0.9.61（关键 CSS 拆分 + audio/debug 首帧后加载）：只把锁屏/主屏关键 CSS 内联到 `/* App header */`，全量 `style.css` 改为首次交互或 load+2.5s 加载；`audio.js`/`debug.js` 从 bundle 拆出，首帧后 2.5s 或首次交互加载，bundle 前置 `AudioSys` 空桩、debug 加载后补 attach。构建：index 129,703B→**44,711B**、bundle 494,580B→**475,861B**；首访 ready 传输文档 19,287B→**7,891B**、bundle 118,219B→**112,940B**，合计 137,506B→**120,831B（-12.1%）**。部署 13 静态 + server **14/14**、备份 346,346B、health 0.9.61。公网首访 3×7 清洗后 P95 **2,477.5 / 2,346.8 / 2,313.5ms**，最差 **2,477.5ms**（≤2,500，PASS，余量 22.5ms）；2 个 32s 级异常单列。定向验证：lint、首屏 2/2、SW 一致、debug-guard、smoke/mobile-flow 36 项通过；`gate:full` 留到下一轮。
 

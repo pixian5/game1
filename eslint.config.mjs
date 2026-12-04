@@ -24,11 +24,17 @@ export default [
   { files: ['ui/**/*.js'],
     languageOptions: { ecmaVersion: 2024, sourceType: 'script', globals: { ...browser, ...runtimeShared } },
     rules: { ...rules, 'no-undef': 'off' } },
+  // Cloudflare Pages Functions：ESM，运行在 Workers 运行时。
+  { files: ['functions/**/*.js'],
+    languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...node, Request: 'readonly', Response: 'readonly', URL: 'readonly' } }, rules },
   // Node 侧：测试与校验脚本
   { files: ['test_*.js', 'validate_story.js', 'check_*.js', 'test_helper.js', 'test_server.js'],
     languageOptions: { ecmaVersion: 2024, sourceType: 'script', globals: { ...node, ...browser, ...runtimeShared } }, rules },
   
   { files: ['tools/**/*.mjs'], languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...node, ...browser } }, rules: { ...rules, 'no-redeclare': 'error' } },
+  // Pages Functions 预检需要 Node 的 Request/Response；静态账号检查在 page.evaluate 里用浏览器全局。
+  { files: ['tools/static-preflight.mjs'], languageOptions: { globals: { ...node, ...browser, Request: 'readonly', Response: 'readonly' } }, rules: { ...rules, 'no-redeclare': 'error' } },
+  { files: ['tools/static-account-mode-check.mjs'], languageOptions: { globals: { ...node, ...browser, ErrorEvent: 'readonly', openApp: 'readonly' } }, rules: { ...rules, 'no-redeclare': 'error' } },
   // 浏览器内联脚本（page.evaluate 的字符串代码）无法静态解析其全局，关闭 no-undef
   { files: ['tools/flow_test.mjs', 'tools/soak_test.mjs', 'tools/real_player_test.mjs', 'tools/simple_player.mjs', 'tools/full_play.mjs', 'tools/commercial_test.mjs'], rules: { ...rules, 'no-redeclare': 'error', 'no-undef': 'off' } },
   { files: ['tools/*.js'], languageOptions: { ecmaVersion: 2024, sourceType: 'script', globals: { ...node } }, rules: { ...rules, 'no-redeclare': 'error' } },
