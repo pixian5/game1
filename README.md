@@ -128,6 +128,8 @@ v0.9.62（补齐按需 chunk 入口 + CSP 合规样式加载器；gate:full 12/1
 
 👉 当前进度详情：[docs/20261204-0547-当前开发进度-豆包.md](docs/20261204-0547-当前开发进度-豆包.md) · [下一步待实现](docs/20261204-0547-下一步待实现-豆包.md) · [本轮报告](docs/20261204-0547-v0.9.62-补ensureApp与CSP样式加载器-gate全绿-豆包.md) · [部署与线上复验](docs/20261204-0634-v0.9.62部署与线上复验-豆包.md) · [上一份 0.9.61](docs/20261204-0046-当前开发进度-豆包.md)
 
+> **Cloudflare（SIN）迁移清单已出，未执行**：静态 Pages 可先上；账号 API 受 `node:sqlite` 与 scrypt CPU 限制，完整迁移需 D1 + Workers Paid（$5/月）或暂留 Instabox。清单含域名/DNS、Pages vs R2+Worker、Brotli 侧车、回滚、免费额度与仓库配置，以及三个待拍板点：[docs/20261204-1412-Cloudflare迁移清单-豆包.md](docs/20261204-1412-Cloudflare迁移清单-豆包.md)。
+
 v0.9.61（关键 CSS 拆分 + audio/debug 首帧后加载）：只把锁屏/主屏关键 CSS 内联到 `/* App header */`，全量 `style.css` 改为首次交互或 load+2.5s 加载；`audio.js`/`debug.js` 从 bundle 拆出，首帧后 2.5s 或首次交互加载，bundle 前置 `AudioSys` 空桩、debug 加载后补 attach。构建：index 129,703B→**44,711B**、bundle 494,580B→**475,861B**；首访 ready 传输文档 19,287B→**7,891B**、bundle 118,219B→**112,940B**，合计 137,506B→**120,831B（-12.1%）**。部署 13 静态 + server **14/14**、备份 346,346B、health 0.9.61。公网首访 3×7 清洗后 P95 **2,477.5 / 2,346.8 / 2,313.5ms**，最差 **2,477.5ms**（≤2,500，PASS，余量 22.5ms）；2 个 32s 级异常单列。定向验证：lint、首屏 2/2、SW 一致、debug-guard、smoke/mobile-flow 36 项通过；`gate:full` 留到下一轮。
 
 👉 当前进度详情：[docs/20261204-0046-当前开发进度-豆包.md](docs/20261204-0046-当前开发进度-豆包.md) · [下一步待实现](docs/20261204-0046-下一步待实现-豆包.md) · [本轮报告](docs/20261204-0046-v0.9.61-关键CSS拆分与audio-debug懒加载-豆包.md) · [上一份 0.9.60](docs/20261203-2308-当前开发进度-豆包.md)
