@@ -116,7 +116,7 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
                            # ↑ 只在允许跑数据库的环境里用；在本机上请用上面的 test:db:instabox
 ```
 
-> 说明：GitHub Actions 目前只保留首屏预算硬门（`.github/workflows/first-screen-budget.yml`：push/PR 构建 dist 后跑正向 + 负例）；其余上述检查仍在本地执行，由推送前钩子强制。
+> 说明：GitHub Actions 目前跑首屏预算硬门与静态迁移预检（`.github/workflows/first-screen-budget.yml`：push/PR 先 `npm ci` → `npm run build` → `check:static-preflight`，再跑首屏预算正向 + 负例、版本一致性）；其余上述检查仍在本地执行，由推送前钩子强制。
 > 后四项检查需要本地服务器在 4187 端口：单独运行时先执行 `node test_server.js`；
 > 走总闸时脚本会代为启动并在结束后关闭。容器内若没有 Playwright 默认内核，可显式指定：
 > `PW_CHANNEL=none PW_EXECUTABLE_PATH=$HOME/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome`。
