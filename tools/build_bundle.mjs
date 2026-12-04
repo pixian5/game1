@@ -18,6 +18,7 @@
 'use strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 const __filename = fileURLToPath(import.meta.url);
@@ -25,6 +26,16 @@ const __filename = fileURLToPath(import.meta.url);
 const ROOT = path.dirname(path.dirname(__filename));
 const OUT = path.join(ROOT, 'dist');
 const VERSION = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();
+
+// 生成静态托管可读的版本探针。纯静态站没有 Functions，/api/health 无法由构建产物提供；
+// health.json 随 dist 一起发布，至少让监控/部署核对能确认版本与构建来源。
+function gitShortCommit() {
+  const result = spawnSync('git', ['rev-parse', '--short=7', 'HEAD'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  });
+  return result.status === 0 ? result.stdout.trim() : 'unknown';
+}
 
 // 站点绝对地址唯一入口：SITE_ORIGIN 环境变量；未设置时回退当前 Instabox 入口。
 // 迁移到正式域名时不需要改 index.html / robots.txt / sitemap.xml：
@@ -375,6 +386,18 @@ fs.writeFileSync(path.join(OUT, 'index.html'), distHtml);
 // 构建产物版本文件：静态部署后 /VERSION 可直接读取，不需要 Node 服务。
 fs.writeFileSync(path.join(OUT, 'VERSION'), VERSION);
 
+// 纯静态托管探针：/api/health 依赖 Cloudflare Functions，GitHub Pages 等静态站读这个文件。
+// cache_hint 只表达建议值，实际响应头仍由托管方决定（GitHub Pages 不读 _headers）。
+const health = {
+  service: 'neon-static',
+  mode: 'static',
+  version: VERSION,
+  git_commit_short: gitShortCommit(),
+  built_at: new Date().toISOString(),
+  cache_hint: 'no-store',
+};
+fs.writeFileSync(path.join(OUT, 'health.json'), `${JSON.stringify(health, null, 2)}\n`, 'utf8');
+
 // 3) sw.js：预缓存清单 = 首屏 core + 路由 chunk；英文包不进 precache，首次切换时走网络并由运行时缓存。
 // v0.9.57：chunk 也必须预缓存，否则离线时打开电话/朋友圈等 App 会 404；它们只在 SW install 阶段下载，
 // 不占首屏关键路径。
@@ -436,6 +459,7 @@ for (const name of Object.keys(CHUNK_DEFS)) {
 console.log(`✓ dist/i18n/en-US.bundle.js ${size('i18n/en-US.bundle.js')}KB（${enSrcs.length} 个英文译包合并）`);
 console.log(`✓ dist/index.html（core + head preload + 内联关键 CSS + 懒加载全量 CSS）`);
 console.log(`✓ dist/VERSION（${VERSION}）`);
+console.log(`✓ dist/health.json（纯静态版本探针：version=${VERSION}）`);
 console.log(`✓ dist/_headers / dist/_redirects / dist/404.html（Cloudflare Pages 迁移前置）`);
 console.log(`✓ dist/robots.txt / dist/sitemap.xml（SITE_ORIGIN=${SITE_ORIGIN}）`);
 console.log(`✓ dist/sw.js（core + ${Object.keys(CHUNK_DEFS).length} 个 chunk 预缓存）`);
