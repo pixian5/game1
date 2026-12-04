@@ -98,3 +98,6 @@ dist.old-*/
 
 # Wrangler / Pages 本地模拟状态
 .wrangler/
+
+# 可核对发布包（本地生成，不入库）
+release/
