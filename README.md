@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.78**（本地构建；正式线上仍 v0.9.62；GitHub Pages 预览 0.9.78；版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.79**（源码/本地校验；正式线上仍 v0.9.62；GitHub Pages 预览仍 0.9.78；版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -18,7 +18,7 @@
 | 入口 | 地址 | 说明 |
 |---|---|---|
 | Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上 **v0.9.62**（`/VERSION` 200、与 `/api/health` 一致、database ok）；0.9.62 已部署 13 静态 + server（14/14），SW `neon-heart-v0.9.62` 已清旧 cache；服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`） |
-| GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；0.9.78 起入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
+| GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；当前预览 **v0.9.78**，入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
 | 抱脸 Space | https://xbzsb-neon-heart.static.hf.space/index.html | 纯静态，**v0.9.0**，令牌失效待重签 |
 | 自有服务器 `uw` / `ue.sbbz.tech` | — | **2026-11-28 已由用户删除**，不再作为部署或备份目标 |
 
@@ -126,6 +126,10 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+v0.9.79（Pages 缓存实测，不发布）：对 0.9.78 预览的 `index.html`、`bundle.fdf906d4.js`、`bundle.js` 各抓两次响应头（间隔 6 秒）并做 `If-None-Match` 条件请求。结论：hash 文件名没有绕开 Pages 的 600s 缓存，三者均为 `max-age=600`、无 `immutable`，hash 的 age 9→18，条件请求 304；hash 的收益是换 URL 避免旧内容，不是改缓存策略。唯一解是换托管或加自定义 header，本轮不迁移。**未部署 0.9.79、未动 Cloudflare、未改 DNS。**
+
+👉 当前进度详情：[docs/20261205-0658-当前开发进度-豆包.md](docs/20261205-0658-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-0658-下一步待实现-豆包.md) · [本轮报告](docs/20261205-0658-Pages缓存实测-豆包.md) · [部署清单](docs/部署清单.md)
 
 v0.9.78（内容哈希 bundle，本地构建）：构建产出 `bundle.<sha8>.js`，入口 `<script src>` 与 head preload 同步切换，同时保留同内容 `bundle.js` 兼容副本；`manifest.json` 新增 `hashed_files` 与 `bundle_sha8`；`check-release-manifest.mjs` 第 3 项由 N/A 改为真断言，要求至少 1 条 hashed 且在 `site.tar.gz` 内实际存在。本地 `deploy:precheck` 4/4、首屏预算 PASS、缓存策略 hashed 1。**未改 DNS、未动 Cloudflare、未新增 secret；正式线上仍 v0.9.62。**
 
