@@ -55,6 +55,15 @@ jobs:
         run: npm run build
       - name: 生成发布包（内部再次强制 precheck）
         run: npm run build:release
+      - name: 断言发布包来自干净 HEAD（git_dirty=false / commit 对得上）
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          node tools/check-release-manifest.mjs \
+            --manifest "release/$VERSION/manifest.json" \
+            --expected-sha "$EXPECTED_SHA"
       - name: 读取发布包元数据
         id: meta
         run: |
