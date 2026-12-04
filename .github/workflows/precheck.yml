@@ -41,6 +41,11 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # 预览发布要写 gh-pages；artifact 下载仍只需要读 actions。
+    # 只给 release job 提权，precheck job 仍沿用顶层的只读权限。
+    permissions:
+      contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -134,3 +139,72 @@ jobs:
 
       - name: 本地部署 + 回滚演练（复用 artifact，不重新 build）
         run: node tools/rehearse-deploy.mjs --from-dir "$RUNNER_TEMP/rehearsal"
+
+      # 发布包和回滚演练都成功后，才把候选包内容同步到 GitHub Pages。
+      # 用 GITHUB_TOKEN 推 gh-pages；不依赖 Cloudflare，也不改 DNS。
+      - name: 自动发布到 gh-pages（release 成功后）
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          PAGES_DIR="$RUNNER_TEMP/gh-pages"
+          REPO_URL="https://x-access-token:${GH_TOKEN}@github.com/${REPOSITORY}.git"
+          rm -rf "$PAGES_DIR"
+          if git ls-remote --exit-code --heads "$REPO_URL" gh-pages >/dev/null 2>&1; then
+            git fetch --no-tags "$REPO_URL" gh-pages
+            git worktree add --detach "$PAGES_DIR" FETCH_HEAD
+          else
+            mkdir -p "$PAGES_DIR"
+            git -C "$PAGES_DIR" init -q
+            git -C "$PAGES_DIR" checkout --orphan gh-pages
+          fi
+          # 只保留 .git（worktree 指针文件），其余全部替换为该版本发布包内容。
+          find "$PAGES_DIR" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          tar -xzf "release/$VERSION/site.tar.gz" -C "$PAGES_DIR"
+          test -f "$PAGES_DIR/index.html"
+          test -f "$PAGES_DIR/VERSION"
+          touch "$PAGES_DIR/.nojekyll"
+          git -C "$PAGES_DIR" add -A
+          if git -C "$PAGES_DIR" diff --cached --quiet; then
+            echo "gh-pages 内容无变化（仍会验证线上 health.json）"
+          else
+            git -C "$PAGES_DIR" \
+              -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m "deploy: v${VERSION} ${SHORT_SHA} 自动发布预览"
+          fi
+          git -C "$PAGES_DIR" push "$REPO_URL" HEAD:gh-pages
+          echo "✓ 已推送 gh-pages：v${VERSION} ${SHORT_SHA}"
+
+      # Pages 构建是异步的；用带时间戳的 URL 绕过 CDN 缓存，最多 3 次。
+      - name: 断言 Pages 线上 health.json 与本次 CI 一致
+        env:
+          EXPECTED_VERSION: ${{ steps.meta.outputs.version }}
+          EXPECTED_SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+        run: |
+          set -euo pipefail
+          URL='https://pixian5.github.io/game1/health.json'
+          for attempt in 1 2 3; do
+            echo "第 ${attempt}/3 次检查：${URL}"
+            BODY="$(curl -fsS --max-time 20 "${URL}?ts=$(date +%s)" || true)"
+            if [ -n "$BODY" ]; then
+              printf '%s\n' "$BODY"
+              ACTUAL_VERSION="$(printf '%s' "$BODY" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("version", ""))' 2>/dev/null || true)"
+              ACTUAL_COMMIT="$(printf '%s' "$BODY" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("git_commit_short", ""))' 2>/dev/null || true)"
+              if [ "$ACTUAL_VERSION" = "$EXPECTED_VERSION" ] && [ "$ACTUAL_COMMIT" = "$EXPECTED_SHORT_SHA" ]; then
+                echo "✓ Pages health.json 已对齐：version=${ACTUAL_VERSION}，commit=${ACTUAL_COMMIT}"
+                exit 0
+              fi
+              echo "未对齐：version=${ACTUAL_VERSION:-?}，commit=${ACTUAL_COMMIT:-?}；期望 ${EXPECTED_VERSION} / ${EXPECTED_SHORT_SHA}"
+            else
+              echo "health.json 暂不可读（可能是 Pages 尚未构建完成）"
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep 20
+            fi
+          done
+          echo "::error::Pages health.json 在 3 次重试后仍未与本次 CI 对齐"
+          exit 1
