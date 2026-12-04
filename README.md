@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.71**（本地构建，未部署；线上仍 v0.9.62；版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.72**（本地构建，未部署；线上仍 v0.9.62；版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -113,6 +113,7 @@ npm run perf:public-0961    # 0.9.61 首访 3×7（跳过二访）；阈值 2,50
 npm run perf:network        # 本地 3G Fast / 4G 冷启 3 轮×5（禁预热/缓存/SW，需先构建 dist）
 npm run check:pwa          # 离线可用性
 npm run check:static-preflight # Pages 静态预检：/api/health=neon-static、其余 /api/* 404、产物/缓存/域名
+node tools/rehearse-deploy.mjs  # 本地部署 + 0.9.70 回滚演练；--from-dir <根目录> 可复用 CI artifact
 npm run check:static-account-mode # 静态假服务下账号入口禁用态 + pwa 不上报（需 Playwright，4193 端口）
 npm run test:db            # 依赖数据库：账号 API 集成测试（74 项）+ 账号与云存档浏览器端到端（1 条）
                            # ↑ 只在允许跑数据库的环境里用；在本机上请用上面的 test:db:instabox
@@ -125,6 +126,10 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+v0.9.72（CI 内演练，本地构建未部署）：`release` job 上传 `site-<版本>-<short_sha>` artifact 后，用 `actions/download-artifact@v4` 解到临时目录，放入固定 0.9.70 回滚包，执行 `node tools/rehearse-deploy.mjs --from-dir "$RUNNER_TEMP/rehearsal"`；演练不重新 build，随机端口、结束关服务。GitHub Actions run [47405645523](https://github.com/pixian5/game1/actions/runs/47405645523)：`precheck` 与 `release` 均 success，artifact `site-0.9.72-d3f84d7`；日志 `✓ 演练通过：0.9.72 部署验证、0.9.70 回滚验证均成功`。**未部署、未上传 Cloudflare、未改 DNS，线上仍 0.9.62。**
+
+👉 当前进度详情：[docs/20261205-0308-当前开发进度-豆包.md](docs/20261205-0308-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-0308-下一步待实现-豆包.md) · [本轮报告](docs/20261205-0308-v0.9.72-CI内演练-豆包.md) · [部署清单](docs/部署清单.md) · [上一份 0.9.71](docs/20261205-0243-当前开发进度-豆包.md)
 
 v0.9.71（CI 发布包，本地构建未部署）：`precheck.yml` 新增 `release` job，仅在 push `main` 时运行；用目标 `SITE_ORIGIN` 重建 dist（避免把 precheck 占位域名封进包），再跑 `npm run build:release`、`sha256sum -c SHA256SUMS`，最后用 `actions/upload-artifact@v4` 上传 `release/<版本>/*`，命名 `site-<版本>-<short_sha>`。PR 仍只跑原 precheck job，不产出 artifact。实际 run [47401282436](https://github.com/pixian5/game1/actions/runs/47401282436) 的 `precheck` 与 `release` 均 success，artifact `site-0.9.71-3536082`，`size_in_bytes=3329187`。**未部署、未上传 Cloudflare、未改 DNS，线上仍 0.9.62。**
 
