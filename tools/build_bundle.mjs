@@ -26,6 +26,27 @@ const ROOT = path.dirname(path.dirname(__filename));
 const OUT = path.join(ROOT, 'dist');
 const VERSION = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();
 
+// 站点绝对地址唯一入口：SITE_ORIGIN 环境变量；未设置时回退当前 Instabox 入口。
+// 迁移到正式域名时不需要改 index.html / robots.txt / sitemap.xml：
+//   SITE_ORIGIN=https://neon.sbbz.tech npm run build
+// 源码里只保留 __SITE_ORIGIN__ 占位符，构建后必须全部被替换。
+const DEFAULT_SITE_ORIGIN = 'https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech';
+function resolveSiteOrigin(raw) {
+  let url;
+  try {
+    url = new URL(String(raw || '').trim() || DEFAULT_SITE_ORIGIN);
+  } catch (_) {
+    throw new Error(`SITE_ORIGIN 不是合法 URL：${raw}`);
+  }
+  if (!/^https?:$/.test(url.protocol)) throw new Error(`SITE_ORIGIN 只支持 http/https：${raw}`);
+  if (url.username || url.password) throw new Error('SITE_ORIGIN 不允许包含账号密码');
+  if (url.pathname !== '/' || url.search || url.hash) {
+    throw new Error(`SITE_ORIGIN 只能是纯 origin（例：https://neon.sbbz.tech），实际：${raw}`);
+  }
+  return url.origin;
+}
+const SITE_ORIGIN = resolveSiteOrigin(process.env.SITE_ORIGIN);
+
 // v0.9.60：发布产物压缩。只做「去注释/空白 + 语法级死代码消除」，不改标识符；
 // 源文件是全局函数拼接模型，跨文件重命名会破坏运行时约定。
 function minifyJs(code, label){
@@ -341,12 +362,18 @@ const criticalCss = fullCss.slice(0, criticalEnd);
 if (criticalCss.length < 5000) throw new Error('关键 CSS 片段异常：' + criticalCss.length + 'B');
 const inlineCss = minifyCss(criticalCss, 'inline critical style.css').replace(/<\/style/gi, '<\\/style');
 distHtml = distHtml.replace(styleLinkRe, `<style data-inline-critical="1">\n${inlineCss}\n</style>`);
+// v0.9.63：OG/Twitter/robots/sitemap 的域名统一从 SITE_ORIGIN 注入。
+// 源码保留 __SITE_ORIGIN__ 占位符；换域名时只传环境变量，不再手改三份文件。
 // v0.9.14：删除 v0.7.8 的「构建期把 og 地址改写成抱脸 Space」逻辑。
 // 原因：抱脸 Space 已停在 v0.9.0 且令牌失效，唯一在维护的入口是 Instabox；
 // 无条件重写会让分享卡片永远落到旧站（本轮就是这样发现线上 og:url 指向 hf.space 的）。
-// 现在 og 地址以源码 index.html 为准，换入口只改那一处，并由 tools/live-check.mjs 的 linkPreview 校验。
-if (!/property="og:url" content="https:\/\/[^"]+"/.test(distHtml)) throw new Error('og:url 缺失或不是绝对地址');
+// 现在 og 地址由 SITE_ORIGIN 决定，并由 tools/live-check.mjs 的 linkPreview 校验 host。
+distHtml = distHtml.split('__SITE_ORIGIN__').join(SITE_ORIGIN);
+if (distHtml.includes('__SITE_ORIGIN__')) throw new Error('dist/index.html 仍有未替换的 __SITE_ORIGIN__');
+if (!/property="og:url" content="https?:\/\/[^"]+"/.test(distHtml)) throw new Error('og:url 缺失或不是绝对地址');
 fs.writeFileSync(path.join(OUT, 'index.html'), distHtml);
+// 构建产物版本文件：静态部署后 /VERSION 可直接读取，不需要 Node 服务。
+fs.writeFileSync(path.join(OUT, 'VERSION'), VERSION);
 
 // 3) sw.js：预缓存清单 = 首屏 core + 路由 chunk；英文包不进 precache，首次切换时走网络并由运行时缓存。
 // v0.9.57：chunk 也必须预缓存，否则离线时打开电话/朋友圈等 App 会 404；它们只在 SW install 阶段下载，
@@ -372,8 +399,20 @@ function cp(src, dest) {
   } else fs.copyFileSync(s, d);
 }
 // v0.9.14：manifest-en.json 是新增的双语清单，漏掉会导致英文玩家切语言后清单 404
-for (const f of ['manifest.json', 'manifest-en.json', 'privacy.html', 'privacy-en.html', 'robots.txt', 'sitemap.xml']) {
-  if (fs.existsSync(path.join(ROOT, f))) cp(f);
+// v0.9.63：加入 Cloudflare Pages 的 _headers / _redirects / 404.html，并把 robots/sitemap 的域名注入。
+for (const f of ['manifest.json', 'manifest-en.json', 'privacy.html', 'privacy-en.html', 'robots.txt', 'sitemap.xml', '_headers', '_redirects', '404.html']) {
+  if (!fs.existsSync(path.join(ROOT, f))) throw new Error(`构建缺少发布文件：${f}`);
+  cp(f);
+  if (f === 'robots.txt' || f === 'sitemap.xml') {
+    const outFile = path.join(OUT, f);
+    const replaced = fs.readFileSync(outFile, 'utf8').split('__SITE_ORIGIN__').join(SITE_ORIGIN);
+    if (replaced.includes('__SITE_ORIGIN__')) throw new Error(`${f} 仍有未替换的 __SITE_ORIGIN__`);
+    fs.writeFileSync(outFile, replaced);
+  }
+}
+// 分享卡片、robots、sitemap 必须使用同一个站点 origin，避免迁移后一半新域名一半旧域名。
+for (const f of ['robots.txt', 'sitemap.xml']) {
+  if (!fs.readFileSync(path.join(OUT, f), 'utf8').includes(SITE_ORIGIN)) throw new Error(`${f} 未注入 SITE_ORIGIN`);
 }
 for (const d of ['i18n', 'assets']) cp(d);
 // v0.9.61：audio/debug 从 bundle 拆出，单独发布；SW 预缓存它们，离线仍可用。
@@ -396,6 +435,9 @@ for (const name of Object.keys(CHUNK_DEFS)) {
 }
 console.log(`✓ dist/i18n/en-US.bundle.js ${size('i18n/en-US.bundle.js')}KB（${enSrcs.length} 个英文译包合并）`);
 console.log(`✓ dist/index.html（core + head preload + 内联关键 CSS + 懒加载全量 CSS）`);
+console.log(`✓ dist/VERSION（${VERSION}）`);
+console.log(`✓ dist/_headers / dist/_redirects / dist/404.html（Cloudflare Pages 迁移前置）`);
+console.log(`✓ dist/robots.txt / dist/sitemap.xml（SITE_ORIGIN=${SITE_ORIGIN}）`);
 console.log(`✓ dist/sw.js（core + ${Object.keys(CHUNK_DEFS).length} 个 chunk 预缓存）`);
 const total = (function walk(d){ let t=0; for(const n of fs.readdirSync(d)){ const p=path.join(d,n); if(fs.statSync(p).isDirectory()) t+=walk(p); else t+=fs.statSync(p).size; } return t; })(OUT);
 console.log(`✓ dist 总体积 ${(total/1024/1024).toFixed(2)}MB`);
