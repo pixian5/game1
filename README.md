@@ -127,7 +127,7 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
-v0.9.72（CI 内演练，本地构建未部署）：`release` job 上传 `site-<版本>-<short_sha>` artifact 后，用 `actions/download-artifact@v4` 解到临时目录，放入固定 0.9.70 回滚包，执行 `node tools/rehearse-deploy.mjs --from-dir "$RUNNER_TEMP/rehearsal"`；演练不重新 build，随机端口、结束关服务。GitHub Actions run [47405645523](https://github.com/pixian5/game1/actions/runs/47405645523)：`precheck` 与 `release` 均 success，artifact `site-0.9.72-d3f84d7`；日志 `✓ 演练通过：0.9.72 部署验证、0.9.70 回滚验证均成功`。**未部署、未上传 Cloudflare、未改 DNS，线上仍 0.9.62。**
+v0.9.72（CI 内演练，本地构建未部署）：`release` job 上传 `site-<版本>-<short_sha>` artifact 后，通过 GitHub API（带 12×5 秒就绪重试）把刚上传的 artifact 解到临时目录，放入固定 0.9.70 回滚包，执行 `node tools/rehearse-deploy.mjs --from-dir "$RUNNER_TEMP/rehearsal"`；演练不重新 build，随机端口、结束关服务。GitHub Actions run [47407298276](https://github.com/pixian5/game1/actions/runs/47407298276)：`precheck` 与 `release` 均 success，artifact `site-0.9.72-fbc2453`；日志 `✓ 演练通过：0.9.72 部署验证、0.9.70 回滚验证均成功`。**未部署、未上传 Cloudflare、未改 DNS，线上仍 0.9.62。**
 
 👉 当前进度详情：[docs/20261205-0308-当前开发进度-豆包.md](docs/20261205-0308-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-0308-下一步待实现-豆包.md) · [本轮报告](docs/20261205-0308-v0.9.72-CI内演练-豆包.md) · [部署清单](docs/部署清单.md) · [上一份 0.9.71](docs/20261205-0243-当前开发进度-豆包.md)
 
