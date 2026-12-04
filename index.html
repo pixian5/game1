@@ -1,33 +1,39 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
+<link rel="preload" as="script" href="bundle.js?v=0.9.72" crossorigin fetchpriority="high">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'">
-<title>霓虹心事 · 林夏的手机 · v0.9.7</title>
-<meta name="version" content="v0.9.7">
-<meta name="description" content="「模拟一部手机」的沉浸式多线互动叙事游戏：三位男主同时找你，何时回复、回谁、已读不回都有后果。196 事件 · 17 结局。">
+<title>霓虹心事 · 林夏的手机 · v0.9.72</title>
+<meta name="version" content="v0.9.72">
+<meta name="description" content="「模拟一部手机」的沉浸式多线互动叙事游戏：三位男主同时找你，何时回复、回谁、已读不回都有后果。三条主线加一条独行线，17 个结局。">
 <meta name="theme-color" content="#0a0612">
+<!-- v0.9.8：账号 API 前缀；留空=同源（推荐）。若静态站与账号服务分开部署，填完整地址并同步调整 CSP connect-src -->
+<meta name="neon-account-api" content="">
 <!-- Open Graph / 社交分享卡片（v0.2.8 起） -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="霓虹心事 · 林夏的手机">
 <meta property="og:title" content="霓虹心事 · 林夏的手机">
-<meta property="og:description" content="「模拟一部手机」的沉浸式多线互动叙事游戏：三位男主同时找你，已读不回都有后果。">
-<meta property="og:image" content="https://xbzsb-neon-heart.hf.space/assets/og-cover.jpg">
+<meta property="og:description" content="「模拟一部手机」的沉浸式多线互动叙事游戏：三位男主同时找你，已读不回都有后果。三条主线加一条独行线，17 个结局。">
+<meta property="og:image" content="https://neon.sbbz.tech/assets/og-cover.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:url" content="https://xbzsb-neon-heart.hf.space/">
+<meta property="og:url" content="https://neon.sbbz.tech/">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="霓虹心事 · 林夏的手机">
-<meta name="twitter:description" content="「模拟一部手机」的沉浸式多线互动叙事游戏。">
-<meta name="twitter:image" content="https://xbzsb-neon-heart.hf.space/assets/og-cover.jpg">
+<meta name="twitter:description" content="「模拟一部手机」的沉浸式多线互动叙事游戏：三条主线加一条独行线，17 个结局。">
+<meta name="twitter:image" content="https://neon.sbbz.tech/assets/og-cover.jpg">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"VideoGame","name":"霓虹心事 · 林夏的手机","description":"「模拟一部手机」的沉浸式多线互动叙事游戏：三位男主同时找你，何时回复、回谁、已读不回都有后果。","genre":["互动小说","恋爱模拟","剧情"],"gamePlatform":"Web Browser","applicationCategory":"Game","operatingSystem":"Any","inLanguage":"zh-CN","playMode":"SinglePlayer","offers":{"@type":"Offer","price":"0","priceCurrency":"CNY"}}
 </script>
 <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/icon-180.png">
-<link rel="stylesheet" href="style.css?v=0.9.7">
+<style data-inline-critical="1">
+:root{--bg:#000;--wallpaper-1:linear-gradient(160deg,#1a0a2e 0%,#2a0f4a 40%,#0a0712 100%);--wallpaper-2:linear-gradient(160deg,#0a1a2e 0%,#0f2a4a 40%,#050810 100%);--wallpaper-3:linear-gradient(160deg,#2e1a0a 0%,#4a2a0f 40%,#1a0e05 100%);--wallpaper-4:linear-gradient(160deg,#0a2e1a 0%,#0f4a2a 40%,#051a0e 100%);--panel:rgba(28,20,46,.85);--panel-glass:rgba(40,30,60,.65);--bubble-recv:rgba(45,38,58,.95);--bubble-send:#5a3a8a;--ink:#f4e8ff;--ink-dim:#b8a6d4;--ink-mute:#7d6d9b;--accent:#ff5fa8;--accent2:#7a5cff;--accent3:#39d6ff;--green:#4ade80;--red:#f87171;--serif:"Songti SC","STSong",serif;--sans:-apple-system,"PingFang SC",sans-serif}*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink);font-family:var(--sans);user-select:none}#phone-frame{width:100vw;height:100vh;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,#1a0a2e,#000 70%);perspective:1200px;position:relative}#phone-frame:before{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;background:var(--ambience-overlay, transparent);transition:background .5s ease}#phone-frame>#phone{position:relative;z-index:1}#phone{width:min(420px,100vw);height:min(900px,100vh);background:#000;border-radius:42px;overflow:hidden;position:relative;box-shadow:0 30px 80px #000c,0 0 0 10px #1a1a1a,0 0 0 12px #2a2a2a;border:1px solid rgba(255,255,255,.05)}@media(max-width:480px){#phone{border-radius:0;box-shadow:none}}#status-bar{position:absolute;top:0;left:0;right:0;height:32px;z-index:200;display:flex;justify-content:space-between;align-items:center;padding:8px 24px 0;font-size:13px;font-weight:600;color:var(--ink);pointer-events:none}#status-bar:before{content:"";position:absolute;top:6px;left:50%;transform:translate(-50%);width:120px;height:22px;background:#000;border-radius:0 0 16px 16px}.sb-right{display:flex;gap:6px;align-items:center;font-size:11px}.screen{position:absolute;inset:0;display:none;flex-direction:column}.screen.active{display:flex;animation:screenIn .35s ease}@keyframes screenIn{0%{opacity:0;transform:scale(1.03)}to{opacity:1;transform:scale(1)}}@keyframes fadeIn{0%{opacity:0}to{opacity:1}}.app-screen{background:linear-gradient(180deg,#0a0712,#15101f)}.overlay-screen{z-index:150;background:#000000d9;backdrop-filter:blur(8px)}#lock-screen{justify-content:flex-end;padding:0 0 60px;align-items:center;background:var(--wallpaper-1)}.lock-bg{position:absolute;inset:0;background:var(--wallpaper-1)}.lock-bg:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 30% 20%,rgba(255,95,168,.3),transparent 50%),radial-gradient(ellipse at 70% 80%,rgba(122,92,255,.3),transparent 50%)}.lock-content{position:relative;z-index:2;text-align:center}.lock-time{font-size:72px;font-weight:200;letter-spacing:.05em;color:#fff;text-shadow:0 4px 20px rgba(0,0,0,.5)}.lock-date{font-size:15px;color:var(--ink-dim);margin-top:4px}.lock-notif{margin:32px 0 0;font-size:13px;color:var(--ink-dim);min-height:20px}.lock-health{margin:14px 22px 0;padding:10px 12px;border-radius:12px;background:#ff5c7824;border:1px solid rgba(255,92,120,.38);color:#ffd9e2;font-size:12px;line-height:1.5;text-align:left;box-shadow:0 6px 20px #0000002e}.lock-health-action{display:block;margin-top:8px;padding:6px 10px;border-radius:8px;border:1px solid rgba(255,217,226,.5);background:#ffffff1f;color:#fff;font-size:12px;cursor:pointer}.lock-health-action[hidden]{display:none}.lock-notif .ln-item{background:#ffffff1a;backdrop-filter:blur(20px);border-radius:12px;padding:10px 14px;margin-top:8px;text-align:left;display:flex;gap:8px;align-items:center;animation:notifIn .4s ease}.lock-notif .ln-item .ln-app{font-size:10px;color:var(--accent);text-transform:uppercase;letter-spacing:.1em}.lock-notif .ln-item .ln-text{font-size:13px;color:var(--ink);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}@keyframes notifIn{0%{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:translateY(0)}}.lock-hint{margin-top:40px;font-size:12px;color:var(--ink-mute);animation:bounce 2s ease-in-out infinite}@keyframes bounce{0%,to{transform:translateY(0);opacity:.6}50%{transform:translateY(-4px);opacity:1}}#home-screen{justify-content:flex-start;overflow-y:auto;overscroll-behavior:contain;padding:50px 0 20px;background:var(--wallpaper-1)}.home-bg{position:absolute;inset:0;background:var(--wallpaper-1);z-index:-1}.home-bg:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 0%,rgba(255,95,168,.2),transparent 50%),radial-gradient(ellipse at 50% 100%,rgba(122,92,255,.2),transparent 50%)}#lock-screen,.lock-bg,#home-screen,.home-bg{background-blend-mode:var(--wallpaper-blend, normal)}.home-widget{padding:24px 28px;text-align:left}.widget-time{font-size:56px;font-weight:200;color:#fff;letter-spacing:.02em}.widget-date{font-size:14px;color:var(--ink-dim);margin-top:2px}.widget-weather{font-size:12px;color:var(--ink-mute);margin-top:6px}.app-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:20px 12px;padding:20px 24px;flex:none;align-content:flex-start}.app-icon{position:relative;background:transparent;border:none;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:5px;transition:transform .15s ease}.app-icon:active{transform:scale(.92)}.app-emoji{width:56px;height:56px;border-radius:14px;background:#ffffff1f;backdrop-filter:blur(12px);display:flex;align-items:center;justify-content:center;font-size:26px;box-shadow:0 4px 16px #0000004d;border:.5px solid rgba(255,255,255,.1)}.app-name{font-size:11px;color:#fff;letter-spacing:.05em}.app-badge{position:absolute;top:-2px;right:8px;min-width:18px;height:18px;padding:0 5px;background:var(--accent);color:#fff;border-radius:9px;font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center;border:1.5px solid #0a0712;animation:badgePulse 2s ease-in-out infinite}@keyframes badgePulse{0%,to{transform:scale(1)}50%{transform:scale(1.1)}}.home-dock{position:sticky;bottom:8px;z-index:30;flex:none;margin:12px 16px 8px;padding:12px;background:#ffffff1a;backdrop-filter:blur(20px);border-radius:24px;display:flex;justify-content:space-around;border:.5px solid rgba(255,255,255,.1)}.home-dock .app-icon .app-emoji{width:48px;height:48px}.home-dock .app-icon .app-name{display:none}
+
+</style>
 </head>
 <body>
 <div id="phone-frame">
@@ -47,9 +53,13 @@
       <div class="lock-bg"></div>
       <div class="lock-content">
         <div class="lock-time" id="lock-time">22:30</div>
-        <div class="lock-date" id="lock-date">7月15日 星期三</div>
+        <div class="lock-date" id="lock-date">7月15日 星期二</div>
         <div class="lock-notif" id="lock-notif"></div>
         <div class="lock-hint" data-i18n="向上滑动解锁">向上滑动解锁</div>
+        <div class="lock-health" id="save-health-notice" role="alert" hidden>
+          <span id="save-health-text"></span>
+          <button class="lock-health-action" id="save-health-action" type="button" hidden>导出备份</button>
+        </div>
         <div class="lock-actions" id="lock-actions">
           <button class="lock-action-btn primary" id="lock-continue-btn" data-action="continue-game" hidden><span data-i18n="继续游戏">继续游戏</span></button>
           <button class="lock-action-btn" data-action="open-saves"><span data-i18n="存档管理">存档管理</span></button>
@@ -153,6 +163,9 @@
         <button class="app-icon" data-app="endings">
           <span class="app-emoji">📖</span><span class="app-name" data-i18n="图鉴">图鉴</span>
           <span class="app-badge" id="badge-endings" hidden>0</span>
+        </button>
+        <button class="app-icon" data-app="stats">
+          <span class="app-emoji">📊</span><span class="app-name" data-i18n="统计">统计</span>
         </button>
         <button class="app-icon" data-app="dates">
           <span class="app-emoji">💌</span><span class="app-name" data-i18n="约会">约会</span>
@@ -623,6 +636,15 @@
       <div class="endings-content" id="endings-content"></div>
     </section>
 
+    <!-- v0.9.50 统计App -->
+    <section id="stats-app" class="screen app-screen">
+      <header class="app-header">
+        <button class="back-btn" data-back="home" aria-label="返回">‹</button>
+        <h1 data-i18n="统计">统计</h1>
+      </header>
+      <div class="endings-content" id="stats-content"></div>
+    </section>
+
     <!-- v0.0.15 约会App -->
     <section id="dates-app" class="screen app-screen">
       <header class="app-header">
@@ -700,6 +722,7 @@
         <div class="shop-coins" id="saves-counter">0/4</div>
       </header>
       <div class="saves-content" id="saves-content"></div>
+      <div class="save-import-status" id="save-import-status" hidden></div>
       <input type="file" id="save-import-input" accept="application/json,.json" hidden>
     </section>
 
@@ -711,6 +734,11 @@
         <h2 class="ending-title" id="ending-title"></h2>
         <img id="ending-cg" class="ending-cg" alt="" hidden>
         <p class="ending-text" id="ending-text"></p>
+        <div class="ending-epilogue" id="ending-epilogue" hidden>
+          <p class="ending-epilogue-label"><span data-i18n="后日谈">后日谈</span></p>
+          <p class="ending-epilogue-text" id="ending-epilogue-text"></p>
+        </div>
+        <button class="menu-btn" id="btn-day14" style="margin-bottom:10px" hidden><span data-i18n="再过一天">再过一天</span></button>
         <button class="menu-btn" data-action="restart"><span data-i18n="重新开始">重新开始</span></button>
         <button class="menu-btn" id="btn-ngplus" style="margin-top:10px"><span data-i18n="再来一次 · 二周目">再来一次 · 二周目</span></button>
       </div>
@@ -733,6 +761,6 @@
   </div>
 </div>
 
-<script src="bundle.js?v=0.9.7"></script>
+<script src="bundle.js?v=0.9.72" crossorigin></script>
 </body>
 </html>
