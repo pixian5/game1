@@ -41,9 +41,43 @@ jobs:
             exit 1
           fi
           echo "手动发布原因：$REASON_TRIMMED"
+      - name: 检出手动指定 ref（支持 commit SHA）
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          TARGET_REF: ${{ inputs.ref }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          TARGET_REF="${TARGET_REF:-main}"
+          REPO_URL="https://x-access-token:${GH_TOKEN}@github.com/${REPOSITORY}.git"
+          git init -q .
+          git remote add origin "$REPO_URL"
+          git config --local advice.detachedHead false
+          if [[ "$TARGET_REF" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
+            SHA="$TARGET_REF"
+            if [ "${#SHA}" -lt 40 ]; then
+              echo "▶ 短 SHA，先通过 GitHub API 解析为完整 commit：$SHA"
+              SHA="$(curl -fsS --max-time 20 \
+                -H "Authorization: Bearer ${GH_TOKEN}" \
+                -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/${REPOSITORY}/commits/${SHA}" \
+                | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')"
+            fi
+            echo "▶ 按 commit 检出：$SHA"
+            git fetch --no-tags --depth=1 origin "$SHA"
+            git checkout --detach "$SHA"
+          else
+            echo "▶ 按 ref 检出：$TARGET_REF"
+            git fetch --no-tags --depth=1 origin "$TARGET_REF"
+            git checkout --detach FETCH_HEAD
+          fi
+          echo "✓ HEAD=$(git rev-parse HEAD)（$(git rev-parse --short=7 HEAD)）"
       - uses: actions/checkout@v4
+        if: github.event_name != 'workflow_dispatch'
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -74,9 +108,43 @@ jobs:
       contents: write
       actions: read
     steps:
+      - name: 检出手动指定 ref（支持 commit SHA）
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          TARGET_REF: ${{ inputs.ref }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          TARGET_REF="${TARGET_REF:-main}"
+          REPO_URL="https://x-access-token:${GH_TOKEN}@github.com/${REPOSITORY}.git"
+          git init -q .
+          git remote add origin "$REPO_URL"
+          git config --local advice.detachedHead false
+          if [[ "$TARGET_REF" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
+            SHA="$TARGET_REF"
+            if [ "${#SHA}" -lt 40 ]; then
+              echo "▶ 短 SHA，先通过 GitHub API 解析为完整 commit：$SHA"
+              SHA="$(curl -fsS --max-time 20 \
+                -H "Authorization: Bearer ${GH_TOKEN}" \
+                -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/${REPOSITORY}/commits/${SHA}" \
+                | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')"
+            fi
+            echo "▶ 按 commit 检出：$SHA"
+            git fetch --no-tags --depth=1 origin "$SHA"
+            git checkout --detach "$SHA"
+          else
+            echo "▶ 按 ref 检出：$TARGET_REF"
+            git fetch --no-tags --depth=1 origin "$TARGET_REF"
+            git checkout --detach FETCH_HEAD
+          fi
+          echo "✓ HEAD=$(git rev-parse HEAD)（$(git rev-parse --short=7 HEAD)）"
       - uses: actions/checkout@v4
+        if: github.event_name != 'workflow_dispatch'
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -97,16 +165,32 @@ jobs:
           node tools/check-release-manifest.mjs \
             --manifest "release/$VERSION/manifest.json" \
             --expected-sha "$EXPECTED_SHA"
-      - name: 读取发布包元数据
+      - name: 读取发布包元数据（commit 以 manifest 为准）
         id: meta
         run: |
           set -euo pipefail
           VERSION="$(tr -d '[:space:]' < VERSION)"
-          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
-          echo "artifact=site-$VERSION-$SHORT_SHA" >> "$GITHUB_OUTPUT"
-          echo "包版本：$VERSION，commit：$SHORT_SHA"
+          MANIFEST="release/$VERSION/manifest.json"
+          test -s "$MANIFEST"
+          MANIFEST_VERSION="$(node -e 'const fs=require("fs"); const m=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); process.stdout.write(String(m.version || ""));' "$MANIFEST")"
+          MANIFEST_SHORT_SHA="$(node -e 'const fs=require("fs"); const m=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); process.stdout.write(String(m.git_commit_short || ""));' "$MANIFEST")"
+          GIT_SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          if [ "$MANIFEST_VERSION" != "$VERSION" ]; then
+            echo "::error::manifest.version=${MANIFEST_VERSION} 与 VERSION=${VERSION} 不一致"
+            exit 1
+          fi
+          if ! [[ "$MANIFEST_SHORT_SHA" =~ ^[0-9a-f]{7,40}$ ]]; then
+            echo "::error::manifest.git_commit_short 非法：${MANIFEST_SHORT_SHA:-（空）}"
+            exit 1
+          fi
+          if [ "$MANIFEST_SHORT_SHA" != "$GIT_SHORT_SHA" ]; then
+            echo "::error::manifest.commit=${MANIFEST_SHORT_SHA} 与检出 HEAD=${GIT_SHORT_SHA} 不一致"
+            exit 1
+          fi
+          echo "version=$MANIFEST_VERSION" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$MANIFEST_SHORT_SHA" >> "$GITHUB_OUTPUT"
+          echo "artifact=site-$MANIFEST_VERSION-$MANIFEST_SHORT_SHA" >> "$GITHUB_OUTPUT"
+          echo "包版本：$MANIFEST_VERSION，commit：$MANIFEST_SHORT_SHA（manifest）"
       - name: 校验发布包存在且 SHA256SUMS 自校验通过
         run: |
           set -euo pipefail
@@ -177,7 +261,8 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="$(tr -d '[:space:]' < VERSION)"
-          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          MANIFEST="release/$VERSION/manifest.json"
+          SHORT_SHA="$(node -e 'const fs=require("fs"); const m=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); process.stdout.write(String(m.git_commit_short || ""));' "$MANIFEST")"
           PAGES_DIR="$RUNNER_TEMP/gh-pages"
           REPO_URL="https://x-access-token:${GH_TOKEN}@github.com/${REPOSITORY}.git"
           rm -rf "$PAGES_DIR"
@@ -208,12 +293,15 @@ jobs:
           echo "✓ 已推送 gh-pages：v${VERSION} ${SHORT_SHA}"
 
       # Pages 构建是异步的；用带时间戳的 URL 绕过 CDN 缓存，最多 3 次。
-      - name: 断言 Pages 线上 health.json 与本次 CI 一致
+      # 期望值必须来自发布包 manifest，而不是触发 workflow 的分支 HEAD。
+      - name: 断言 Pages 线上 health.json 与发布包 manifest 一致
         env:
-          EXPECTED_VERSION: ${{ steps.meta.outputs.version }}
-          EXPECTED_SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+          MANIFEST: release/${{ steps.meta.outputs.version }}/manifest.json
         run: |
           set -euo pipefail
+          EXPECTED_VERSION="$(node -e 'const fs=require("fs"); const m=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); process.stdout.write(String(m.version || ""));' "$MANIFEST")"
+          EXPECTED_SHORT_SHA="$(node -e 'const fs=require("fs"); const m=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); process.stdout.write(String(m.git_commit_short || ""));' "$MANIFEST")"
+          echo "期望（manifest）：version=${EXPECTED_VERSION}，commit=${EXPECTED_SHORT_SHA}"
           URL='https://pixian5.github.io/game1/health.json'
           for attempt in 1 2 3; do
             echo "第 ${attempt}/3 次检查：${URL}"
@@ -234,5 +322,5 @@ jobs:
               sleep 20
             fi
           done
-          echo "::error::Pages health.json 在 3 次重试后仍未与本次 CI 对齐"
+          echo "::error::Pages health.json 在 3 次重试后仍未与发布包 manifest 对齐"
           exit 1

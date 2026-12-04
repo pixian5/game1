@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.75**（本地构建，未部署；正式线上仍 v0.9.62；GitHub Pages 预览 0.9.74；版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.76**（本地构建；正式线上仍 v0.9.62；GitHub Pages 预览 0.9.76；版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -18,7 +18,7 @@
 | 入口 | 地址 | 说明 |
 |---|---|---|
 | Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上 **v0.9.62**（`/VERSION` 200、与 `/api/health` 一致、database ok）；0.9.62 已部署 13 静态 + server（14/14），SW `neon-heart-v0.9.62` 已清旧 cache；服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`） |
-| GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；无 Functions / `_headers`，限制见 [部署清单](docs/部署清单.md) |
+| GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
 | 抱脸 Space | https://xbzsb-neon-heart.static.hf.space/index.html | 纯静态，**v0.9.0**，令牌失效待重签 |
 | 自有服务器 `uw` / `ue.sbbz.tech` | — | **2026-11-28 已由用户删除**，不再作为部署或备份目标 |
 
@@ -127,7 +127,11 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
-v0.9.75（文档固化，未部署）：把 GitHub Pages 预览限制写入 [部署清单](docs/部署清单.md)，并新增 [正式部署迁移选项](docs/20261205-0530-正式部署迁移选项-豆包.md)，只列 A/B/C 的登录、域名、成本与 headers 阻塞点；README 的下一步统一指向该文档。**未部署、未改 DNS，正式线上仍 v0.9.62。**
+v0.9.76（CI 手动发布）：`precheck.yml` 的手动入口支持 commit SHA（短 SHA 先经 GitHub API 解析），不再要求同名分支；`meta` 与 Pages health 断言改为读取发布包 manifest 的 `version` / `git_commit_short`，gh-pages 提交说明也使用 manifest commit。本轮用 `ref=883d1c5` 与 `ref=main` 两次手动 run 验收，最终 gh-pages 应为 0.9.76 / 当前 main。**未改 DNS、未动 Cloudflare、未新增 secret；正式线上仍 v0.9.62。**
+
+👉 当前进度详情：[docs/20261205-0557-当前开发进度-豆包.md](docs/20261205-0557-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-0557-下一步待实现-豆包.md) · [本轮报告](docs/20261205-0557-手动发布按commit-豆包.md) · [部署清单](docs/部署清单.md)
+
+v0.9.75（文档固化，已发预览）：把 GitHub Pages 预览限制写入 [部署清单](docs/部署清单.md)，并新增 [正式部署迁移选项](docs/20261205-0530-正式部署迁移选项-豆包.md)，只列 A/B/C 的登录、域名、成本与 headers 阻塞点；GitHub Pages 曾以 `883d1c5` 发布 0.9.75。**未改 DNS，正式线上仍 v0.9.62。**
 
 👉 下一步待实现：[docs/20261205-0530-正式部署迁移选项-豆包.md](docs/20261205-0530-正式部署迁移选项-豆包.md)（三选一决策材料；本轮不执行）
 

@@ -6,11 +6,11 @@
  * 用法：
  *   node tools/check-release-manifest.mjs \
  *     --manifest release/0.9.72/manifest.json \
- *     --expected-sha "$GITHUB_SHA"
+ *     --expected-sha "$(git rev-parse HEAD)"
  *
  * 规则：
  *   - manifest.git_dirty 必须是布尔 false；
- *   - manifest.git_commit_short 必须等于 expected SHA 的前 7 位；
+ *   - manifest.git_commit_short 必须等于当前检出 HEAD（expected SHA）的前 7 位；
  *   - 任一条不满足都退出 1，并同时打印 manifest 与期望两侧的值。
  */
 import fs from 'node:fs';
@@ -55,7 +55,7 @@ if (actualDirty !== false) {
   problems.push(`  两侧值：manifest.git_dirty=${JSON.stringify(actualDirty)} / 期望=false`);
 }
 if (actualShort !== expectedShort) {
-  problems.push(`✗ git_commit_short 必须等于 github.sha 前 7 位`);
+  problems.push(`✗ git_commit_short 必须等于期望 SHA 前 7 位`);
   problems.push(`  两侧值：manifest.git_commit_short=${JSON.stringify(actualShort)} / 期望=${JSON.stringify(expectedShort)}`);
 }
 
