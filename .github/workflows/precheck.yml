@@ -324,3 +324,22 @@ jobs:
           done
           echo "::error::Pages health.json 在 3 次重试后仍未与发布包 manifest 对齐"
           exit 1
+
+      # 工具从 workflow commit 取，而不是目标 commit；这样手动发历史 commit 时
+      # 即使旧提交还没有 tools/check-preview-assets.mjs，也能执行资源检查。
+      - name: 准备预览资源检查工具（取自 workflow commit）
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .preview-tools
+          fetch-depth: 1
+
+      - name: 断言预览站入口资源全部 200
+        env:
+          PREVIEW_BASE_URL: https://pixian5.github.io/game1/
+        run: |
+          set -euo pipefail
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          node .preview-tools/tools/check-preview-assets.mjs \
+            --manifest "release/$VERSION/manifest.json" \
+            --base "$PREVIEW_BASE_URL"
