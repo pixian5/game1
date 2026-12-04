@@ -84,11 +84,34 @@ jobs:
 
       # 演练只消费刚上传的 artifact 与仓库内固定的 0.9.70 回滚包，
       # 不执行 npm run build / build:release，避免把“重新构建”混进部署演练。
-      - name: 下载刚上传的发布包（演练复用）
-        uses: actions/download-artifact@v4
-        with:
-          name: ${{ steps.meta.outputs.artifact }}
-          path: ${{ runner.temp }}/rehearsal/${{ steps.meta.outputs.version }}
+      - name: 下载刚上传的发布包（演练复用；带就绪重试）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ARTIFACT="${{ steps.meta.outputs.artifact }}"
+          OUT="$RUNNER_TEMP/rehearsal/${{ steps.meta.outputs.version }}"
+          mkdir -p "$OUT"
+          for attempt in $(seq 1 12); do
+            ID="$(curl -fsS --max-time 20 \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?per_page=100" \
+              | python3 -c 'import json,sys; print(next((str(a["id"]) for a in json.load(sys.stdin).get("artifacts", []) if a.get("name") == sys.argv[1] and not a.get("expired")), ""))' "$ARTIFACT")"
+            if [ -n "$ID" ] && curl -fL --max-time 120 --retry 3 --retry-all-errors \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$ID/zip" \
+              -o "$RUNNER_TEMP/artifact.zip"; then
+              unzip -q "$RUNNER_TEMP/artifact.zip" -d "$OUT"
+              echo "已下载 artifact：$ARTIFACT（id=$ID）"
+              exit 0
+            fi
+            echo "artifact 尚未就绪，重试 $attempt/12"
+            sleep 5
+          done
+          echo "::error::无法下载 artifact：$ARTIFACT"
+          exit 1
 
       - name: 放入 0.9.70 回滚包（固定 fixture，不重新 build）
         run: |
