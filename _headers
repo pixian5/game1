@@ -1,4 +1,4 @@
-# Cloudflare Pages 响应头（构建时复制到 dist/_headers）
+# Cloudflare Pages 响应头（构建时复制到 dist/_headers；hashed bundle 规则由 build_bundle.mjs 追加）
 # 规则按下列顺序应用；同一 header 不要在宽泛规则和窄规则里重复设置 Cache-Control，
 # 否则 Pages 会把两个值用逗号拼在一起，产生冲突。
 #

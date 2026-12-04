@@ -84,6 +84,10 @@ function main() {
 
   const files = listFiles(DIST);
   const totalBytes = files.reduce((sum, rel) => sum + fs.statSync(path.join(DIST, rel)).size, 0);
+  const hashedFiles = files.filter(rel => /^bundle\.[0-9a-f]{8}\.js$/.test(rel));
+  if (hashedFiles.length !== 1) fail(`dist 内容哈希 bundle 数量异常：期望 1，实际 ${hashedFiles.length}（${hashedFiles.join(', ') || '无'}）`);
+  if (!files.includes('bundle.js')) fail('dist 缺少 bundle.js 兼容副本');
+  const bundleSha8 = hashedFiles[0].slice('bundle.'.length, -'.js'.length);
   const commit = gitOutput(['rev-parse', 'HEAD']) || 'unknown';
   const shortCommit = gitOutput(['rev-parse', '--short=7', 'HEAD']) || 'unknown';
   const dirty = gitOutput(['status', '--porcelain']);
@@ -109,6 +113,8 @@ function main() {
     git_commit: commit,
     git_commit_short: shortCommit,
     git_dirty: dirty !== null && dirty.length > 0,
+    hashed_files: hashedFiles,
+    bundle_sha8: bundleSha8,
     file_count: files.length,
     total_bytes: totalBytes,
     build_time: buildTime,
@@ -134,6 +140,7 @@ function main() {
 
   console.log(`✓ release/${version}/${archiveName}（${archiveBytes} 字节，sha256=${archiveSha}）`);
   console.log(`✓ release/${version}/manifest.json（版本 ${version}，commit ${shortCommit}，${files.length} 个文件，${totalBytes} 字节）`);
+  console.log(`✓ hashed_files=${hashedFiles.length}：${hashedFiles.join(', ')}（bundle_sha8=${bundleSha8}）`);
   console.log(`✓ release/${version}/SHA256SUMS`);
   console.log(`\n核对：cd release/${version} && sha256sum -c SHA256SUMS`);
 }

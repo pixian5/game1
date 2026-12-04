@@ -14,6 +14,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const DIST = path.join(ROOT, 'dist');
 const BUDGETS = JSON.parse(fs.readFileSync(path.join(ROOT, 'perf-budgets.json'), 'utf8'));
+// 0.9.78：入口使用 bundle.<sha8>.js；bundle.js 仍保留为同内容兼容副本。
+const CORE_BUNDLE_RE = /(^|\/)bundle(?:\.[0-9a-f]{8})?\.js$/;
 
 function uniqueLocalUrls(html, regex){
   const urls = new Set();
@@ -60,8 +62,8 @@ export function checkFirstScreenBudget(){
     if(!scripts.includes(preload)) warnings.push(`preload ${preload} 没有对应的首屏 script，可能产生额外请求`);
   }
   // v0.9.60：bundle 必须在 <head> 预加载，才能与 HTML 下载并行；只写 modulepreload 不够。
-  if(!preloads.includes('bundle.js')) errors.push('index.html 缺少 bundle.js 的 head preload，首屏会退化为串行下载');
-  const coreScripts = scripts.filter(src => /(^|\/)bundle\.js$/.test(src));
+  if(!preloads.some(p => CORE_BUNDLE_RE.test(p))) errors.push('index.html 缺少 bundle/bundle.<sha8>.js 的 head preload，首屏会退化为串行下载');
+  const coreScripts = scripts.filter(src => CORE_BUNDLE_RE.test(src));
   if(coreScripts.length !== 1) errors.push(`首屏 core script 应恰好 1 个，实际 ${coreScripts.length} 个：${scripts.join(', ')}`);
 
   if(coreBytes > maxCoreBytes) errors.push(`首屏 core ${coreBytes}B 超过上限 ${maxCoreBytes}B（500KB）`);

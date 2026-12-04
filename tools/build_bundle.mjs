@@ -12,10 +12,11 @@
  *          - account：账号与云存档（设置页内嵌）。
  *          chunk 由 core 顶部注入的 __neonEnsureApp 在打开对应 App 前按需加载；
  *          modulepreload 只提示首屏 core，不预取路由 chunk，避免把懒加载又拉回首屏。
- * 产物：dist/index.html、dist/bundle.js、dist/chunks/*.js、dist/i18n/en-US.bundle.js、dist/sw.js。
+ * 产物：dist/index.html、dist/bundle.<sha8>.js、dist/bundle.js（兼容副本）、dist/chunks/*.js、dist/i18n/en-US.bundle.js、dist/sw.js。
  * 用法：node tools/build_bundle.mjs   （CI 与 deploy.sh 调用）
  */
 'use strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -335,6 +336,11 @@ window.AudioSys = window.AudioSys || {
 };
 `;
 const bundle = minifyJs(loader + audioStub + mergeScripts('bundle', coreSrcs), 'bundle');
+// v0.9.78：内容哈希文件名。sha8 取产物字节 sha256 前 8 位；同时保留 bundle.js
+// 同内容副本，避免旧 SW 缓存或外部引用直接 404。
+const bundleSha8 = crypto.createHash('sha256').update(Buffer.from(bundle, 'utf8')).digest('hex').slice(0, 8);
+const bundleName = `bundle.${bundleSha8}.js`;
+fs.writeFileSync(path.join(OUT, bundleName), bundle);
 fs.writeFileSync(path.join(OUT, 'bundle.js'), bundle);
 
 // 写路由 chunk；chunk 之间的加载顺序由 loader 控制，但每个 chunk 内部严格按 index.html 原顺序合并。
@@ -350,15 +356,16 @@ const lastTag = `<script src="${srcs[srcs.length - 1]}?v=${VERSION}"></script>`;
 const i1 = html.indexOf(firstTag);
 const i2 = html.indexOf(lastTag) + lastTag.length;
 if (i1 < 0 || i2 <= i1) throw new Error('script 标签定位失败');
+const bundleUrl = `${bundleName}?v=${VERSION}`;
 let distHtml = html.slice(0, i1)
-  + `<script src="bundle.js?v=${VERSION}" crossorigin></script>`
+  + `<script src="${bundleUrl}" crossorigin></script>`
   + html.slice(i2);
 // v0.9.60：把 bundle 预加载放到 <head> 最前，让 158KB 的 core 与 HTML 下载并行；
 // 原来的 modulepreload 在 </body> 前，发现得太晚，无法缩短关键路径。
 const headOpen = distHtml.indexOf('<head>');
 if(headOpen < 0) throw new Error('index.html 缺少 <head>');
 distHtml = distHtml.slice(0, headOpen + '<head>'.length)
-  + `\n<link rel="preload" as="script" href="bundle.js?v=${VERSION}" crossorigin fetchpriority="high">`
+  + `\n<link rel="preload" as="script" href="${bundleUrl}" crossorigin fetchpriority="high">`
   + distHtml.slice(headOpen + '<head>'.length);
 // v0.9.59：把首屏样式内联进 index，去掉 style.css 这一个关键请求。
 // 公网首访里 style TTFB 714ms 是独立往返；内联后 HTML 稍大，但省掉整段往返，首访净收益约 700ms。
@@ -407,9 +414,10 @@ const anchorLine = swLines.findIndex(l => l.includes("style.css"));
 if (anchorLine < 0) throw new Error('sw.js 中未找到 style.css 锚点');
 const precacheChunkLines = Object.keys(CHUNK_DEFS).map(name => `  './chunks/${name}.js',`);
 const precacheLazyLines = [...LAZY_SRCS].map(src => `  './${src}',`);
-swLines.splice(anchorLine, 0, "  './bundle.js',", ...precacheChunkLines, ...precacheLazyLines);
+// 同时预缓存 hashed 文件与 legacy 副本：新页面用 hashed，旧缓存/外部引用仍可用 bundle.js。
+swLines.splice(anchorLine, 0, `  './${bundleName}',`, "  './bundle.js',", ...precacheChunkLines, ...precacheLazyLines);
 const swDist = swLines.join('\n').replace(/neon-heart-v[\d.]+/, `neon-heart-v${VERSION}`);
-if (!swDist.includes("./bundle.js") || !swDist.includes("./chunks/life.js") || !swDist.includes("./audio.js") || !swDist.includes("./debug.js") || swDist === sw) throw new Error('sw.js 预缓存清单替换失败');
+if (!swDist.includes(`./${bundleName}`) || !swDist.includes("./bundle.js") || !swDist.includes("./chunks/life.js") || !swDist.includes("./audio.js") || !swDist.includes("./debug.js") || swDist === sw) throw new Error('sw.js 预缓存清单替换失败');
 fs.writeFileSync(path.join(OUT, 'sw.js'), swDist);
 
 // 4) 其余静态资产原样复制
@@ -433,6 +441,9 @@ for (const f of ['manifest.json', 'manifest-en.json', 'privacy.html', 'privacy-e
     fs.writeFileSync(outFile, replaced);
   }
 }
+// 内容哈希文件必须走 immutable 长缓存；_headers 无法写通配符（静态预检会拒绝
+// /bundle.*.js 这种星号位置），所以构建时把本次精确文件名追加到 dist/_headers。
+fs.appendFileSync(path.join(OUT, '_headers'), `\n/${bundleName}\n  Cache-Control: public, max-age=31536000, immutable\n`);
 // 分享卡片、robots、sitemap 必须使用同一个站点 origin，避免迁移后一半新域名一半旧域名。
 for (const f of ['robots.txt', 'sitemap.xml']) {
   if (!fs.readFileSync(path.join(OUT, f), 'utf8').includes(SITE_ORIGIN)) throw new Error(`${f} 未注入 SITE_ORIGIN`);
@@ -452,7 +463,8 @@ fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
 
 // 5) 产物报告
 const size = p => (fs.statSync(path.join(OUT, p)).size / 1024).toFixed(0);
-console.log(`✓ dist/bundle.js ${size('bundle.js')}KB（core ${coreSrcs.length} 源文件）`);
+console.log(`✓ dist/${bundleName} ${size(bundleName)}KB（core ${coreSrcs.length} 源文件，sha256=${bundleSha8}）`);
+console.log(`✓ dist/bundle.js ${size('bundle.js')}KB（同内容兼容副本）`);
 for (const name of Object.keys(CHUNK_DEFS)) {
   console.log(`✓ dist/chunks/${name}.js ${size(`chunks/${name}.js`)}KB（${CHUNK_DEFS[name].length} 源文件）`);
 }
