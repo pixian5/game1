@@ -32,3 +32,51 @@ jobs:
       # 不依赖固定 8788；因此 GitHub Actions 不需要预启动本地服务。
       - name: 部署前总检（版本/lint/preflight/头一致性 selftest）
         run: npm run deploy:precheck
+
+  # 发布包只在 main push 产出；PR 仍只跑上面的 precheck。
+  # 这里用目标站点 origin 重新构建，避免把 precheck 的占位域名封进可下载包。
+  release:
+    needs: precheck
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: 安装依赖
+        run: npm ci --no-audit --no-fund
+      - name: 构建 dist（发布用 SITE_ORIGIN）
+        env:
+          SITE_ORIGIN: "${{ vars.SITE_ORIGIN || 'https://neon.sbbz.tech' }}"
+        run: npm run build
+      - name: 生成发布包（内部再次强制 precheck）
+        run: npm run build:release
+      - name: 读取发布包元数据
+        id: meta
+        run: |
+          set -euo pipefail
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
+          echo "artifact=site-$VERSION-$SHORT_SHA" >> "$GITHUB_OUTPUT"
+          echo "包版本：$VERSION，commit：$SHORT_SHA"
+      - name: 校验发布包存在且 SHA256SUMS 自校验通过
+        run: |
+          set -euo pipefail
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          DIR="release/$VERSION"
+          test -s "$DIR/site.tar.gz"
+          test -s "$DIR/manifest.json"
+          test -s "$DIR/SHA256SUMS"
+          (cd "$DIR" && sha256sum -c SHA256SUMS)
+      - name: 上传发布包
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.artifact }}
+          path: release/${{ steps.meta.outputs.version }}/*
+          if-no-files-found: error
+          retention-days: 30

@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.70**（本地构建，未部署；线上仍 v0.9.62；版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.71**（本地构建，未部署；线上仍 v0.9.62；版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -125,6 +125,10 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+v0.9.71（CI 发布包，本地构建未部署）：`precheck.yml` 新增 `release` job，仅在 push `main` 时运行；用目标 `SITE_ORIGIN` 重建 dist（避免把 precheck 占位域名封进包），再跑 `npm run build:release`、`sha256sum -c SHA256SUMS`，最后用 `actions/upload-artifact@v4` 上传 `release/<版本>/*`，命名 `site-<版本>-<short_sha>`。PR 仍只跑原 precheck job，不产出 artifact。**未部署、未上传 Cloudflare、未改 DNS，线上仍 0.9.62。**
+
+👉 当前进度详情：[docs/20261205-0243-当前开发进度-豆包.md](docs/20261205-0243-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-0243-下一步待实现-豆包.md) · [本轮报告](docs/20261205-0243-v0.9.71-CI发布包-豆包.md) · [部署清单](docs/部署清单.md) · [上一份 0.9.70](docs/20261205-0230-当前开发进度-豆包.md)
 
 v0.9.70（可核对发布包，本地构建未部署）：新增 `tools/build-release.mjs` 与 `npm run build:release`。打包前强制跑 `npm run deploy:precheck`，失败不创建 release 文件；成功后产出 `release/<版本>/site.tar.gz`（归档根目录即 dist 内容）、`manifest.json`（版本、git commit、文件数、总字节、构建时间、归档大小/SHA256）、`SHA256SUMS`（归档 + manifest 双校验）。本机正向产出 76 个文件、4325420 字节、归档 3325802 字节；负向把 `dist/VERSION` 改成 0.9.69 后拒绝出包，退出码 **1**，且 `release/0.9.70` 不存在。**未部署、未上传、未改 DNS，线上仍 0.9.62。**
 
