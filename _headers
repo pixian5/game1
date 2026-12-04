@@ -29,6 +29,10 @@
 /VERSION
   Cache-Control: no-store
 
+# 纯静态托管的版本探针；Pages 不读本文件，但 Cloudflare 静态预览应保持不缓存。
+/health.json
+  Cache-Control: no-store
+
 # API 不存在时由静态站返回 404；保证错误响应也不被缓存。
 /api/*
   Cache-Control: no-store
