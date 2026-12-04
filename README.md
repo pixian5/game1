@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.64**（本地构建，未部署；线上仍 v0.9.62；版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.65**（本地构建，未部署；线上仍 v0.9.62；版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -126,11 +126,15 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
+v0.9.65（Functions 安全头 + 404 noindex，本地构建未部署）：`functions/api/health.js` 不再依赖 Pages `_headers`，自行返回 HSTS、X-Content-Type-Options、Referrer-Policy、X-Frame-Options、CSP `frame-ancestors 'none'`、Permissions-Policy、`X-Robots-Tag: noindex` 共 7 个头；新增 `functions/_middleware.js` 对最终 404 响应补 `X-Robots-Tag: noindex`，保留状态码与 `dist/404.html` 正文，不兜底成首页；`_headers` 的 `/404.html` 同步补 noindex。`check:static-preflight` 透传真实 Function 响应头并新增 7 项安全头断言，**37/37 通过**；静态账号金丝雀 4/4、lint 通过。**未部署、未改 DNS，线上仍 0.9.62。**
+
+👉 当前进度详情：[docs/20261204-2155-当前开发进度-豆包.md](docs/20261204-2155-当前开发进度-豆包.md) · [下一步待实现](docs/20261204-2155-下一步待实现-豆包.md) · [本轮报告](docs/20261204-2155-v0.9.65-Functions安全头与404-noindex-豆包.md) · [上一份 0.9.64](docs/20261204-1544-当前开发进度-豆包.md)
+
 v0.9.64（纯静态模式账号探测修正，本地构建未部署）：新增 `functions/api/health.js`，纯静态 Pages 下 `/api/health` 返回 `{service:'neon-static',mode:'static',version}`，不再 404；`pwa.js` 只在 `neon-account` 时开启错误上报，`ui/25_account.js` 对 `neon-static` 渲染“账号服务未启用”禁用卡片，不请求 `/api/auth/me`、不显示登录表单；未知 service 按不可用处理。`check:static-preflight` 改为直接执行真实 Functions health，断言 service 合法、mode/version 正确、其余 `/api/*` 仍 404，**30 项 HTTP 断言 + 6 个前置守卫**；新增 `check:static-account-mode` 用本地假静态服务验证禁用态与“不上报错误”，4 项通过。linter、版本、UI、PWA、首屏预算均过；账号 E2E 的 `slot2` 清理断言在基线 `3a0a7e5` 同样失败，属既有问题。**未部署、未切 DNS，线上仍 0.9.62。**
 
 补充（2026-12-04 21:42）：`wrangler pages dev dist --port 8788` 本地模拟通过——`/api/health`=`neon-static/static/0.9.64`，账号入口禁用、无 `/api/auth/me`、0 console error；发现 Functions 响应不套 `_headers`、`/VERSION` 为 `application/octet-stream`、404 走 `dist/404.html`。详见 [Pages dev 本地模拟验证](docs/20261204-2142-Pages-dev本地模拟验证-豆包.md)。
 
-👉 当前进度详情：[docs/20261204-1544-当前开发进度-豆包.md](docs/20261204-1544-当前开发进度-豆包.md) · [下一步待实现](docs/20261204-1544-下一步待实现-豆包.md) · [本轮报告](docs/20261204-1544-v0.9.64-纯静态模式账号探测-豆包.md) · [上一份 0.9.63](docs/20261204-1444-当前开发进度-豆包.md)
+👉 v0.9.64 进度详情：[docs/20261204-1544-当前开发进度-豆包.md](docs/20261204-1544-当前开发进度-豆包.md) · [下一步待实现](docs/20261204-1544-下一步待实现-豆包.md) · [本轮报告](docs/20261204-1544-v0.9.64-纯静态模式账号探测-豆包.md) · [上一份 0.9.63](docs/20261204-1444-当前开发进度-豆包.md)
 
 v0.9.63（Cloudflare Pages 迁移前置产物，本地构建未部署）：新增 `dist/VERSION`、`dist/_headers`、`dist/_redirects`、`dist/404.html`；OG/Twitter/robots/sitemap 的域名统一由 `SITE_ORIGIN` 注入（默认当前 Instabox，正式域名用 `SITE_ORIGIN=https://<域名> npm run build`）。`_redirects` 因 Cloudflare 不支持 404 rewrite，改用默认 404 + `404.html`，并明确禁止 SPA 兜底。新增 `npm run check:static-preflight`：首页 200、`/api/health` **404**、bundle/style/OG 缓存头 7 天、`/VERSION` no-store、robots/sitemap 无旧域名，**26/26 通过**；CI 已接入 `first-screen-budget.yml`（`npm ci` → build → 静态预检），缺 VERSION/_headers/404 或 `/api/*` 被 SPA 兜底会红；`check:version`、lint、check:ui、check:pwa、check:security 均通过。**未部署、未切 DNS，线上仍 0.9.62。**
 

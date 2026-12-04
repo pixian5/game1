@@ -23,6 +23,7 @@
 
 /404.html
   Cache-Control: no-cache
+  X-Robots-Tag: noindex
 
 # 版本接口不缓存。
 /VERSION

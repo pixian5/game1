@@ -189,7 +189,9 @@ const server = http.createServer((req, res) => {
     // Pages Functions 先于静态资源/重写执行：/api/health 是静态模式探针，
     // 即使有人误加 `/* /index.html 200`，也不能让它变成首页 HTML。
     if (pathname === '/api/health') {
+      // 直接沿用真实 Function 返回的响应头，预检不能只复制 body 而漏掉 v0.9.65 的安全头。
       return send(res, staticHealth.status, staticHealth.body, {
+        ...staticHealth.headers,
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': 'no-store',
       });
@@ -266,6 +268,21 @@ try {
   check('/api/health service 合法', !!health && ['neon-account', 'neon-static'].includes(health.service), health && health.service);
   check('/api/health 静态模式与版本', !!health && health.mode === 'static' && health.version === version, health && `mode=${health.mode} version=${health.version}`);
   check('/api/health 不返回首页 HTML', !api.body.includes('<title>霓虹心事'), `HTTP ${api.res.status}`);
+
+  // v0.9.65：Pages 的 _headers 不作用于 Functions，安全头必须由 Function 自己返回。
+  const healthSecurityHeaders = [
+    ['strict-transport-security', 'max-age=31536000'],
+    ['x-content-type-options', 'nosniff'],
+    ['referrer-policy', 'strict-origin-when-cross-origin'],
+    ['x-frame-options', 'DENY'],
+    ['content-security-policy', "frame-ancestors 'none'"],
+    ['permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()'],
+    ['x-robots-tag', 'noindex'],
+  ];
+  for (const [name, expected] of healthSecurityHeaders) {
+    const actual = api.res.headers.get(name);
+    check(`/api/health 安全头 ${name}`, actual === expected, actual || '缺失');
+  }
 
   const accountApi = await get('/api/account/sessions');
   check('/api/account/* 明确 404（不被 SPA 兜底）', accountApi.res.status === 404 && accountApi.body.includes('这扇门后面没有房间'), `HTTP ${accountApi.res.status}`);
