@@ -27,6 +27,40 @@ function fail(message) {
   console.error(`✗ ${message}`);
 }
 
+// 0) 部署清单与最新进度文档必须存在且非空；缺文档直接失败。
+const docsProblems = [];
+const checklistPath = path.join(ROOT, 'docs', '部署清单.md');
+if (!fs.existsSync(checklistPath)) {
+  docsProblems.push('docs/部署清单.md 缺失');
+} else if (fs.statSync(checklistPath).size === 0) {
+  docsProblems.push('docs/部署清单.md 为空');
+}
+
+let latestProgress = null;
+const docsDir = path.join(ROOT, 'docs');
+if (!fs.existsSync(docsDir)) {
+  docsProblems.push('docs/ 目录缺失');
+} else {
+  const progressFiles = fs.readdirSync(docsDir)
+    .filter(name => /^\d{8}-\d{4}-当前开发进度-.+\.md$/.test(name))
+    .sort();
+  latestProgress = progressFiles.at(-1) || null;
+  if (!latestProgress) {
+    docsProblems.push('docs/ 下没有“当前开发进度”文档');
+  } else {
+    const progressPath = path.join(docsDir, latestProgress);
+    if (fs.statSync(progressPath).size === 0) docsProblems.push(`docs/${latestProgress} 为空`);
+  }
+}
+
+if (docsProblems.length) {
+  for (const problem of docsProblems) fail(`部署文档检查：${problem}`);
+  console.error(`\n✗ 部署前总检失败 ${docsProblems.length} 项：部署文档`);
+  process.exit(1);
+}
+
+console.log(`✓ 部署文档存在：docs/部署清单.md、docs/${latestProgress}`);
+
 // 1) package.json / 根 VERSION / dist/VERSION 三处必须一致。
 const rootVersion = readVersion('VERSION');
 const distVersion = readVersion('dist/VERSION');
@@ -45,8 +79,9 @@ if (!fs.existsSync(functionsDir)) {
   const files = fs.readdirSync(functionsDir, { recursive: true })
     .filter(name => String(name).endsWith('.js'));
   for (const rel of files) {
+    const relPosix = String(rel).split(path.sep).join('/');
     const source = fs.readFileSync(path.join(functionsDir, rel), 'utf8');
-    if (rel.endsWith(path.join('api', 'health.js')) && source.includes("new URL('/VERSION'")) {
+    if (relPosix === 'api/health.js' && source.includes("new URL('/VERSION'")) {
       healthReadsVersion = true;
     }
     for (const match of source.matchAll(/version\s*:\s*['"](\d+\.\d+\.\d+)['"]/g)) {

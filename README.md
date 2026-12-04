@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.67**（本地构建，未部署；线上仍 v0.9.62；版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.68**（本地构建，未部署；线上仍 v0.9.62；版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -125,6 +125,10 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+v0.9.68（precheck 接入 CI，本地构建未部署）：新增 `.github/workflows/precheck.yml`，push main / PR 自动 `npm ci` → `SITE_ORIGIN=https://precheck.invalid npm run build` → `npm run deploy:precheck`。precheck 新增部署文档门：`docs/部署清单.md` 与 `docs/` 最新“当前开发进度”必须存在且非空；缺文档直接退出 1。precheck 内部用 `127.0.0.1` 随机端口，不依赖固定 8788。**未部署、未改 DNS，线上仍 0.9.62。**
+
+👉 当前进度详情：[docs/20261205-0139-当前开发进度-豆包.md](docs/20261205-0139-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-0139-下一步待实现-豆包.md) · [本轮报告](docs/20261205-0139-v0.9.68-precheck接入CI-豆包.md) · [部署清单](docs/部署清单.md) · [上一份 0.9.67](docs/20261205-0125-当前开发进度-豆包.md)
 
 v0.9.67（部署前总检，本地构建未部署）：新增 `npm run deploy:precheck`，版本门检查 `package.json` / 根 `VERSION` / `dist/VERSION` / `functions` 硬编码版本，再串行跑 lint、`check:version`、`check:static-preflight`（含头一致性正向）、`check-headers-parity --selftest`（两例负向）；任一失败非 0 并打印失败项。正向 **4/4**；负向把 `dist/VERSION` 改为 0.9.66 后退出 **1**，指名版本不一致。新增 [部署清单](docs/部署清单.md)：前置条件、命令顺序、线上版本/health 7 头/API 404/noindex/缓存头验证、Dashboard 回滚与旧 commit 重部署。**未部署、未改 DNS、未碰 Cloudflare 登录，线上仍 0.9.62。**
 

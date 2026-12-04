@@ -1,0 +1,34 @@
+name: deploy-precheck
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-precheck-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  precheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: 安装依赖
+        run: npm ci --no-audit --no-fund
+      - name: 构建 dist（SITE_ORIGIN 使用占位域名）
+        env:
+          SITE_ORIGIN: https://precheck.invalid
+        run: npm run build
+      # precheck 内部的 static-preflight 用 127.0.0.1 随机端口（listen(0)），
+      # 不依赖固定 8788；因此 GitHub Actions 不需要预启动本地服务。
+      - name: 部署前总检（版本/lint/preflight/头一致性 selftest）
+        run: npm run deploy:precheck
