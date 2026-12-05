@@ -143,9 +143,13 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
+v0.9.86 CI 接入发版终检（push main 自动跑）：在 `.github/workflows/precheck.yml` 的 `release` job 末尾、预览发布与入口资源检查之后，新增 `发版终检（release:ready，预览）` step，执行 `npm run release:ready -- --base https://pixian5.github.io/game1/`。失败即让 release job 红；把 `RELEASE READY` 行写入 `$GITHUB_STEP_SUMMARY`。YAML 已用 `python3 yaml.safe_load` 校验通过；真 run 结论见本轮回复。未改版本，线上 0.9.62 未动。
+
+👉 当前进度详情：[docs/20261205-2207-当前开发进度-豆包.md](docs/20261205-2207-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-2207-下一步待实现-豆包.md) · [本轮报告](docs/20261205-2207-0.9.86-CI接入发版终检-豆包.md) · [部署清单](docs/部署清单.md)
+
 v0.9.86 发版终检（一条命令收口，已本地实跑）：新增 `npm run release:ready`，串 `precheck --smoke` → 发布快照 → 快照逐文件校验 → 发布差异 9 条；任一步失败立即中断并打印失败步骤，全绿输出 `RELEASE READY | version 0.9.86 | files 77 | smoke 6/6 | diff 9/9`。默认用 gh-pages 预览跑 smoke；正式发版加 `--base <正式域名>/`。负例 `/nope/` 在 precheck 步骤 exit 1，后续步骤未执行。
 
-👉 当前进度详情：[docs/20261205-2129-当前开发进度-豆包.md](docs/20261205-2129-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-2129-下一步待实现-豆包.md) · [本轮报告](docs/20261205-2129-0.9.86一条终检-豆包.md) · [部署清单](docs/部署清单.md)
+👉 上一份进度详情：[docs/20261205-2129-当前开发进度-豆包.md](docs/20261205-2129-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-2129-下一步待实现-豆包.md) · [上一轮报告](docs/20261205-2129-0.9.86一条终检-豆包.md) · [部署清单](docs/部署清单.md)
 
 v0.9.86 发布链（部署后冒烟，已发布 gh-pages 预览）：新增 `npm run smoke -- --base <url>`，6 项检查首页 200、`VERSION` 与本地一致、`health.json` 可读且版本一致、SW 缓存版本一致、`style.css` 与哈希 bundle 均 200 且 content-type 正确；成功输出 `SMOKE OK 6/6 | base <url> | version <v>`，失败逐项打印并 exit 1。对 gh-pages 预览实跑通过；`deploy:precheck -- --smoke --base <url>` 可选追加第 11 项，默认仍为 10 项。负例 `/nope/` 退出 1（0/6）。
 

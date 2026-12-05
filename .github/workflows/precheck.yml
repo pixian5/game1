@@ -373,3 +373,26 @@ jobs:
           node .preview-tools/tools/check-preview-assets.mjs \
             --manifest "release/$VERSION/manifest.json" \
             --base "$PREVIEW_BASE_URL"
+
+      # 预览已确认发布后再跑发版终检：此时 smoke 检查的是本次刚发布的预览。
+      - name: 发版终检（release:ready，预览）
+        run: |
+          set -uo pipefail
+          LOG="$RUNNER_TEMP/release-ready.log"
+          npm run release:ready -- --base https://pixian5.github.io/game1/ 2>&1 | tee "$LOG"
+          STATUS=${PIPESTATUS[0]}
+          READY_LINE="$(grep -E '^RELEASE READY \| version ' "$LOG" | tail -n 1 || true)"
+          if [ -z "$READY_LINE" ]; then
+            READY_LINE="未找到 RELEASE READY 汇总行（退出码 ${STATUS}）"
+          fi
+          echo "结论：$READY_LINE"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo '### 发版终检（release:ready）'
+              echo ''
+              echo '```'
+              echo "$READY_LINE"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$STATUS"
