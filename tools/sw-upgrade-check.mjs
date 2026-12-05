@@ -129,21 +129,21 @@ async function startStatic(root, port, phase) {
     if (pathname === '/favicon.ico') {
       res.writeHead(204, { 'Cache-Control': 'no-store' });
       res.end();
-      log.push({ phase, method: req.method, path: pathname, status: 204 });
+      log.push({ at: Date.now(), phase, method: req.method, path: pathname, status: 204 });
       return;
     }
     const file = path.resolve(root, `.${pathname}`);
     if (file !== root && !file.startsWith(root + path.sep)) {
       res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Forbidden');
-      log.push({ phase, method: req.method, path: pathname, status: 403 });
+      log.push({ at: Date.now(), phase, method: req.method, path: pathname, status: 403 });
       return;
     }
     fs.readFile(file, (err, data) => {
       if (err) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('Not found');
-        log.push({ phase, method: req.method, path: pathname, status: 404 });
+        log.push({ at: Date.now(), phase, method: req.method, path: pathname, status: 404 });
         return;
       }
       const headers = {
@@ -154,7 +154,7 @@ async function startStatic(root, port, phase) {
       res.writeHead(200, headers);
       if (req.method === 'HEAD') res.end();
       else res.end(data);
-      log.push({ phase, method: req.method, path: pathname, status: 200 });
+      log.push({ at: Date.now(), phase, method: req.method, path: pathname, status: 200 });
     });
   });
   await new Promise((resolve, reject) => {
@@ -230,6 +230,8 @@ async function runOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) {
   const newPrecacheCount = precacheCount(newRoot);
   const oldLegacyInPrecache = oldSw.includes("'./bundle.js'");
   const newLegacyInPrecache = newSw.includes("'./bundle.js'");
+  const oldHasRollbackGuard = oldSw.includes('higherVersionCaches');
+  const newHasRollbackGuard = newSw.includes('higherVersionCaches');
 
   const oldSvc = await startStatic(oldRoot, 0, 'old');
   const fixedPort = oldSvc.port;
@@ -250,7 +252,7 @@ async function runOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) {
   const result = {
     run: runNo, oldVersion, newVersion, oldCacheName, newCacheName, oldHashed, newHashed,
     oldPrecacheCount, newPrecacheCount,
-    oldLegacyInPrecache, newLegacyInPrecache,
+    oldLegacyInPrecache, newLegacyInPrecache, oldHasRollbackGuard, newHasRollbackGuard,
     oldState: null, firstAfterSwitch: null, afterUpdate: null, finalState: null,
     oldLegacyRequests: [], newLegacyRequests: [], badResponses, pageErrors, requestFailures,
     takeoverMs: null, oldCacheCleared: null, indexUpdated: null, legacyAfterSwitch: null,
@@ -269,6 +271,9 @@ async function runOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) {
     }, { label: `旧 SW 缓存 ${oldCacheName} 与 legacy bundle`, timeout: 30000 });
     result.oldState = await pageState(page);
     result.oldLegacyRequests = countRequests(oldSvc.log, 'old', '/bundle.js').map(x => ({ status: x.status, method: x.method }));
+    result.oldServerRequests = oldSvc.log
+      .filter(x => ['/sw.js', '/index.html', '/bundle.js'].includes(x.path))
+      .map(x => ({ at: x.at, path: x.path, status: x.status }));
 
     // 2) 同一端口切到新版；浏览器上下文不新建，旧 SW 仍在控制。
     await stopStatic(oldSvc);
@@ -374,7 +379,8 @@ async function runRollbackOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) 
     run: runNo, oldVersion, newVersion, oldCacheName, newCacheName, oldHashed, newHashed,
     oldPrecacheCount, newPrecacheCount,
     oldLegacyInPrecache, newLegacyInPrecache,
-    newState: null, firstAfterSwitch: null, afterUpdate: null, finalState: null,
+    newState: null, firstAfterSwitch: null, afterUpdate: null, firstVisitState: null, finalState: null,
+    firstVisitMs: null, switchAt: null, timeline: [], oldServerRequests: [],
     newLegacyRequests: [], oldLegacyRequests: [], badResponses, pageErrors, requestFailures,
     takeoverMs: null, newCacheCleared: null, oldCachePresent: null,
     indexRolledBack: null, oldLegacyCached: null,
@@ -399,27 +405,37 @@ async function runRollbackOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) 
     phase.value = 'rollback';
     oldSvc = await startStatic(oldRoot, fixedPort, 'old');
     const switchAt = Date.now();
+    result.switchAt = switchAt;
+    result.timeline.push({ at: switchAt, label: '切回旧版静态根' });
     await page.goto(`${oldSvc.base}/index.html?rollback=${Date.now()}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
     result.firstAfterSwitch = await pageState(page);
+    result.timeline.push({ at: Date.now(), label: `首访返回：${result.firstAfterSwitch.version}` });
 
     // 主动触发更新检查，不能依赖浏览器恰好在导航时发现 sw.js 变了。
+    result.timeline.push({ at: Date.now(), label: '开始 registration.update()' });
     await page.evaluate(async () => {
       const registration = await navigator.serviceWorker.getRegistration();
       if (registration) await registration.update();
     }).catch(() => {});
+    result.timeline.push({ at: Date.now(), label: 'registration.update() 返回' });
     try {
       await waitFor(async () => {
         const keys = await page.evaluate(() => caches.keys());
         return keys.includes(oldCacheName) && !keys.includes(newCacheName) ? keys : null;
       }, { label: `旧 SW 接管并清理 ${newCacheName}`, timeout: 30000 });
       result.takeoverMs = Date.now() - switchAt;
+      result.timeline.push({ at: Date.now(), label: `旧 SW 接管完成：${result.takeoverMs} ms` });
     } catch (err) {
       // 不能把“新 SW 占着不换”吞成异常堆栈：保留现场，让结果表明确写出真实风险。
       result.takeoverMs = null;
+      result.timeline.push({ at: Date.now(), label: '旧 SW 接管超时' });
       result.anomalies.push(`旧 SW 未接管：${String(err && err.message || err).slice(0, 240)}`);
       result.suggestions.push('回滚前确认旧版 sw.js 的 CACHE_VERSION/字节内容确实变化；检查旧版 install/activate 是否失败，不能只靠浏览器自动更新。');
     }
     result.afterUpdate = await pageState(page);
+    result.firstVisitState = result.afterUpdate;
+    result.firstVisitMs = Date.now() - switchAt;
+    result.timeline.push({ at: Date.now(), label: `接管后未刷新首访：${result.firstVisitState.version}` });
 
     // 3) 重新导航，确认回滚后的首屏来自旧缓存，且没有请求旧版不存在的资源。
     await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -431,7 +447,10 @@ async function runRollbackOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) 
     result.indexRolledBack = result.finalState.version === oldVersion;
     result.oldLegacyCached = legacyPaths(result.finalState.cached).length > 0;
 
-    if (!result.indexRolledBack) result.anomalies.push(`回滚后最终 index 不是 ${oldVersion}，疑似新 SW 占位或旧 SW 未接管`);
+    if (result.firstVisitState?.version !== oldVersion) {
+      result.anomalies.push(`回滚后首访最终 index 仍为 ${result.firstVisitState?.version || '未知'}（期望 ${oldVersion}）；旧 SW 已接管但页面 DOM 未切换`);
+    }
+    if (!result.indexRolledBack) result.anomalies.push(`回滚后刷新后 index 不是 ${oldVersion}，疑似新 SW 占位或旧 SW 未接管`);
     if (!result.newCacheCleared) result.anomalies.push(`回滚后新缓存 ${newCacheName} 仍残留`);
     if (!result.oldCachePresent) result.anomalies.push(`回滚后旧缓存 ${oldCacheName} 未建立`);
     if (!result.oldLegacyCached) result.anomalies.push('回滚后旧缓存缺少 legacy bundle.js');
@@ -526,7 +545,8 @@ function printRollbackTable(result) {
     : '未接管/新缓存残留';
   const rows = [
     ['回滚前 index', result.newState?.version || '未知', '—', '否'],
-    ['回滚后 index', '—', `${result.finalState?.version || '未知'}（首访 ${result.firstAfterSwitch?.version || '未知'}）`, result.indexRolledBack ? '否' : '是'],
+    ['回滚后 index（刷新后）', '—', `${result.finalState?.version || '未知'}（首访 ${result.firstAfterSwitch?.version || '未知'}）`, result.indexRolledBack ? '否' : '是'],
+    ['首访最终 index（旧 SW 接管后）', '—', result.firstVisitState?.version || '未知', result.firstVisitState?.version === result.oldVersion ? '否' : '是'],
     ['旧 SW 接管', '—', takeover, result.oldCachePresent && result.newCacheCleared ? '否' : '是'],
     [`${result.newCacheName} 缓存`, result.newState ? '有' : '未知', newCacheAfter, result.newCacheCleared ? '否' : '是'],
     [`${result.oldCacheName} 缓存`, '—', oldCacheAfter, result.oldCachePresent ? '否' : '是'],
@@ -535,14 +555,26 @@ function printRollbackTable(result) {
     ['PRECACHE 项数（旧 / 新）', String(result.oldPrecacheCount), String(result.newPrecacheCount), '否'],
     ['旧版缓存 legacy', result.oldLegacyInPrecache ? '有' : '无', result.oldLegacyCached ? '已缓存' : '缺失', result.oldLegacyCached ? '否' : '是'],
     ['旧 SW 接管耗时', '—', result.takeoverMs == null ? '未接管' : `${result.takeoverMs} ms`, result.takeoverMs == null ? '是' : '否'],
+    ['首访耗时（切回→接管后）', '—', result.firstVisitMs == null ? '未知' : `${result.firstVisitMs} ms`, result.firstVisitState?.version === result.oldVersion ? '否' : '是'],
     ['首屏锁屏', result.newState?.lockVisible ? '可见' : '不可见', result.finalState?.lockVisible ? '可见' : '不可见', result.finalState?.lockVisible ? '否' : '是'],
     ['资源 4xx/5xx', '0', String(result.badResponses.length), result.badResponses.length ? '是' : '否'],
     ['页面错误/请求失败', '0', `${result.pageErrors.length}/${result.requestFailures.length}`, result.pageErrors.length || result.requestFailures.length ? '是' : '否'],
   ];
   console.log(`\n=== 第 ${result.run} 次回滚：${result.newVersion} → ${result.oldVersion} ===`);
+  console.log(`旧版 SW 含回退保护：${result.oldHasRollbackGuard ? '有' : '无'}；新版：${result.newHasRollbackGuard ? '有' : '无'}`);
   console.log('检查项 | 回滚前 | 回滚后 | 是否异常');
   console.log('---|---|---|---');
   for (const row of rows) console.log(`${row[0]} | ${row[1]} | ${row[2]} | ${row[3]}`);
+  if (result.firstVisitState?.version !== result.oldVersion && result.switchAt) {
+    console.log('首访时间线（相对切回旧版服务器，ms）：');
+    for (const item of result.timeline) console.log(`- +${Math.max(0, item.at - result.switchAt)} ms：${item.label}`);
+    if (result.oldServerRequests.length) {
+      console.log(`旧版静态服务器命中（相对切回，ms）：`);
+      for (const item of result.oldServerRequests) console.log(`- +${Math.max(0, item.at - result.switchAt)} ms：${item.path} ${item.status}`);
+    } else {
+      console.log('旧版静态服务器命中：无（首访完全由新 SW 缓存提供）');
+    }
+  }
   if (result.anomalies.length) {
     console.log('异常明细：');
     for (const item of result.anomalies) console.log(`- ${item}`);

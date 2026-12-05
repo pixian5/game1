@@ -6,7 +6,31 @@
  * 缓存版本号必须与根目录 VERSION 一致——check_version.js 会校验（CACHE_VERSION 行）。
  * 每次发版：VERSION +0.0.1 后同步修改这里的 CACHE_VERSION。
  */
-const CACHE_VERSION = 'neon-heart-v0.9.84';
+const CACHE_VERSION = 'neon-heart-v0.9.85';
+const CACHE_PREFIX = 'neon-heart-v';
+
+// 缓存名里的版本比较：只比较数字段，避免把非本项目 cache 误判成“更高版本”。
+function compareCacheVersion(a, b) {
+  const pa = String(a).split('.').map(n => parseInt(n, 10) || 0);
+  const pb = String(b).split('.').map(n => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for(let i = 0; i < len; i += 1) {
+    const x = pa[i] || 0;
+    const y = pb[i] || 0;
+    if(x !== y) return x - y;
+  }
+  return 0;
+}
+
+// 当前 SW 正在接管时，若发现 cache 里存在比自身更高的版本，说明发生了版本回退。
+// 注意：这段保护只对包含本段代码的 SW 生效；回滚到 0.9.62 这类更早产物时，旧 SW 不会执行本逻辑。
+function higherVersionCaches(keys) {
+  const own = CACHE_VERSION.slice(CACHE_PREFIX.length);
+  return keys.filter(key => {
+    if(!key.startsWith(CACHE_PREFIX) || key === CACHE_VERSION) return false;
+    return compareCacheVersion(key.slice(CACHE_PREFIX.length), own) > 0;
+  });
+}
 
 // 预缓存核心资源（与 index.html 的脚本清单保持一致）
 const PRECACHE = [
@@ -139,11 +163,20 @@ self.addEventListener('install', event => {
 });
 
 self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE_VERSION).map(k => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    const higher = higherVersionCaches(keys);
+
+    // 版本回退：旧 SW 接管时若看到更高版本的 cache，立刻跳过等待，不做“下一次导航再切”。
+    if(higher.length) {
+      console.info('[SW] 检测到版本回退，立即接管：', higher.join(', '), '→', CACHE_VERSION);
+      await self.skipWaiting().catch(() => {});
+    }
+
+    // 清理所有非当前版本的 cache（包括更高版本和更早版本）。
+    await Promise.all(keys.filter(k => k !== CACHE_VERSION).map(k => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('fetch', event => {
