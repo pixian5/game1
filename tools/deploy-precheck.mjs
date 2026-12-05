@@ -104,20 +104,25 @@ console.log('✓ Functions health 通过 /VERSION 动态读取版本，未硬编
 
 // 3) 串行执行；任一失败都记录，最后统一非 0 退出。
 const steps = [
-  { name: '代码规范（lint）', command: 'npm', args: ['run', 'lint'] },
-  { name: '版本号全量一致性（check:version）', command: 'npm', args: ['run', 'check:version'] },
-  { name: 'SW 缓存版本一致性（check:sw-version）', command: 'npm', args: ['run', 'check:sw-version'] },
-  { name: 'CSP 内联脚本哈希一致性（check:csp-hash）', command: 'npm', args: ['run', 'check:csp-hash'] },
-  { name: 'SW 预缓存完整性（check:cache-integrity）', command: 'npm', args: ['run', 'check:cache-integrity'] },
-  { name: '部署文件与 index 缓存（check:deploy-files）', command: 'npm', args: ['run', 'check:deploy-files'] },
-  { name: '静态预检（含头一致性、缓存策略正向）', command: 'npm', args: ['run', 'check:static-preflight'] },
-  { name: '头一致性负向自检', command: process.execPath, args: ['tools/check-headers-parity.mjs', '--selftest'] },
+  { id: 'lint', name: '代码规范（lint）', command: 'npm', args: ['run', 'lint'] },
+  { id: 'version', name: '版本号全量一致性（check:version）', command: 'npm', args: ['run', 'check:version'] },
+  { id: 'sw-version', name: 'SW 缓存版本一致性（check:sw-version）', command: 'npm', args: ['run', 'check:sw-version'] },
+  { id: 'csp-hash', name: 'CSP 内联脚本哈希一致性（check:csp-hash）', command: 'npm', args: ['run', 'check:csp-hash'] },
+  { id: 'cache-integrity', name: 'SW 预缓存完整性（check:cache-integrity）', command: 'npm', args: ['run', 'check:cache-integrity'] },
+  { id: 'deploy-files', name: '部署文件与 index 缓存（check:deploy-files）', command: 'npm', args: ['run', 'check:deploy-files'] },
+  { id: 'static-preflight', name: '静态预检（含头一致性、缓存策略正向）', command: 'npm', args: ['run', 'check:static-preflight'] },
+  { id: 'headers-selftest', name: '头一致性负向自检', command: process.execPath, args: ['tools/check-headers-parity.mjs', '--selftest'] },
 ];
 
+const stepResults = [];
 for (const step of steps) {
   console.log(`\n▶ ${step.name}`);
+  const startedAt = process.hrtime.bigint();
   const result = spawnSync(step.command, step.args, { cwd: ROOT, stdio: 'inherit' });
-  if (result.status === 0) {
+  const durationMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
+  const ok = result.status === 0;
+  stepResults.push({ id: step.id, name: step.name, ok, durationMs });
+  if (ok) {
     console.log(`✓ ${step.name}`);
   } else {
     failures.push(step.name);
@@ -126,9 +131,19 @@ for (const step of steps) {
   }
 }
 
+// 一行总表：固定前缀 + 通过数 + 每项耗时，便于日志/CI 直接 grep。
+const timingLine = stepResults
+  .map(item => `${item.id} ${(item.durationMs / 1000).toFixed(2)}s`)
+  .join(' | ');
+const passed = stepResults.filter(item => item.ok).length;
+const summary = failures.length
+  ? `PRECHECK ${passed}/${steps.length} FAIL: ${failures.join('、')}`
+  : `PRECHECK ${passed}/${steps.length} OK`;
+
 if (failures.length) {
   console.error(`\n✗ 部署前总检失败 ${failures.length} 项：${failures.join('、')}`);
+  console.log(`${summary} | ${timingLine}`);
   process.exit(1);
 }
 
-console.log(`\n✓ 部署前总检通过：${steps.length}/${steps.length}`);
+console.log(`\n${summary} | ${timingLine}`);
