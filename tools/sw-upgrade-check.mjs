@@ -17,6 +17,7 @@
  *   node tools/sw-upgrade-check.mjs --runs 1
  *   node tools/sw-upgrade-check.mjs --old-tgz path/to/site.tar.gz --new-dir dist
  *   node tools/sw-upgrade-check.mjs --old-dir path/to/old/dist --runs 2
+ *   node tools/sw-upgrade-check.mjs --rollback --runs 2   # 先 0.9.82，再回滚到 0.9.62
  *
  * 退出码：0 = 两次都无异常；1 = 至少一项异常；2 = 前置条件/启动失败。
  */
@@ -40,12 +41,14 @@ function parseArgs(argv) {
     oldTgz: process.env.SW_UPGRADE_OLD_TGZ || DEFAULT_OLD_TGZ,
     oldDir: process.env.SW_UPGRADE_OLD_DIR || '',
     newDir: process.env.SW_UPGRADE_NEW_DIR || DEFAULT_NEW_DIR,
+    rollback: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--runs') out.runs = Number(argv[++i]) || out.runs;
     else if (argv[i] === '--old-tgz') out.oldTgz = path.resolve(argv[++i] || '');
     else if (argv[i] === '--old-dir') out.oldDir = path.resolve(argv[++i] || '');
     else if (argv[i] === '--new-dir') out.newDir = path.resolve(argv[++i] || '');
+    else if (argv[i] === '--rollback') out.rollback = true;
   }
   return out;
 }
@@ -338,6 +341,137 @@ async function runOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) {
   return result;
 }
 
+async function runRollbackOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) {
+  const oldSw = fs.readFileSync(path.join(oldRoot, 'sw.js'), 'utf8');
+  const newSw = fs.readFileSync(path.join(newRoot, 'sw.js'), 'utf8');
+  const oldCacheName = cacheNameFromSw(oldRoot);
+  const newCacheName = cacheNameFromSw(newRoot);
+  const oldHashed = hashedBundleFromIndex(oldRoot, false);
+  const newHashed = hashedBundleFromIndex(newRoot);
+  const oldPrecacheCount = precacheCount(oldRoot);
+  const newPrecacheCount = precacheCount(newRoot);
+  const oldLegacyInPrecache = oldSw.includes("'./bundle.js'");
+  const newLegacyInPrecache = newSw.includes("'./bundle.js'");
+
+  // 回滚演练先从新版开始：0.9.82 安装并控制页面，缓存 hashed bundle。
+  const newSvc = await startStatic(newRoot, 0, 'new');
+  const fixedPort = newSvc.port;
+  const browser = await launchBrowser();
+  const context = await browser.newContext({ serviceWorkers: 'allow', viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  const phase = { value: 'new' };
+  const pageErrors = [];
+  const badResponses = [];
+  const requestFailures = [];
+  page.on('pageerror', err => pageErrors.push(String(err).slice(0, 240)));
+  page.on('response', res => {
+    if (res.status() >= 400) badResponses.push({ phase: phase.value, status: res.status(), url: res.url() });
+  });
+  page.on('requestfailed', req => requestFailures.push({ phase: phase.value, url: req.url(), error: req.failure()?.errorText || '' }));
+
+  let oldSvc = null;
+  const result = {
+    run: runNo, oldVersion, newVersion, oldCacheName, newCacheName, oldHashed, newHashed,
+    oldPrecacheCount, newPrecacheCount,
+    oldLegacyInPrecache, newLegacyInPrecache,
+    newState: null, firstAfterSwitch: null, afterUpdate: null, finalState: null,
+    newLegacyRequests: [], oldLegacyRequests: [], badResponses, pageErrors, requestFailures,
+    takeoverMs: null, newCacheCleared: null, oldCachePresent: null,
+    indexRolledBack: null, oldLegacyCached: null,
+    anomalies: [], suggestions: [],
+  };
+
+  try {
+    // 1) 新版：安装 0.9.82 SW，确认新缓存和 hashed bundle 已建立。
+    await page.goto(`${newSvc.base}/index.html?rollback-new=${Date.now()}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.waitForSelector('#lock-screen.active', { visible: true, timeout: 30000 });
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.waitForFunction(() => !!(navigator.serviceWorker && navigator.serviceWorker.controller), null, { timeout: 30000 });
+    await waitFor(async () => {
+      const state = await pageState(page);
+      return state.keys.includes(newCacheName) && state.cached.some(p => p.endsWith(`/${newHashed}`)) ? state : null;
+    }, { label: `新版 SW 缓存 ${newCacheName} 与 hashed ${newHashed}`, timeout: 30000 });
+    result.newState = await pageState(page);
+    result.newLegacyRequests = countRequests(newSvc.log, 'new', '/bundle.js').map(x => ({ status: x.status, method: x.method }));
+
+    // 2) 同一端口切回旧版：不新建浏览器上下文，模拟发布回滚后的第一次访问。
+    await stopStatic(newSvc);
+    phase.value = 'rollback';
+    oldSvc = await startStatic(oldRoot, fixedPort, 'old');
+    const switchAt = Date.now();
+    await page.goto(`${oldSvc.base}/index.html?rollback=${Date.now()}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    result.firstAfterSwitch = await pageState(page);
+
+    // 主动触发更新检查，不能依赖浏览器恰好在导航时发现 sw.js 变了。
+    await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (registration) await registration.update();
+    }).catch(() => {});
+    try {
+      await waitFor(async () => {
+        const keys = await page.evaluate(() => caches.keys());
+        return keys.includes(oldCacheName) && !keys.includes(newCacheName) ? keys : null;
+      }, { label: `旧 SW 接管并清理 ${newCacheName}`, timeout: 30000 });
+      result.takeoverMs = Date.now() - switchAt;
+    } catch (err) {
+      // 不能把“新 SW 占着不换”吞成异常堆栈：保留现场，让结果表明确写出真实风险。
+      result.takeoverMs = null;
+      result.anomalies.push(`旧 SW 未接管：${String(err && err.message || err).slice(0, 240)}`);
+      result.suggestions.push('回滚前确认旧版 sw.js 的 CACHE_VERSION/字节内容确实变化；检查旧版 install/activate 是否失败，不能只靠浏览器自动更新。');
+    }
+    result.afterUpdate = await pageState(page);
+
+    // 3) 重新导航，确认回滚后的首屏来自旧缓存，且没有请求旧版不存在的资源。
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.waitForSelector('#lock-screen.active', { visible: true, timeout: 30000 });
+    result.finalState = await pageState(page);
+    result.oldLegacyRequests = countRequests(oldSvc.log, 'old', '/bundle.js').map(x => ({ status: x.status, method: x.method }));
+    result.newCacheCleared = !result.finalState.keys.includes(newCacheName);
+    result.oldCachePresent = result.finalState.keys.includes(oldCacheName);
+    result.indexRolledBack = result.finalState.version === oldVersion;
+    result.oldLegacyCached = legacyPaths(result.finalState.cached).length > 0;
+
+    if (!result.indexRolledBack) result.anomalies.push(`回滚后最终 index 不是 ${oldVersion}，疑似新 SW 占位或旧 SW 未接管`);
+    if (!result.newCacheCleared) result.anomalies.push(`回滚后新缓存 ${newCacheName} 仍残留`);
+    if (!result.oldCachePresent) result.anomalies.push(`回滚后旧缓存 ${oldCacheName} 未建立`);
+    if (!result.oldLegacyCached) result.anomalies.push('回滚后旧缓存缺少 legacy bundle.js');
+    if (result.oldLegacyRequests.length === 0) result.anomalies.push('回滚后旧 SW 没有请求 /bundle.js，旧缓存未建立');
+    if (result.oldLegacyRequests.some(x => x.status !== 200)) result.anomalies.push('回滚后 /bundle.js 未返回 200');
+    if (!result.finalState.lockVisible) result.anomalies.push('回滚后首屏锁屏不可见（疑似白屏）');
+    if (badResponses.length) result.anomalies.push(`回滚过程出现 ${badResponses.length} 个 4xx/5xx`);
+    if (requestFailures.length) result.anomalies.push(`回滚过程出现 ${requestFailures.length} 个请求失败`);
+    if (pageErrors.length) result.anomalies.push(`回滚过程出现 ${pageErrors.length} 个页面错误`);
+
+    if (!result.indexRolledBack) result.suggestions.push('回滚前先确认旧版 sw.js 的字节内容与当前 SW 不同；否则浏览器不会触发更新，旧版不会接管。');
+    if (!result.newCacheCleared) result.suggestions.push('检查旧版 activate 是否删除除自身 CACHE_VERSION 外的 cache；旧版也必须具备清理逻辑。');
+    if (!result.oldCachePresent || !result.oldLegacyCached) result.suggestions.push('回滚包必须是完整的 0.9.62 构建产物，至少包含 index.html、sw.js、bundle.js、chunks、assets。');
+    if (result.oldLegacyRequests.some(x => x.status !== 200)) result.suggestions.push('回滚发布时确认 /bundle.js 和 chunks 全部可访问，旧 SW 的 cache.addAll 不能有 404。');
+    if (!result.finalState.lockVisible) result.suggestions.push('检查旧 index 的锁屏节点是否被新 SW 的旧缓存卡住，或回滚发布是否漏了 index.html。');
+  } finally {
+    await context.close().catch(() => {});
+    await browser.close().catch(() => {});
+    await stopStatic(oldSvc).catch(() => {});
+    await stopStatic(newSvc).catch(() => {});
+    if (result.newState && result.firstAfterSwitch && result.finalState) {
+      result.summary = {
+        fromVersion: result.newState.version,
+        toVersion: result.finalState.version,
+        firstAfterSwitchVersion: result.firstAfterSwitch.version,
+        oldCacheName,
+        newCacheName,
+        oldLegacyRequests: result.oldLegacyRequests,
+        newLegacyRequests: result.newLegacyRequests,
+        takeoverMs: result.takeoverMs,
+        lockVisibleFinal: result.finalState.lockVisible,
+        newCacheCleared: result.newCacheCleared,
+        oldCachePresent: result.oldCachePresent,
+        indexRolledBack: result.indexRolledBack,
+      };
+    }
+  }
+  return result;
+}
+
 function printTable(result) {
   const legacyOld = result.oldLegacyRequests.length
     ? `${result.oldLegacyRequests.length} 次（${result.oldLegacyRequests.map(x => x.status).join(',')}）`
@@ -374,6 +508,53 @@ function printTable(result) {
   }
 }
 
+function printRollbackTable(result) {
+  const newLegacy = result.newLegacyRequests.length
+    ? `${result.newLegacyRequests.length} 次（${result.newLegacyRequests.map(x => x.status).join(',')}）`
+    : '0 次';
+  const oldLegacy = result.oldLegacyRequests.length
+    ? `${result.oldLegacyRequests.length} 次（${result.oldLegacyRequests.map(x => x.status).join(',')}）`
+    : '0 次';
+  const newCacheAfter = result.finalState
+    ? (result.finalState.keys.includes(result.newCacheName) ? '仍存在' : '已清理')
+    : '未知';
+  const oldCacheAfter = result.finalState
+    ? (result.finalState.keys.includes(result.oldCacheName) ? '已建立' : '缺失')
+    : '未知';
+  const takeover = result.oldCachePresent && result.newCacheCleared
+    ? '旧 SW 接管，新缓存清理'
+    : '未接管/新缓存残留';
+  const rows = [
+    ['回滚前 index', result.newState?.version || '未知', '—', '否'],
+    ['回滚后 index', '—', `${result.finalState?.version || '未知'}（首访 ${result.firstAfterSwitch?.version || '未知'}）`, result.indexRolledBack ? '否' : '是'],
+    ['旧 SW 接管', '—', takeover, result.oldCachePresent && result.newCacheCleared ? '否' : '是'],
+    [`${result.newCacheName} 缓存`, result.newState ? '有' : '未知', newCacheAfter, result.newCacheCleared ? '否' : '是'],
+    [`${result.oldCacheName} 缓存`, '—', oldCacheAfter, result.oldCachePresent ? '否' : '是'],
+    ['新版阶段 /bundle.js', newLegacy, '—', '否'],
+    ['旧版阶段 /bundle.js', '—', oldLegacy, result.oldLegacyRequests.some(x => x.status !== 200) ? '是' : '否'],
+    ['PRECACHE 项数（旧 / 新）', String(result.oldPrecacheCount), String(result.newPrecacheCount), '否'],
+    ['旧版缓存 legacy', result.oldLegacyInPrecache ? '有' : '无', result.oldLegacyCached ? '已缓存' : '缺失', result.oldLegacyCached ? '否' : '是'],
+    ['旧 SW 接管耗时', '—', result.takeoverMs == null ? '未接管' : `${result.takeoverMs} ms`, result.takeoverMs == null ? '是' : '否'],
+    ['首屏锁屏', result.newState?.lockVisible ? '可见' : '不可见', result.finalState?.lockVisible ? '可见' : '不可见', result.finalState?.lockVisible ? '否' : '是'],
+    ['资源 4xx/5xx', '0', String(result.badResponses.length), result.badResponses.length ? '是' : '否'],
+    ['页面错误/请求失败', '0', `${result.pageErrors.length}/${result.requestFailures.length}`, result.pageErrors.length || result.requestFailures.length ? '是' : '否'],
+  ];
+  console.log(`\n=== 第 ${result.run} 次回滚：${result.newVersion} → ${result.oldVersion} ===`);
+  console.log('检查项 | 回滚前 | 回滚后 | 是否异常');
+  console.log('---|---|---|---');
+  for (const row of rows) console.log(`${row[0]} | ${row[1]} | ${row[2]} | ${row[3]}`);
+  if (result.anomalies.length) {
+    console.log('异常明细：');
+    for (const item of result.anomalies) console.log(`- ${item}`);
+    if (result.suggestions.length) {
+      console.log('最小修法建议（本轮不改业务代码）：');
+      for (const item of result.suggestions) console.log(`- ${item}`);
+    }
+  } else {
+    console.log('异常：无');
+  }
+}
+
 const oldRoot = args.oldDir ? args.oldDir : extractOldPackage(args.oldTgz);
 if (!fs.existsSync(oldRoot)) fail(`旧产物目录不存在：${oldRoot}`);
 for (const f of ['index.html', 'sw.js', 'VERSION', 'bundle.js']) {
@@ -385,16 +566,20 @@ if (oldVersion === newVersion) fail(`旧/新版本相同（${oldVersion}），�
 for (const f of ['index.html', 'sw.js', 'VERSION']) if (!fs.existsSync(path.join(args.newDir, f))) fail(`新产物缺少 ${f}：${args.newDir}`);
 console.log(`旧版：${oldVersion}（${args.oldDir || args.oldTgz}）`);
 console.log(`新版：${newVersion}（${args.newDir}）`);
+console.log(`模式：${args.rollback ? `回滚 ${newVersion} → ${oldVersion}` : `升级 ${oldVersion} → ${newVersion}`}`);
 console.log(`运行次数：${RUNS}`);
 
 const results = [];
 for (let i = 1; i <= RUNS; i += 1) {
-  const result = await runOnce(i, oldRoot, oldVersion, args.newDir, newVersion);
+  const result = args.rollback
+    ? await runRollbackOnce(i, oldRoot, oldVersion, args.newDir, newVersion)
+    : await runOnce(i, oldRoot, oldVersion, args.newDir, newVersion);
   results.push(result);
-  printTable(result);
+  if (args.rollback) printRollbackTable(result);
+  else printTable(result);
 }
 
 const anomalies = results.reduce((sum, r) => sum + r.anomalies.length, 0);
-console.log(`\n总结：${results.length} 次演练，异常 ${anomalies} 项；${anomalies ? '存在异常，见上表最小修法建议。' : '全部通过。'}`);
+console.log(`\n总结：${results.length} 次${args.rollback ? '回滚' : '升级'}演练，异常 ${anomalies} 项；${anomalies ? '存在异常，见上表最小修法建议。' : '全部通过。'}`);
 if (!args.oldDir) fs.rmSync(oldRoot, { recursive: true, force: true });
 process.exitCode = anomalies ? 1 : 0;
