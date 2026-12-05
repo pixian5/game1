@@ -1,0 +1,374 @@
+#!/usr/bin/env node
+/* global getComputedStyle */
+/* ===== 老用户升级演练：0.9.78（含 legacy bundle）→ 当前版本 =====
+ * 目的：不是只看新访客，而是模拟一个已经装过 0.9.78 SW 的浏览器，在同一
+ *       浏览器上下文、同一 origin 下切到当前发布产物，观察升级链路。
+ *
+ * 关键约束：Service Worker 按 origin + scope 隔离，换端口就不是同一个注册。
+ *           因此这里让旧服务和新服务先后监听同一个端口：旧服务跑完、关闭，
+ *           新服务在同一端口启动；浏览器上下文不新建。
+ *
+ * 旧产物默认取 release/0.9.78/site.tar.gz（含 bundle.js 与旧 SW 缓存名）；
+ * 新产物默认取 dist/（当前版本，默认无 legacy bundle.js）。
+ *
+ * 用法：
+ *   node tools/sw-upgrade-check.mjs                 # 默认跑 2 遍
+ *   node tools/sw-upgrade-check.mjs --runs 1
+ *   node tools/sw-upgrade-check.mjs --old-tgz path/to/site.tar.gz --new-dir dist
+ *
+ * 退出码：0 = 两次都无异常；1 = 至少一项异常；2 = 前置条件/启动失败。
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { launchBrowser } from './browser.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DEFAULT_OLD_TGZ = path.join(ROOT, 'release', '0.9.78', 'site.tar.gz');
+const DEFAULT_NEW_DIR = path.join(ROOT, 'dist');
+const args = parseArgs(process.argv.slice(2));
+const RUNS = Math.max(1, Math.min(5, Number(args.runs) || 2));
+
+function parseArgs(argv) {
+  const out = { runs: 2, oldTgz: process.env.SW_UPGRADE_OLD_TGZ || DEFAULT_OLD_TGZ, newDir: process.env.SW_UPGRADE_NEW_DIR || DEFAULT_NEW_DIR };
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] === '--runs') out.runs = Number(argv[++i]) || out.runs;
+    else if (argv[i] === '--old-tgz') out.oldTgz = path.resolve(argv[++i] || '');
+    else if (argv[i] === '--new-dir') out.newDir = path.resolve(argv[++i] || '');
+  }
+  return out;
+}
+
+function fail(message) {
+  console.error(`✗ ${message}`);
+  process.exit(2);
+}
+
+function readVersion(dir) {
+  const file = path.join(dir, 'VERSION');
+  if (!fs.existsSync(file)) fail(`缺少 ${file}`);
+  return fs.readFileSync(file, 'utf8').trim();
+}
+
+function cacheNameFromSw(dir) {
+  const source = fs.readFileSync(path.join(dir, 'sw.js'), 'utf8');
+  const match = source.match(/CACHE_VERSION\s*=\s*['"]([^'"]+)['"]/);
+  if (!match) fail(`${dir}/sw.js 未找到 CACHE_VERSION`);
+  return match[1];
+}
+
+function hashedBundleFromIndex(dir) {
+  const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+  const match = html.match(/<script\b[^>]*\bsrc="(bundle\.[0-9a-f]{8}\.js)(?:\?[^"]*)?"/);
+  if (!match) fail(`${dir}/index.html 未找到 bundle.<sha8>.js`);
+  return match[1];
+}
+
+function extractOldPackage(tgz) {
+  if (!fs.existsSync(tgz)) fail(`旧发布包不存在：${tgz}（需要 0.9.78 的 site.tar.gz）`);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'neon-sw-upgrade-'));
+  const tar = spawnSync('tar', ['-xzf', tgz, '-C', dir], { encoding: 'utf8' });
+  if (tar.status !== 0) fail(`解压旧发布包失败：${tar.stderr || tar.stdout}`);
+  for (const f of ['index.html', 'sw.js', 'VERSION', 'bundle.js']) {
+    if (!fs.existsSync(path.join(dir, f))) fail(`旧发布包缺少 ${f}：${tgz}`);
+  }
+  return dir;
+}
+
+function mimeOf(file) {
+  const ext = path.extname(file).toLowerCase();
+  return ({
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.mjs': 'text/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.webmanifest': 'application/manifest+json; charset=utf-8',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp',
+    '.svg': 'image/svg+xml',
+    '.ico': 'image/x-icon',
+    '.txt': 'text/plain; charset=utf-8',
+    '.xml': 'application/xml; charset=utf-8',
+  })[ext] || 'application/octet-stream';
+}
+
+// 同一端口先后启动两个静态根，保证 SW 的 origin 不变。
+async function startStatic(root, port, phase) {
+  const log = [];
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    let pathname = decodeURIComponent(url.pathname);
+    if (pathname === '/') pathname = '/index.html';
+    if (pathname === '/favicon.ico') {
+      res.writeHead(204, { 'Cache-Control': 'no-store' });
+      res.end();
+      log.push({ phase, method: req.method, path: pathname, status: 204 });
+      return;
+    }
+    const file = path.resolve(root, `.${pathname}`);
+    if (file !== root && !file.startsWith(root + path.sep)) {
+      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Forbidden');
+      log.push({ phase, method: req.method, path: pathname, status: 403 });
+      return;
+    }
+    fs.readFile(file, (err, data) => {
+      if (err) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Not found');
+        log.push({ phase, method: req.method, path: pathname, status: 404 });
+        return;
+      }
+      const headers = {
+        'Content-Type': mimeOf(file),
+        'Cache-Control': /(?:^|\/)(?:index\.html|sw\.js)$/.test(pathname) ? 'no-store' : 'public, max-age=600',
+        'Service-Worker-Allowed': '/',
+      };
+      res.writeHead(200, headers);
+      if (req.method === 'HEAD') res.end();
+      else res.end(data);
+      log.push({ phase, method: req.method, path: pathname, status: 200 });
+    });
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', resolve);
+  });
+  const actualPort = server.address().port;
+  return { server, port: actualPort, base: `http://127.0.0.1:${actualPort}`, root, phase, log };
+}
+
+async function stopStatic(service) {
+  if (!service) return;
+  await new Promise(resolve => {
+    if (typeof service.server.closeAllConnections === 'function') service.server.closeAllConnections();
+    service.server.close(() => resolve());
+  });
+}
+
+async function waitFor(fn, { timeout = 30000, interval = 100, label = '条件' } = {}) {
+  const started = Date.now();
+  let lastError = '';
+  while (Date.now() - started < timeout) {
+    try {
+      const value = await fn();
+      if (value) return { value, elapsedMs: Date.now() - started };
+    } catch (err) {
+      lastError = String(err && err.message || err).slice(0, 300);
+    }
+    await new Promise(resolve => setTimeout(resolve, interval));
+  }
+  throw new Error(`等待超时（${label}，${timeout}ms）${lastError ? `：${lastError}` : ''}`);
+}
+
+async function pageState(page) {
+  return page.evaluate(async () => {
+    const version = (document.querySelector('meta[name="version"]')?.content || '').replace(/^v/i, '');
+    const keys = (await caches.keys()).sort();
+    const cacheName = version ? `neon-heart-v${version}` : '';
+    let cached = [];
+    if (cacheName && keys.includes(cacheName)) {
+      const cache = await caches.open(cacheName);
+      cached = (await cache.keys()).map(r => new URL(r.url).pathname).sort();
+    }
+    return {
+      version,
+      title: document.title,
+      keys,
+      cacheName,
+      cached,
+      controller: navigator.serviceWorker && navigator.serviceWorker.controller ? navigator.serviceWorker.controller.scriptURL : null,
+      lockVisible: !!document.querySelector('#lock-screen.active'),
+      lockDisplay: (() => { const el = document.querySelector('#lock-screen'); return el ? getComputedStyle(el).display : null; })(),
+    };
+  });
+}
+
+function legacyPaths(list) {
+  return list.filter(p => /(?:^|\/)bundle\.js$/.test(p));
+}
+
+function countRequests(log, phase, pathname) {
+  return log.filter(x => x.phase === phase && x.path === pathname);
+}
+
+async function runOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) {
+  const oldSw = fs.readFileSync(path.join(oldRoot, 'sw.js'), 'utf8');
+  const newSw = fs.readFileSync(path.join(newRoot, 'sw.js'), 'utf8');
+  const oldCacheName = cacheNameFromSw(oldRoot);
+  const newCacheName = cacheNameFromSw(newRoot);
+  const oldHashed = hashedBundleFromIndex(oldRoot);
+  const newHashed = hashedBundleFromIndex(newRoot);
+  const oldLegacyInPrecache = oldSw.includes("'./bundle.js'");
+  const newLegacyInPrecache = newSw.includes("'./bundle.js'");
+
+  const oldSvc = await startStatic(oldRoot, 0, 'old');
+  const fixedPort = oldSvc.port;
+  const browser = await launchBrowser();
+  const context = await browser.newContext({ serviceWorkers: 'allow', viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  const phase = { value: 'old' };
+  const pageErrors = [];
+  const badResponses = [];
+  const requestFailures = [];
+  page.on('pageerror', err => pageErrors.push(String(err).slice(0, 240)));
+  page.on('response', res => {
+    if (res.status() >= 400) badResponses.push({ phase: phase.value, status: res.status(), url: res.url() });
+  });
+  page.on('requestfailed', req => requestFailures.push({ phase: phase.value, url: req.url(), error: req.failure()?.errorText || '' }));
+
+  let newSvc = null;
+  const result = {
+    run: runNo, oldVersion, newVersion, oldCacheName, newCacheName, oldHashed, newHashed,
+    oldLegacyInPrecache, newLegacyInPrecache,
+    oldState: null, firstAfterSwitch: null, afterUpdate: null, finalState: null,
+    oldLegacyRequests: [], newLegacyRequests: [], badResponses, pageErrors, requestFailures,
+    takeoverMs: null, oldCacheCleared: null, indexUpdated: null, legacyAfterSwitch: null,
+    anomalies: [], suggestions: [],
+  };
+
+  try {
+    // 1) 旧版：安装旧 SW、缓存旧 bundle.js，确认控制权。
+    await page.goto(`${oldSvc.base}/index.html?old=${Date.now()}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.waitForSelector('#lock-screen.active', { visible: true, timeout: 30000 });
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.waitForFunction(() => !!(navigator.serviceWorker && navigator.serviceWorker.controller), null, { timeout: 30000 });
+    await waitFor(async () => {
+      const state = await pageState(page);
+      return state.keys.includes(oldCacheName) && legacyPaths(state.cached).length > 0 ? state : null;
+    }, { label: `旧 SW 缓存 ${oldCacheName} 与 legacy bundle`, timeout: 30000 });
+    result.oldState = await pageState(page);
+    result.oldLegacyRequests = countRequests(oldSvc.log, 'old', '/bundle.js').map(x => ({ status: x.status, method: x.method }));
+
+    // 2) 同一端口切到新版；浏览器上下文不新建，旧 SW 仍在控制。
+    await stopStatic(oldSvc);
+    phase.value = 'upgrade';
+    newSvc = await startStatic(newRoot, fixedPort, 'new');
+    const switchAt = Date.now();
+    await page.goto(`${newSvc.base}/index.html?upgrade=${Date.now()}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    result.firstAfterSwitch = await pageState(page);
+
+    // 主动触发一次更新检查；不依赖浏览器恰好在导航时检查。
+    await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (registration) await registration.update();
+    }).catch(() => {});
+    const takeover = await waitFor(async () => {
+      const keys = await page.evaluate(() => caches.keys());
+      return keys.includes(newCacheName) && !keys.includes(oldCacheName) ? keys : null;
+    }, { label: `新 SW 接管并清理 ${oldCacheName}`, timeout: 30000 });
+    result.takeoverMs = Date.now() - switchAt;
+    result.afterUpdate = await pageState(page);
+
+    // 3) 重新导航，确认新 index 不再被旧 SW 的缓存卡住。
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.waitForSelector('#lock-screen.active', { visible: true, timeout: 30000 });
+    result.finalState = await pageState(page);
+    result.newLegacyRequests = countRequests(newSvc.log, 'new', '/bundle.js').map(x => ({ status: x.status, method: x.method }));
+    result.oldCacheCleared = !result.finalState.keys.includes(oldCacheName);
+    result.indexUpdated = result.finalState.version === newVersion;
+    result.legacyAfterSwitch = result.newLegacyRequests.length > 0;
+
+    if (!result.indexUpdated) result.anomalies.push('升级后最终 index 版本仍不是新版，疑似被旧 SW 缓存卡住');
+    if (!result.oldCacheCleared) result.anomalies.push(`旧缓存 ${oldCacheName} 未被清理`);
+    if (newLegacyInPrecache) result.anomalies.push('新版 SW 的 PRECACHE 仍包含 ./bundle.js');
+    if (!result.finalState.cached.some(p => p.endsWith(`/${newHashed}`))) result.anomalies.push(`新版 SW 缓存缺少 hashed ${newHashed}`);
+    if (result.legacyAfterSwitch) result.anomalies.push(`切换后仍请求 /bundle.js（${result.newLegacyRequests.length} 次）`);
+    if (result.oldLegacyRequests.length === 0) result.anomalies.push('旧版 SW 没有请求 /bundle.js，旧缓存未建立');
+    if (result.oldLegacyRequests.some(x => x.status !== 200)) result.anomalies.push('旧版 /bundle.js 未返回 200');
+    if (!result.finalState.lockVisible) result.anomalies.push('升级后首屏锁屏不可见（疑似白屏）');
+    if (badResponses.length) result.anomalies.push(`升级过程出现 ${badResponses.length} 个 4xx/5xx`);
+    if (requestFailures.length) result.anomalies.push(`升级过程出现 ${requestFailures.length} 个请求失败`);
+    if (pageErrors.length) result.anomalies.push(`升级过程出现 ${pageErrors.length} 个页面错误`);
+
+    if (!result.indexUpdated) result.suggestions.push('保留旧 SW 的 navigation 网络兜底，或确认新 SW skipWaiting/clients.claim 在导航前完成；先不要删旧 index 缓存。');
+    if (!result.oldCacheCleared) result.suggestions.push('在 activate 中删除除当前 CACHE_VERSION 外的所有 cache，并确认 skipWaiting 后 clients.claim 生效。');
+    if (newLegacyInPrecache) result.suggestions.push('从新版 SW 的 PRECACHE 移除 legacy ./bundle.js；先从构建注入处删除，避免源码与 dist 不一致。');
+    if (!result.finalState.cached.some(p => p.endsWith(`/${newHashed}`))) result.suggestions.push('确认新 SW 的 PRECACHE 指向 dist/index.html 当前的 hashed 文件名。');
+    if (result.legacyAfterSwitch) result.suggestions.push('给 /bundle.js 保留一个短期兼容响应，或让旧 SW 的 precache 先完成再切换发布；不要直接让升级请求 404。');
+    if (badResponses.length) result.suggestions.push('先比对 index 里的 hashed 名与 dist/gh-pages 实际文件，确认不是构建/发布不同步。');
+    if (pageErrors.length) result.suggestions.push('抓 pageerror 的首条堆栈，确认不是旧 chunk 与新 index 混用。');
+  } finally {
+    await context.close().catch(() => {});
+    await browser.close().catch(() => {});
+    await stopStatic(newSvc).catch(() => {});
+    if (result.oldState && result.firstAfterSwitch && result.finalState) {
+      result.summary = {
+        oldVersion: result.oldState.version,
+        firstAfterSwitchVersion: result.firstAfterSwitch.version,
+        finalVersion: result.finalState.version,
+        oldCacheName,
+        newCacheName,
+        oldLegacyRequests: result.oldLegacyRequests,
+        newLegacyRequests: result.newLegacyRequests,
+        takeoverMs: result.takeoverMs,
+        lockVisibleFinal: result.finalState.lockVisible,
+        oldCacheCleared: result.oldCacheCleared,
+        indexUpdated: result.indexUpdated,
+      };
+    }
+  }
+  return result;
+}
+
+function printTable(result) {
+  const legacyOld = result.oldLegacyRequests.length
+    ? `${result.oldLegacyRequests.length} 次（${result.oldLegacyRequests.map(x => x.status).join(',')}）`
+    : '0 次';
+  const legacyNew = result.newLegacyRequests.length
+    ? `${result.newLegacyRequests.length} 次（${result.newLegacyRequests.map(x => x.status).join(',')}）`
+    : '0 次';
+  const oldCacheAfter = result.finalState ? (result.finalState.keys.includes(result.oldCacheName) ? '仍存在' : '已清理') : '未知';
+  const rows = [
+    ['旧 SW 请求 /bundle.js', legacyOld, legacyNew, result.anomalies.includes('旧版 SW 没有请求 /bundle.js，旧缓存未建立') ? '是' : '否'],
+    ['PRECACHE legacy', result.oldLegacyInPrecache ? '有' : '无', result.newLegacyInPrecache ? '有' : '无', result.newLegacyInPrecache ? '是' : '否'],
+    ['新版缓存 hashed', '—', result.finalState?.cached?.some(p => p.endsWith(`/${result.newHashed}`)) ? '存在' : '缺失', result.finalState?.cached?.some(p => p.endsWith(`/${result.newHashed}`)) ? '否' : '是'],
+    ['新版 SW 接管', '—', result.takeoverMs == null ? '未接管' : `${result.takeoverMs} ms`, result.takeoverMs == null ? '是' : '否'],
+    ['旧缓存名', result.oldCacheName, `${result.newCacheName}（旧缓存${oldCacheAfter}）`, result.oldCacheCleared ? '否' : '是'],
+    ['首屏锁屏', result.oldState?.lockVisible ? '可见' : '不可见', result.finalState?.lockVisible ? '可见' : '不可见', result.finalState?.lockVisible ? '否' : '是'],
+    ['index.html 版本', result.oldState?.version || '未知', `${result.finalState?.version || '未知'}（升级首访 ${result.firstAfterSwitch?.version || '未知'}）`, result.indexUpdated ? '否' : '是'],
+    ['资源 4xx/5xx', '0', String(result.badResponses.length), result.badResponses.length ? '是' : '否'],
+    ['页面错误/请求失败', '0', `${result.pageErrors.length}/${result.requestFailures.length}`, result.pageErrors.length || result.requestFailures.length ? '是' : '否'],
+  ];
+  console.log(`\n=== 第 ${result.run} 次：${result.oldVersion} → ${result.newVersion} ===`);
+  console.log('检查项 | 旧版 | 升级后 | 是否异常');
+  console.log('---|---|---|---');
+  for (const row of rows) console.log(`${row[0]} | ${row[1]} | ${row[2]} | ${row[3]}`);
+  if (result.anomalies.length) {
+    console.log('异常明细：');
+    for (const item of result.anomalies) console.log(`- ${item}`);
+    if (result.suggestions.length) {
+      console.log('最小修法建议（本轮不改代码）：');
+      for (const item of result.suggestions) console.log(`- ${item}`);
+    }
+  } else {
+    console.log('异常：无');
+  }
+}
+
+const oldRoot = extractOldPackage(args.oldTgz);
+const oldVersion = readVersion(oldRoot);
+const newVersion = readVersion(args.newDir);
+if (oldVersion === newVersion) fail(`旧/新版本相同（${oldVersion}），无法演练升级`);
+for (const f of ['index.html', 'sw.js', 'VERSION']) if (!fs.existsSync(path.join(args.newDir, f))) fail(`新产物缺少 ${f}：${args.newDir}`);
+console.log(`旧版：${oldVersion}（${args.oldTgz}）`);
+console.log(`新版：${newVersion}（${args.newDir}）`);
+console.log(`运行次数：${RUNS}`);
+
+const results = [];
+for (let i = 1; i <= RUNS; i += 1) {
+  const result = await runOnce(i, oldRoot, oldVersion, args.newDir, newVersion);
+  results.push(result);
+  printTable(result);
+}
+
+const anomalies = results.reduce((sum, r) => sum + r.anomalies.length, 0);
+console.log(`\n总结：${results.length} 次演练，异常 ${anomalies} 项；${anomalies ? '存在异常，见上表最小修法建议。' : '全部通过。'}`);
+fs.rmSync(oldRoot, { recursive: true, force: true });
+process.exitCode = anomalies ? 1 : 0;
