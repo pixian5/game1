@@ -1,12 +1,70 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<link rel="preload" as="script" href="bundle.5a444fdd.js?v=0.9.85" crossorigin fetchpriority="high">
+<link rel="preload" as="script" href="bundle.f8342641.js?v=0.9.86" crossorigin fetchpriority="high">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'">
-<title>霓虹心事 · 林夏的手机 · v0.9.85</title>
-<meta name="version" content="v0.9.85">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-3XS6/kTwiB/eNCmVA4J6vGCiK5L0E84PdVc/YN3cBvI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'">
+<title>霓虹心事 · 林夏的手机 · v0.9.86</title>
+<meta name="version" content="v0.9.86">
+<script>
+(function(){
+  'use strict';
+  var meta = document.querySelector('meta[name="version"]');
+  var pageVersion = meta && meta.content ? meta.content.replace(/^v/i, '') : '';
+  window.__APP_VERSION__ = pageVersion;
+  if(!pageVersion || !('caches' in window) || !window.sessionStorage) return;
+
+  var GUARD_KEY = 'nh-sw-rollback-reload';
+  var reloaded = false;
+  var attempts = 0;
+
+  function parseVersion(v){
+    return String(v || '').replace(/^v/i, '').split('.').map(function(n){ return parseInt(n, 10) || 0; });
+  }
+  function compareVersion(a, b){
+    var pa = parseVersion(a), pb = parseVersion(b), len = Math.max(pa.length, pb.length);
+    for(var i = 0; i < len; i += 1){
+      var x = pa[i] || 0, y = pb[i] || 0;
+      if(x !== y) return x - y;
+    }
+    return 0;
+  }
+  function highestCacheVersion(keys){
+    var best = '';
+    (keys || []).forEach(function(key){
+      if(key.indexOf('neon-heart-v') !== 0) return;
+      var version = key.slice('neon-heart-v'.length);
+      if(!best || compareVersion(version, best) > 0) best = version;
+    });
+    return best;
+  }
+  function check(){
+    if(reloaded) return;
+    caches.keys().then(function(keys){
+      if(reloaded) return;
+      var cacheVersion = highestCacheVersion(keys);
+      if(!cacheVersion || cacheVersion === pageVersion) return;
+      // 页面低于缓存：旧页面被新缓存卡住；页面高于缓存：回滚后新页面遇到旧缓存。
+      // 两种版本错配都只重载一次，后者才是“回滚首访”的常见方向。
+      var guard = pageVersion + '>' + cacheVersion;
+      if(sessionStorage.getItem(GUARD_KEY) === guard) return;
+      sessionStorage.setItem(GUARD_KEY, guard);
+      reloaded = true;
+      location.reload();
+    }).catch(function(){});
+  }
+
+  // 给旧 SW 安装/清理留时间；最多观察 6 秒，避免无谓地占着定时器。
+  var timer = setInterval(function(){
+    attempts += 1;
+    if(reloaded || attempts > 24){ clearInterval(timer); return; }
+    check();
+  }, 250);
+  check();
+  window.addEventListener('load', check);
+})();
+</script>
 <meta name="description" content="「模拟一部手机」的沉浸式多线互动叙事游戏：三位男主同时找你，何时回复、回谁、已读不回都有后果。三条主线加一条独行线，17 个结局。">
 <meta name="theme-color" content="#0a0612">
 <!-- v0.9.8：账号 API 前缀；留空=同源（推荐）。若静态站与账号服务分开部署，填完整地址并同步调整 CSP connect-src -->
@@ -16,14 +74,14 @@
 <meta property="og:site_name" content="霓虹心事 · 林夏的手机">
 <meta property="og:title" content="霓虹心事 · 林夏的手机">
 <meta property="og:description" content="「模拟一部手机」的沉浸式多线互动叙事游戏：三位男主同时找你，已读不回都有后果。三条主线加一条独行线，17 个结局。">
-<meta property="og:image" content="https://pixian5.github.io/assets/og-cover.jpg">
+<meta property="og:image" content="https://neon.sbbz.tech/assets/og-cover.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:url" content="https://pixian5.github.io/">
+<meta property="og:url" content="https://neon.sbbz.tech/">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="霓虹心事 · 林夏的手机">
 <meta name="twitter:description" content="「模拟一部手机」的沉浸式多线互动叙事游戏：三条主线加一条独行线，17 个结局。">
-<meta name="twitter:image" content="https://pixian5.github.io/assets/og-cover.jpg">
+<meta name="twitter:image" content="https://neon.sbbz.tech/assets/og-cover.jpg">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
 <script type="application/ld+json">
@@ -761,6 +819,6 @@
   </div>
 </div>
 
-<script src="bundle.5a444fdd.js?v=0.9.85" crossorigin></script>
+<script src="bundle.f8342641.js?v=0.9.86" crossorigin></script>
 </body>
 </html>
