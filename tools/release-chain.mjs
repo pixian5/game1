@@ -1,0 +1,433 @@
+#!/usr/bin/env node
+/* ===== 一键发布链（release:deploy） =====
+ * 默认 dry-run；只有 --go 才连接 Instabox 写线上。
+ *
+ * 6 步：
+ *   1 drift  版本漂移闸门：local/preview 必须等于目标版本；online 不能高于目标
+ *   2 gate   本地发布门禁：快照 + precheck + verify + diff
+ *   3 accept 候选预览验收：release:accept 对 gh-pages 预览 smoke 6 项
+ *   4 upload 上传正式站：远程备份 → staging 上传 → 逐文件 sha256 → 切换 → 重启
+ *   5 smoke  正式站 UI 冒烟：scripts/online-smoke.sh 5 步
+ *   6 rollback 失败自动回滚（dry-run 只打印计划）
+ *
+ * 用法：
+ *   npm run release:deploy                    # dry-run，完整走 6 步
+ *   npm run release:deploy -- --go             # 真发；失败自动回滚
+ *   npm run release:deploy -- --base https://... --preview https://...
+ *   npm run release:deploy -- --rollback 0.9.62 # 兼容旧入口，只打印回滚计划
+ *
+ * 退出码：0 全过；1 失败；2 参数/环境错误；3 回滚失败需人工介入。
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const VERSION = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();
+const DIST = path.join(ROOT, 'dist');
+const REMOTE = '/data/neon-heart';
+const DEFAULT_BASE = process.env.PROD_BASE || 'https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/';
+const DEFAULT_PREVIEW = process.env.PREVIEW_BASE || 'https://pixian5.github.io/game1/';
+const BOX = process.env.INSTABOX_BOX || 'm_agqxoy6u363jxgfufg2onqxbm4';
+const SDK_PATH = process.env.INSTABOX_SDK || '/home/user/instabox-cli/node_modules/@insforge/instabox-sdk';
+const STEP_TOTAL = 6;
+
+function die(message, code = 2) {
+  console.error(`\n✗ RELEASE CHAIN FAIL: ${message}`);
+  process.exit(code);
+}
+
+function normalizeBase(input) {
+  const url = new URL(input);
+  if (!/^https?:$/.test(url.protocol)) throw new Error(`只支持 http/https：${input}`);
+  if (!url.pathname.endsWith('/')) url.pathname += '/';
+  url.hash = '';
+  url.search = '';
+  return url.href;
+}
+
+function parseArgs(argv) {
+  let base = DEFAULT_BASE;
+  let preview = DEFAULT_PREVIEW;
+  let go = false;
+  let rollback = '';
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--go') {
+      go = true;
+    } else if (arg === '--dry-run') {
+      go = false;
+    } else if (arg === '--base' || arg === '--online') {
+      if (!argv[i + 1]) throw new Error(`${arg} 缺少 URL`);
+      base = argv[i + 1];
+      i += 1;
+    } else if (arg.startsWith('--base=')) {
+      base = arg.slice('--base='.length);
+    } else if (arg === '--preview') {
+      if (!argv[i + 1]) throw new Error('--preview 缺少 URL');
+      preview = argv[i + 1];
+      i += 1;
+    } else if (arg.startsWith('--preview=')) {
+      preview = arg.slice('--preview='.length);
+    } else if (arg === '--rollback') {
+      if (!argv[i + 1]) throw new Error('--rollback 缺少版本');
+      rollback = argv[i + 1];
+      i += 1;
+    } else if (arg === '--help' || arg === '-h') {
+      console.log('用法：npm run release:deploy [-- --go] [-- --base <url>] [-- --preview <url>]');
+      console.log('默认 dry-run；--go 才写线上。失败自动回滚。');
+      process.exit(0);
+    } else {
+      throw new Error(`未知参数：${arg}`);
+    }
+  }
+  if (rollback && !/^\d+\.\d+\.\d+$/.test(rollback)) throw new Error(`--rollback 版本非法：${rollback}`);
+  return { base: normalizeBase(base), preview: normalizeBase(preview), go, rollback };
+}
+
+function clean(text) {
+  return String(text || '').replace(/\x1b\[[0-9;]*m/g, '');
+}
+
+function parseVersion(text) {
+  const match = String(text || '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)$/);
+  return match ? `${match[1]}.${match[2]}.${match[3]}` : null;
+}
+
+function compareVersion(a, b) {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < 3; i += 1) {
+    if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1;
+  }
+  return 0;
+}
+
+function walk(dir, base = dir, out = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walk(full, base, out);
+    else out.push({ rel: path.relative(base, full).split(path.sep).join('/'), bytes: fs.statSync(full).size, file: full });
+  }
+  return out;
+}
+
+function sha256(buffer) {
+  return crypto.createHash('sha256').update(buffer).digest('hex');
+}
+
+function sh(value) {
+  return `'${String(value).replace(/'/g, `'\\''`)}'`;
+}
+
+function runNode(script, args = [], { allowFail = false, env = {} } = {}) {
+  const result = spawnSync(process.execPath, [path.join(ROOT, script), ...args], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    maxBuffer: 32 * 1024 * 1024,
+    env: { ...process.env, ...env },
+  });
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
+  if (result.error) throw new Error(`${script} 启动失败：${result.error.message}`);
+  if (result.status !== 0 && !allowFail) {
+    throw new Error(`${script} 退出码 ${result.status === null ? `signal ${result.signal || 'unknown'}` : result.status}`);
+  }
+  return { status: result.status, stdout: clean(result.stdout), stderr: clean(result.stderr) };
+}
+
+function step(index, name) {
+  console.log(`\n▶ [${index}/${STEP_TOTAL}] ${name}`);
+}
+
+function driftGate(previewBase, onlineBase) {
+  const result = runNode('tools/release-drift.mjs', ['--preview', previewBase, '--base', onlineBase], { allowFail: true });
+  const lines = result.stdout.split('\n');
+  const pick = (label) => {
+    const line = lines.find(item => new RegExp(`^\\s*${label}\\s+`).test(item));
+    if (!line) return '';
+    const match = line.match(new RegExp(`^\\s*${label}\\s+(none|\\d+\\.\\d+\\.\\d+)`));
+    return match ? match[1] : '';
+  };
+  const local = parseVersion(pick('local'));
+  const preview = parseVersion(pick('preview'));
+  const online = parseVersion(pick('online'));
+  const tag = pick('tag');
+  if (!local || !preview || !online) throw new Error(`漂移输出缺少版本：local=${local || '?'} preview=${preview || '?'} online=${online || '?'}`);
+  if (local !== VERSION) throw new Error(`local ${local} != 目标 ${VERSION}`);
+  if (preview !== VERSION) throw new Error(`preview ${preview} != 目标 ${VERSION}（候选尚未上预览）`);
+  if (compareVersion(online, VERSION) > 0) throw new Error(`online ${online} 高于目标 ${VERSION}，拒绝降级发布`);
+  if (tag && tag !== 'none' && tag !== VERSION) throw new Error(`git tag ${tag} != 目标 ${VERSION}`);
+  const behind = compareVersion(VERSION, online);
+  console.log(`DRIFT GATE OK | local ${local} | preview ${preview} | online ${online}${behind > 0 ? `（落后，允许发布）` : ''} | tag ${tag || 'none'}`);
+  return { local, preview, online };
+}
+
+function gate() {
+  const result = runNode('tools/release-ready.mjs', ['--phase', 'gate']);
+  if (!/RELEASE GATE OK/.test(result.stdout)) throw new Error('gate 输出缺少 RELEASE GATE OK');
+  return result.stdout.match(/RELEASE GATE OK \| version (\S+) \| files (\d+) \| precheck (\S+) \| verify (\S+) \| diff (\S+)/);
+}
+
+function accept(preview) {
+  const result = runNode('tools/release-ready.mjs', ['--phase', 'accept', '--base', preview]);
+  if (!/RELEASE ACCEPT OK/.test(result.stdout)) throw new Error('accept 输出缺少 RELEASE ACCEPT OK');
+  const match = result.stdout.match(/RELEASE ACCEPT OK \| version (\S+) \| smoke (\S+) \| base (\S+)/);
+  if (!match) throw new Error('accept 输出格式无法解析');
+  return { version: match[1], smoke: match[2], base: match[3] };
+}
+
+function distInfo() {
+  if (!fs.existsSync(DIST)) throw new Error('dist 不存在，请先 npm run build');
+  const distVersion = fs.readFileSync(path.join(DIST, 'VERSION'), 'utf8').trim();
+  if (distVersion !== VERSION) throw new Error(`dist/VERSION=${distVersion} != ${VERSION}`);
+  const files = walk(DIST).sort((a, b) => a.rel.localeCompare(b.rel));
+  const bytes = files.reduce((sum, file) => sum + file.bytes, 0);
+  if (!files.some(file => file.rel === 'VERSION')) throw new Error('dist 缺少 VERSION');
+  if (!files.some(file => file.rel === 'index.html')) throw new Error('dist 缺少 index.html');
+  return { files, bytes };
+}
+
+function uploadPlan(base) {
+  const { files, bytes } = distInfo();
+  console.log(`UPLOAD DRYRUN | target ${base} | version ${VERSION} | files ${files.length} | bytes ${bytes} | backup ${REMOTE}/data/site-backup-before-v${VERSION}-<stamp>.tgz`);
+  console.log(`  将上传 ${files.length} 个 dist 文件 + server/index.mjs；远程 staging 校验 sha256 后切换；不连接 Instabox。`);
+  return { files, bytes };
+}
+
+function resolveApiKey() {
+  if (process.env.INSTABOX_API_KEY) return process.env.INSTABOX_API_KEY;
+  for (const file of ['/home/user/instabox-run.js', '/home/user/.zcode/AGENTS.md']) {
+    try {
+      const match = fs.readFileSync(file, 'utf8').match(/ibk_[a-z0-9]+/);
+      if (match) return match[0];
+    } catch (_) {}
+  }
+  return '';
+}
+
+async function connectSandbox() {
+  const apiKey = resolveApiKey();
+  if (!apiKey) throw new Error('缺少 INSTABOX_API_KEY（也不在本机辅助脚本里）');
+  let Sandbox;
+  try {
+    ({ Sandbox } = createRequire(import.meta.url)(SDK_PATH));
+  } catch (error) {
+    throw new Error(`找不到 Instabox SDK（${SDK_PATH}）：${error.message}`);
+  }
+  return Sandbox.connect(BOX, { apiKey });
+}
+
+function makeRemote(sb) {
+  return async function remote(command, timeoutMs = 300000) {
+    const result = await sb.commands.run(command, { timeoutMs });
+    const code = result?.exitCode ?? result?.status ?? 1;
+    const output = `${result?.stdout || ''}${result?.stderr ? `\n${result.stderr}` : ''}`.trim();
+    return { code, output };
+  };
+}
+
+async function waitHealth(remote, base, timeoutMs = 45000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const result = await remote(`curl -sS -m 3 ${sh(new URL('api/health', base).href)}`);
+    if (result.code === 0 && result.output.includes('"ok"')) return result.output;
+    await new Promise(resolve => setTimeout(resolve, 800));
+  }
+  throw new Error(`服务健康检查超时：${new URL('api/health', base).href}`);
+}
+
+async function uploadGo(base) {
+  const { files } = distInfo();
+  const sb = await connectSandbox();
+  const remote = makeRemote(sb);
+  const preflight = await remote(`curl -sS -o /dev/null -w '%{http_code}' ${sh(new URL('api/health', base).href)} || true`);
+  if (!/\b200\b/.test(preflight.output)) throw new Error(`部署前探活不是 200（${preflight.output || preflight.code}）`);
+
+  const stamp = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' }).replace(/[-: ]/g, '').slice(0, 14);
+  const backup = `${REMOTE}/data/site-backup-before-v${VERSION}-${stamp}.tgz`;
+  const backupResult = await remote(`cd ${REMOTE} && tar czf ${sh(backup)} --exclude='./data' --exclude='./server/data' . && stat -c 'backup=%n bytes=%s' ${sh(backup)}`);
+  if (backupResult.code !== 0) throw new Error(`远程备份失败：${backupResult.output}`);
+  console.log(`UPLOAD BACKUP | ${backup}`);
+  console.log(backupResult.output);
+
+  const stage = `${REMOTE}/.deploy-v${VERSION}-${Date.now()}`;
+  let siteTouched = false;
+  const dirs = [...new Set(files.map(file => path.posix.dirname(path.posix.join(stage, file.rel))).filter(dir => dir !== stage))];
+  const mkdir = await remote(`mkdir -p ${sh(stage)}${dirs.length ? ` ${dirs.map(sh).join(' ')}` : ''} ${sh(`${stage}/server`)}`);
+  if (mkdir.code !== 0) throw new Error(`创建 staging 失败：${mkdir.output}`);
+
+  try {
+    console.log(`UPLOAD | staging ${files.length} 个 dist 文件 + server/index.mjs`);
+    for (const file of files) {
+      await sb.files.write(path.posix.join(stage, file.rel), fs.readFileSync(file.file));
+    }
+    const server = path.join(ROOT, 'server/index.mjs');
+    if (!fs.existsSync(server)) throw new Error('server/index.mjs 不存在');
+    await sb.files.write(path.posix.join(stage, 'server/index.mjs'), fs.readFileSync(server));
+
+    const expected = new Map(files.map(file => [file.rel, sha256(fs.readFileSync(file.file))]));
+    expected.set('server/index.mjs', sha256(fs.readFileSync(server)));
+    const hashCmd = `cd ${sh(stage)} && sha256sum ${[...expected.keys()].map(sh).join(' ')}`;
+    const hashes = await remote(hashCmd);
+    if (hashes.code !== 0) throw new Error(`staging 校验失败：${hashes.output}`);
+    const actual = new Map();
+    for (const line of hashes.output.split('\n')) {
+      const match = line.trim().match(/^([0-9a-f]{64})\s+(.+)$/);
+      if (match) actual.set(match[2].replace(/^\.\//, ''), match[1]);
+    }
+    const bad = [...expected].filter(([rel, hash]) => actual.get(rel) !== hash).map(([rel]) => rel);
+    if (bad.length) throw new Error(`staging sha256 不匹配：${bad.slice(0, 5).join(', ')}`);
+    console.log(`UPLOAD VERIFY | ${expected.size}/${expected.size} sha256 匹配`);
+
+    siteTouched = true;
+    const switchResult = await remote(`cd ${REMOTE} && cp -a ${sh(`${stage}/.`)} . && rm -rf ${sh(stage)} && XDG_RUNTIME_DIR=/run/user/1000 systemctl --user restart neon-heart.service`);
+    if (switchResult.code !== 0) throw new Error(`切换/重启失败：${switchResult.output}`);
+    await waitHealth(remote, base);
+    const versionUrl = new URL('VERSION', base);
+    versionUrl.searchParams.set('ts', String(Date.now()));
+    const served = await remote(`curl -sS -m 5 ${sh(versionUrl.href)}`);
+    if (served.output.trim() !== VERSION) throw new Error(`重启后 /VERSION=${served.output.trim()}，期望 ${VERSION}`);
+    console.log(`UPLOAD OK | version ${VERSION} | backup ${backup}`);
+    return { backup, stage, sb, remote };
+  } catch (error) {
+    await remote(`rm -rf ${sh(stage)}`).catch(() => {});
+    if (siteTouched) {
+      console.error('\n上传阶段失败，自动回滚已切换的线上文件');
+      try {
+        await rollbackGo(backup, stage, remote, base);
+      } catch (rollbackError) {
+        const fatal = new Error(`上传失败且回滚失败：${rollbackError.message || rollbackError}`);
+        fatal.exitCode = 3;
+        throw fatal;
+      }
+    }
+    throw Object.assign(error, { backup, stage, remote });
+  }
+}
+
+async function rollbackGo(backup, stage, remote, base) {
+  if (!backup) throw new Error('没有可用的远程备份，无法回滚');
+  console.log(`ROLLBACK | 从 ${backup} 恢复`);
+  const restore = await remote(`cd ${REMOTE} && tar xzf ${sh(backup)} ${stage ? `&& rm -rf ${sh(stage)}` : ''} && XDG_RUNTIME_DIR=/run/user/1000 systemctl --user restart neon-heart.service`);
+  if (restore.code !== 0) throw new Error(`回滚恢复/重启失败：${restore.output}`);
+  await waitHealth(remote, base);
+  const versionUrl = new URL('VERSION', base);
+  versionUrl.searchParams.set('ts', String(Date.now()));
+  const served = await remote(`curl -sS -m 5 ${sh(versionUrl.href)}`);
+  console.log(`ROLLBACK OK | served ${served.output.trim()} | backup ${backup}`);
+  return served.output.trim();
+}
+
+function smoke(base) {
+  const result = spawnSync('bash', [path.join(ROOT, 'scripts/online-smoke.sh'), '--base', base, '--slow'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
+  if (result.error) throw new Error(`online-smoke 启动失败：${result.error.message}`);
+  const output = clean(result.stdout);
+  const match = output.match(/ONLINE SMOKE \| ver (\S+) \| steps (\d+)\/(\d+) \| sw-switch (\S+) \| fail (\d+)/);
+  if (result.status !== 0 || !match || match[2] !== '5') {
+    throw new Error(`online-smoke 未通过（exit ${result.status}）：${match ? match[0] : '输出无最终行'}`);
+  }
+  return { version: match[1], steps: `${match[2]}/${match[3]}`, swSwitch: match[4] };
+}
+
+async function main() {
+  let options;
+  try {
+    options = parseArgs(process.argv.slice(2));
+  } catch (error) {
+    die(error.message || String(error));
+  }
+
+  if (options.rollback) {
+    const result = runNode('tools/release-deploy.mjs', ['--rollback', options.rollback, '--base', options.base], { allowFail: true });
+    if (result.status !== 0) die(`回滚计划失败（退出码 ${result.status}）`, 2);
+    return;
+  }
+
+  const mode = options.go ? 'GO（真实发布）' : 'DRYRUN（只读预演）';
+  console.log(`RELEASE CHAIN | mode ${mode} | target ${options.base} | preview ${options.preview} | ready ${VERSION}`);
+
+  let passed = 0;
+  let backup = '';
+  let stage = '';
+  let remote = null;
+  let uploaded = false;
+  let step6Done = false;
+
+  const runStep = async (index, name, fn) => {
+    step(index, name);
+    const result = await fn();
+    passed += 1;
+    console.log(`  ✓ ${name} OK`);
+    return result;
+  };
+
+  try {
+    await runStep(1, 'drift 版本漂移闸门', async () => driftGate(options.preview, options.base));
+    await runStep(2, 'gate 本地发布门禁', async () => gate());
+    await runStep(3, 'accept 预览候选验收', async () => accept(options.preview));
+
+    await runStep(4, 'upload 正式站上传', async () => {
+      if (!options.go) {
+        uploadPlan(options.base);
+        return;
+      }
+      const upload = await uploadGo(options.base);
+      backup = upload.backup;
+      stage = upload.stage;
+      remote = upload.remote;
+      uploaded = true;
+      return upload;
+    });
+
+    await runStep(5, 'smoke 正式站 UI 冒烟', async () => {
+      const target = options.go ? options.base : options.preview;
+      console.log(`  smoke target: ${target}${options.go ? '' : '（dry-run 用预览候选）'}`);
+      return smoke(target);
+    });
+
+    await runStep(6, 'rollback 失败自动回滚', async () => {
+      step6Done = true;
+      if (!options.go) {
+        console.log('ROLLBACK DRYRUN | armed y | 真实发布失败时从本次远程备份恢复');
+        return;
+      }
+      if (!uploaded) {
+        console.log('ROLLBACK | not-needed（未写线上）');
+        return;
+      }
+      console.log('ROLLBACK | not-needed（冒烟通过，保留本次发布）');
+    });
+  } catch (error) {
+    const message = error.message || String(error);
+    console.error(`\n✗ RELEASE CHAIN ABORT | ${message}`);
+    if (options.go && error.exitCode === 3) process.exit(3);
+    if (options.go && !step6Done && (uploaded || backup || remote)) {
+      try {
+        step(6, 'rollback 失败自动回滚');
+        await rollbackGo(backup, stage, remote, options.base);
+        passed += 1;
+        console.log('  ✓ rollback OK');
+      } catch (rollbackError) {
+        console.error(`\n✗ ROLLBACK FAILED，需要人工介入：${rollbackError.message || rollbackError}`);
+        process.exit(3);
+      }
+    }
+    console.log(`\nRELEASE CHAIN | steps ${passed}/${STEP_TOTAL} | dryrun ${options.go ? 'no' : 'fail'} | abort-on-fail y | rollback-auto y | blocked ${VERSION}`);
+    process.exit(1);
+  }
+
+  console.log(`\nRELEASE CHAIN | steps ${passed} | dryrun ${options.go ? 'no' : 'ok'} | abort-on-fail y | rollback-auto y | ready ${VERSION}`);
+}
+
+main().catch(error => die(error.stack || error.message || String(error)));

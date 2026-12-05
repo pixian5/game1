@@ -116,7 +116,9 @@ npm run release:ready    # 发布就绪终检：gate + dry-run/verdict + 备份 
 npm run release:ready -- --ci # CI dry：不取线上；备份走清单 dry，回滚走 ci-dry
 npm run release:drift    # 版本漂移看板：package.json / git tag / gh-pages / Instabox 四位置 + 两两差异；漂移 exit 1
 scripts/online-smoke.sh --slow # 线上同源 5 步冒烟：首页/开始/存档写入/刷新读档/退出；只读线上 + 本机存档
-npm run release:deploy -- --dry-run # 只读发布预演+判定：文件清单/字节/from→to/回滚/Go-No-Go；不写线上
+npm run release:deploy             # 一键发布链 dry-run：drift → gate → accept → upload 计划 → UI 冒烟 → rollback armed
+npm run release:deploy -- --go     # 真实发布：失败自动从远程备份回滚；默认不写线上
+npm run release:impact -- --dry-run # 旧版发布影响面预演：文件清单/字节/from→to/Go-No-Go；不写线上
 npm run release:deploy -- --rollback 0.9.62 # 只打印回滚计划，不执行
 npm run release:report   # 跑 precheck 10 项 + 快照 SHA + 差异 9 条，生成 release/report-<VERSION>.md
 npm run smoke -- --base https://pixian5.github.io/game1/ # 部署后冒烟：首页/VERSION/health/SW/CSS/JS 6 项
@@ -149,13 +151,17 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
-v0.9.86 线上同源冒烟（只读，最新）：新增 `scripts/online-smoke.sh`，对正式 Instabox 0.9.62 实跑 5 步（首页加载 / 开始游戏 / 存档写入 / 刷新后读档 / 退出），结果 `ONLINE SMOKE | ver 0.9.62 | steps 5/5 | sw-switch n | fail 0`。冒烟前后均 `0.9.62`，SW `controlled`、cache `0.9.62 → 0.9.62`，页面错误与 HTTP 4xx/5xx 均为 0；404 负例能定位到 `stuck 1/5 首页加载` 并 exit 1。线上 0.9.62 写 `save v3`；“退出”指关闭页面/上下文，线上没有退出游戏按钮。
+v0.9.86 一键发布链（最新）：`npm run release:deploy` 串 6 步 drift → gate → accept → upload → smoke → rollback，默认 dry-run，`--go` 才真实写 Instabox。实跑 `RELEASE CHAIN | steps 6 | dryrun ok | abort-on-fail y | rollback-auto y | ready 0.9.86`：gate 77 files / precheck 10/10 / verify 77/77 / diff 9/9，预览 accept 6/6、UI 冒烟 5/5。drift 与 gate 负例都能在对应步骤停住；upload 或 smoke 失败自动从本次远程备份回滚。旧影响面预演保留为 `npm run release:impact -- --dry-run`。
 
-👉 当前进度详情：[docs/20261206-0617-当前开发进度-豆包.md](docs/20261206-0617-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0617-下一步待实现-豆包.md) · [冒烟报告](docs/20261206-0617-线上同源冒烟-豆包.md) · [发布影响面](docs/发布影响面-0.9.62到0.9.86.md) · [部署清单](docs/部署清单.md)
+👉 当前进度详情：[docs/20261206-0633-当前开发进度-豆包.md](docs/20261206-0633-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0633-下一步待实现-豆包.md) · [发布链报告](docs/20261206-0633-一键发布链-豆包.md) · [线上冒烟](docs/20261206-0617-线上同源冒烟-豆包.md) · [部署清单](docs/部署清单.md)
+
+v0.9.86 线上同源冒烟（只读，上一轮）：新增 `scripts/online-smoke.sh`，对正式 Instabox 0.9.62 实跑 5 步（首页加载 / 开始游戏 / 存档写入 / 刷新后读档 / 退出），结果 `ONLINE SMOKE | ver 0.9.62 | steps 5/5 | sw-switch n | fail 0`。冒烟前后均 `0.9.62`，SW `controlled`、cache `0.9.62 → 0.9.62`，页面错误与 HTTP 4xx/5xx 均为 0；404 负例能定位到 `stuck 1/5 首页加载` 并 exit 1。线上 0.9.62 写 `save v3`；“退出”指关闭页面/上下文，线上没有退出游戏按钮。
+
+👉 上一份进度详情：[docs/20261206-0617-当前开发进度-豆包.md](docs/20261206-0617-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0617-下一步待实现-豆包.md) · [冒烟报告](docs/20261206-0617-线上同源冒烟-豆包.md) · [发布影响面](docs/发布影响面-0.9.62到0.9.86.md) · [部署清单](docs/部署清单.md)
 
 v0.9.86 发布影响面（上一轮）：复核 0.9.62→0.9.86 的 79 commits / 166 files，结论 `save-bp n | tuning 0 | ui 1 | blocker n`。没有剧情、引擎、样式、存档格式改动；`save_migrations` 仍为 v4，旧档回归 7/7、导入 8/8；真实 0.9.62 包→0.9.86 本地同源 SW 升级 0 异常。只有账号卡纯静态状态分支，无布局/CSS 改动。
 
-👉 当前进度详情：[docs/20261206-0547-当前开发进度-豆包.md](docs/20261206-0547-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0547-下一步待实现-豆包.md) · [发布影响面](docs/发布影响面-0.9.62到0.9.86.md) · [部署清单](docs/部署清单.md)
+👉 上一份进度详情：[docs/20261206-0547-当前开发进度-豆包.md](docs/20261206-0547-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0547-下一步待实现-豆包.md) · [发布影响面](docs/发布影响面-0.9.62到0.9.86.md) · [部署清单](docs/部署清单.md)
 
 v0.9.86 版本漂移看板（上一轮）：`npm run release:drift` 四位置 + 两两差异；`local 0.9.86 | preview 0.9.86 | online 0.9.62 | behind 24 | DRIFT`。
 
