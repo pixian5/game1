@@ -147,9 +147,13 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
-v0.9.86 发布就绪终检（只读）：`npm run release:ready` 串起 gate、dry-run/verdict、备份校验、rollback-dry、线上 `/VERSION` 快照 5 项；每项独立 ok/fail，任一 fail 即 `NOT READY` 并 exit 1。正向实跑 `READY`；负例 `/nope/` 验证 gate/backup/rollback 仍继续执行。备份 0.9.62：3,323,777 B、73 文件、SHA-256 `ea50fa3d…`。总行：`RELEASE READY | gate ok | verdict low | dryrun ok | backup ok | rollback-dry ok | READY`。未改版本，线上 0.9.62 未动。
+v0.9.86 CI 发布就绪终检：`.github/workflows/precheck.yml` 新增 `ready` job，PR 与 main push 跑 `npm run release:ready -- --ci`；`needs: precheck`，只读、不取线上、不发布。CI 无备份目录，backup 改用 `build-release --dry-run` 清单（77 文件 / critical 8/8，标注非线上备份），rollback 走 `--ci` dry，online 显式 skip。真实 run `47563825333`：precheck / ready / release 三个 job 全 success；总行 `RELEASE READY | gate ok | verdict low | dryrun ok | backup ok | rollback-dry ok | READY`。未升版本，正式 Instabox 0.9.62 未动。
 
-👉 当前进度详情：[docs/20261206-0242-当前开发进度-豆包.md](docs/20261206-0242-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0242-下一步待实现-豆包.md) · [本轮报告](docs/20261206-0242-0.9.86-发布就绪终检-豆包.md) · [部署清单](docs/部署清单.md)
+👉 当前进度详情：[docs/20261206-0413-当前开发进度-豆包.md](docs/20261206-0413-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0413-下一步待实现-豆包.md) · [本轮报告](docs/20261206-0413-0.9.86-CI就绪终检-豆包.md) · [部署清单](docs/部署清单.md)
+
+v0.9.86 发布就绪终检（只读，上一轮）：`npm run release:ready` 串 gate/dry-run-verdict/备份/rollback-dry/线上版本 5 项；正向 READY，负例 NOT READY。
+
+👉 上一份进度详情：[docs/20261206-0242-当前开发进度-豆包.md](docs/20261206-0242-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0242-下一步待实现-豆包.md) · [上一轮报告](docs/20261206-0242-0.9.86-发布就绪终检-豆包.md) · [部署清单](docs/部署清单.md)
 
 v0.9.86 发布判定（只读，上一轮）：`release:deploy -- --dry-run` 追加 Go/No-Go；实跑 `risk low / go`，新增 5 / 删除 1、+0.24%、big 0。
 
@@ -741,7 +745,7 @@ v0.9.10：账号服务「一个畸形请求即崩溃」缺陷修复。v0.9.9：�
 - `VERSION` 是唯一版本源；每次修改 **+0.0.1**（每一位满十进一）
 - **发布前门禁**：`npm run release:gate`（纯本地：快照 → precheck 10 项无 smoke → 快照逐文件校验 → 发布差异 9 条；失败即 exit 1，CI 不进入发布）。
 - **发布后验收**：`npm run release:accept -- --base https://正式域名/`（线上 smoke 6 项）。
-- **发布就绪终检**：`npm run release:ready`（gate + dry-run/verdict + 备份 + 回滚 dry + 线上版本；只读，不发布）。旧 gate+accept 兼容入口为 `node tools/release-ready.mjs --phase all`。命令本身不改版本、不上传、不部署。
+- **发布就绪终检**：`npm run release:ready`（gate + dry-run/verdict + 备份 + 回滚 dry + 线上版本；只读，不发布）。CI 用 `npm run release:ready -- --ci`（不取线上；备份走清单 dry），PR 与 main push 的 `ready` job 会跑。旧 gate+accept 兼容入口为 `node tools/release-ready.mjs --phase all`。命令本身不改版本、不上传、不部署。
 - 版本号：`python3 tools/bump_version.py` 一键同步 `VERSION / package.json /
   package-lock.json / index.html（标题、meta、所有 `?v=` 缓存参数）/ sw.js 的
   `CACHE_VERSION`，随后 `npm run check:version` 验证（云端流水线已删除，靠总闸与推送前钩子的第一步拦截）
