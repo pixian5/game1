@@ -113,7 +113,7 @@ npm run check:release-diff # 0.9.62→0.9.86 需上线 9 条：文件 + 关键�
 npm run release:gate     # 发布前门禁（纯本地）：快照 → precheck 10 项（无 smoke）→ 快照校验 → 差异 9 条
 npm run release:accept -- --base <url> # 发布后验收：线上 smoke 6 项；默认预览 base
 npm run release:ready    # 兼容旧入口：gate + accept（会访问线上 smoke）
-npm run release:deploy -- --dry-run # 只读发布预演：文件清单/字节/from→to/回滚命令；不写线上
+npm run release:deploy -- --dry-run # 只读发布预演+判定：文件清单/字节/from→to/回滚/Go-No-Go；不写线上
 npm run release:deploy -- --rollback 0.9.62 # 只打印回滚计划，不执行
 npm run release:report   # 跑 precheck 10 项 + 快照 SHA + 差异 9 条，生成 release/report-<VERSION>.md
 npm run smoke -- --base https://pixian5.github.io/game1/ # 部署后冒烟：首页/VERSION/health/SW/CSS/JS 6 项
@@ -146,9 +146,13 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
-v0.9.86 发布预演（只读）：新增 `npm run release:deploy -- --dry-run`，读取正式站 `/VERSION` 得 `from 0.9.62`，本地候选 `to 0.9.86`；列出 77 个文件、发布包 3,354,128 B（解压 4,329,212 B），对 0.9.62 回滚包路径对比新增 5 / 删除 1 / 保留 72。命令只读，不写线上、不推 gh-pages；`--rollback 0.9.62` 当前只打印计划。总行：`RELEASE DRYRUN | files 77 | bytes 3354128 | from 0.9.62 | to 0.9.86 | rollback npm run release:deploy -- --rollback 0.9.62`。未改版本，线上 0.9.62 未动。
+v0.9.86 发布判定（只读）：`npm run release:deploy -- --dry-run` 在影响面后追加 Go/No-Go：新增白名单、删除仅 `bundle.js`、单文件 ≤500KiB、总字节增幅 ≤20%。实跑 77 文件、发布包 3,354,128 B、解压 4,329,212 B、基线解压 4,319,061 B，新增 5 / 删除 1、最大 477,121 B，`risk low / go`。总行：`RELEASE VERDICT | risk low | add 5 | del 1 | bytes +0.24% | big 0 | go`。未改版本，线上 0.9.62 未动。
 
-👉 当前进度详情：[docs/20261206-0005-当前开发进度-豆包.md](docs/20261206-0005-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0005-下一步待实现-豆包.md) · [本轮报告](docs/20261206-0005-0.9.86-发布预演-豆包.md) · [部署清单](docs/部署清单.md)
+👉 当前进度详情：[docs/20261206-0135-当前开发进度-豆包.md](docs/20261206-0135-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0135-下一步待实现-豆包.md) · [本轮报告](docs/20261206-0135-0.9.86-发布判定-豆包.md) · [部署清单](docs/部署清单.md)
+
+v0.9.86 发布预演（只读，上一轮）：新增 `npm run release:deploy -- --dry-run`，列出 77 个文件、发布包 3,354,128 B（解压 4,329,212 B），对 0.9.62 回滚包路径对比新增 5 / 删除 1 / 保留 72；`--rollback 0.9.62` 只打印计划。
+
+👉 上一份进度详情：[docs/20261206-0005-当前开发进度-豆包.md](docs/20261206-0005-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0005-下一步待实现-豆包.md) · [上一轮报告](docs/20261206-0005-0.9.86-发布预演-豆包.md) · [部署清单](docs/部署清单.md)
 
 v0.9.86 发布门禁拆分（发布前 gate + 发布后 accept，上一轮）：新增 `npm run release:gate`（纯本地：重建快照 → precheck 10 项无 smoke → 快照逐文件校验 → 发布差异 9 条）与 `npm run release:accept -- --base <url>`（线上 smoke 6 项）。workflow 顺序改为构建/打包/演练 → gate → gh-pages 发布 → health/资源 → accept；gate 失败时发布与验收步骤直接跳过。`release:ready` 保留为 gate + accept 兼容入口。
 

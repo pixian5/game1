@@ -10,6 +10,7 @@
  *
  * 输出总行：
  *   RELEASE DRYRUN | files <n> | bytes <n> | from <ver> | to <ver> | rollback <cmd>
+ *   RELEASE VERDICT | risk <low/med/high> | add <n> | del <n> | bytes +<pct>% | big <n> | go/no-go
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,6 +25,12 @@ const SNAPSHOT = path.join(ROOT, 'release', `snapshot-${VERSION}.zip`);
 const ROLLBACK_VERSION = '0.9.62';
 const ROLLBACK_PACKAGE = path.join(ROOT, 'release', ROLLBACK_VERSION, 'site.tar.gz');
 const DEFAULT_BASE = process.env.PROD_BASE || 'https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech';
+
+// 发布判定阈值：新增白名单、删除白名单、单文件上限、总字节增幅上限。
+const SINGLE_FILE_LIMIT = 500 * 1024;
+const TOTAL_GROWTH_LIMIT_PCT = 20;
+const EXPECTED_ADDITIONS = new Set(['_headers', '_redirects', '404.html', 'health.json']);
+const EXPECTED_BUNDLE_RE = /^bundle\.[0-9a-f]{8}\.js$/;
 
 function fail(message) {
   console.error(`\n✗ RELEASE DRYRUN FAIL: ${message}`);
@@ -103,12 +110,19 @@ function zipEntries(file) {
   return out.split('\n').map(s => s.trim()).filter(Boolean);
 }
 
-function tarEntries(file) {
+function tarFileEntries(file) {
   if (!fs.existsSync(file)) return null;
-  const out = execFileSync('tar', ['-tzf', file], { encoding: 'utf8' });
+  const out = execFileSync('tar', ['-tvzf', file], { encoding: 'utf8' });
   return out.split('\n')
-    .map(s => s.replace(/^\.\//, '').trim())
-    .filter(s => s && !s.endsWith('/'));
+    .map((line) => {
+      // 例：-rw-r--r-- user/user 4166 2026-12-05 11:57 ./sw.js
+      const match = line.match(/^\S+\s+\S+\s+(\d+)\s+\S+\s+\S+\s+(.+)$/);
+      if (!match) return null;
+      const rel = match[2].replace(/^\.\//, '').trim();
+      if (!rel || rel.endsWith('/')) return null;
+      return { rel, bytes: Number(match[1]) };
+    })
+    .filter(Boolean);
 }
 
 async function fetchText(url) {
@@ -170,7 +184,11 @@ async function main() {
   if (missing.length) fail(`快照缺少 dist 文件：${missing.slice(0, 5).join(', ')}`);
 
   const from = await getFromVersion(options.base, options.fromOverride);
-  const baseline = tarEntries(ROLLBACK_PACKAGE);
+  const baselineEntries = tarFileEntries(ROLLBACK_PACKAGE);
+  const baseline = baselineEntries ? baselineEntries.map(entry => entry.rel) : null;
+  const baselineBytes = baselineEntries
+    ? baselineEntries.reduce((sum, entry) => sum + entry.bytes, 0)
+    : 0;
   const baseSet = new Set(baseline || []);
   const currentSet = new Set(files.map(f => f.rel));
   const added = baseline ? files.filter(f => !baseSet.has(f.rel)) : [];
@@ -190,8 +208,54 @@ async function main() {
   console.log('文件清单（路径 / 字节）：');
   for (const file of files) console.log(`  ${file.rel} / ${file.bytes}`);
 
+  // 发布判定：所有阈值都通过才给 go；任一越界直接 high / no-go。
+  const bigFiles = files.filter(file => file.bytes > SINGLE_FILE_LIMIT);
+  const unexpectedAdds = added.filter(file => (
+    !EXPECTED_ADDITIONS.has(file.rel) && !EXPECTED_BUNDLE_RE.test(file.rel)
+  ));
+  const unexpectedDeletes = removed.filter(rel => rel !== 'bundle.js');
+  const byteDelta = baselineEntries ? sourceBytes - baselineBytes : null;
+  const bytePct = baselineEntries && baselineBytes > 0
+    ? (byteDelta / baselineBytes) * 100
+    : null;
+  const bytePctLabel = bytePct === null
+    ? 'n/a'
+    : `${bytePct >= 0 ? '+' : ''}${bytePct.toFixed(2)}%`;
+
+  const reasons = [];
+  const largestFile = files.length
+    ? files.reduce((max, file) => (file.bytes > max.bytes ? file : max), files[0])
+    : { rel: 'n/a', bytes: 0 };
+  if (baselineEntries === null) {
+    reasons.push(`基线包不存在：${path.relative(ROOT, ROLLBACK_PACKAGE)}，无法判定新增/删除/字节增幅`);
+  } else {
+    if (unexpectedAdds.length) {
+      reasons.push(`新增白名单外：${unexpectedAdds.map(file => file.rel).join(', ')}`);
+    }
+    if (unexpectedDeletes.length) {
+      reasons.push(`删除超出 bundle.js：${unexpectedDeletes.join(', ')}`);
+    }
+    if (bigFiles.length) {
+      reasons.push(`单文件超过 500KB：${bigFiles.map(file => `${file.rel}(${file.bytes} B)`).join(', ')}`);
+    }
+    if (bytePct === null) {
+      reasons.push('基线字节为 0，无法计算总字节增幅');
+    } else if (bytePct > TOTAL_GROWTH_LIMIT_PCT) {
+      reasons.push(`总字节增幅 ${bytePctLabel} 超过 ${TOTAL_GROWTH_LIMIT_PCT}%`);
+    }
+  }
+
+  const risk = reasons.length ? 'high' : 'low';
+  const verdict = risk === 'low' ? 'go' : 'no-go';
+  console.log(`\n判定依据：新增白名单 ${unexpectedAdds.length ? `越界 ${unexpectedAdds.length}` : 'OK'}；删除 ${unexpectedDeletes.length ? `越界 ${unexpectedDeletes.length}` : '仅 bundle.js/无删除'}；单文件 >500KB ${bigFiles.length}（最大 ${largestFile.rel} ${largestFile.bytes} B）；总字节 ${bytePctLabel}（基线解压后 ${baselineBytes} B，候选 ${sourceBytes} B）`);
+  if (reasons.length) {
+    console.log('风险原因：');
+    for (const reason of reasons) console.log(`  - ${reason}`);
+  }
+
   const rollback = `npm run release:deploy -- --rollback ${from}`;
   console.log(`\nRELEASE DRYRUN | files ${files.length} | bytes ${snapshotBytes} | from ${from} | to ${VERSION} | rollback ${rollback}`);
+  console.log(`RELEASE VERDICT | risk ${risk} | add ${added.length} | del ${removed.length} | bytes ${bytePctLabel} | big ${bigFiles.length} | ${verdict}`);
 }
 
 main().catch(err => fail(err.stack || err.message || String(err)));
