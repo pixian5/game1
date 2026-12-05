@@ -38,12 +38,6 @@
   Cache-Control: no-store
   X-Robots-Tag: noindex
 
-# 构建产物没有带 hash 的文件名，但请求会带 ?v=VERSION。
-# 这里不设 immutable：Service Worker 预缓存使用的是不带 query 的路径，
-# 设一年 immutable 会让新 SW 可能拿到浏览器里的旧 chunk；7 天与 Node 默认策略一致。
-/bundle.js
-  Cache-Control: public, max-age=604800
-
 /style.css
   Cache-Control: public, max-age=604800
 
@@ -80,5 +74,5 @@
 /sitemap.xml
   Cache-Control: public, max-age=3600
 
-/bundle.fdf906d4.js
+/bundle.25eab577.js
   Cache-Control: public, max-age=31536000, immutable
