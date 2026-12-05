@@ -152,7 +152,7 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
-v0.9.86 回滚演练（最新，工具链）：新增 `scripts/rollback-online.sh`，一条命令把 gh-pages 预览退到指定版本；在 `gh-pages` 当前 HEAD 上生成覆盖提交，非 force push。实跑 `0.9.86 → 0.9.85`：`ROLLBACK DRILL | method push | time 46 | sw-blocks y | verified y`；push 2.9s、health 26.4s、SW 首刷仍旧版、二次刷 33.2s、命令总耗时 46s。正式线上仍是 Instabox 0.9.62，不在本脚本范围；推送 main 后 CI 自动把预览恢复到 0.9.86（gh-pages `c208b25`），发布链 drift 已对齐。
+v0.9.86 回滚演练（最新，工具链）：新增 `scripts/rollback-online.sh`，一条命令把 gh-pages 预览退到指定版本；在 `gh-pages` 当前 HEAD 上生成覆盖提交，非 force push。实跑 `0.9.86 → 0.9.85`：`ROLLBACK DRILL | method push | time 46 | sw-blocks y | verified y`；push 2.9s、health 26.4s、SW 首刷仍旧版、二次刷 33.2s、命令总耗时 46s。正式线上仍是 Instabox 0.9.62，不在本脚本范围；推送 main 后 CI 自动把预览恢复到 0.9.86（gh-pages 由 CI 更新到 0.9.86），发布链 drift 已对齐。
 
 👉 当前进度详情：[docs/20261206-0700-当前开发进度-豆包.md](docs/20261206-0700-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0700-下一步待实现-豆包.md) · [回滚演练报告](docs/20261206-0700-回滚演练-豆包.md) · [发布链报告](docs/20261206-0633-一键发布链-豆包.md) · [部署清单](docs/部署清单.md)
 
