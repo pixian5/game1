@@ -1,7 +1,7 @@
 /* ===== 首屏体积/请求数硬门（v0.9.58）=====
  * 目标：把 0.9.57 的 code split 成果锁住，防止后续改动把首屏又堆回单包。
  * 口径：
- *   - core 体积 = dist/bundle.js 原始字节，上限 500KB（512000B）；
+ *   - core 体积 = 入口实际引用的 bundle 原始字节，上限 500KB（512000B）；
  *   - 首屏关键请求 = index.html 文档 1 + 去重后的本地 <script src> + 样式表；
  *   - modulepreload 与 classic script 指向同一 URL 时只算 1 次（浏览器实测复用连接）；
  *   - 路由 chunk 不允许出现在 index.html 的首屏 script 标签里。
@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const DIST = path.join(ROOT, 'dist');
 const BUDGETS = JSON.parse(fs.readFileSync(path.join(ROOT, 'perf-budgets.json'), 'utf8'));
-// 0.9.78：入口使用 bundle.<sha8>.js；bundle.js 仍保留为同内容兼容副本。
+// 0.9.81：入口默认使用 bundle.<sha8>.js；legacy bundle.js 仅在 opt-in 构建时存在。
 const CORE_BUNDLE_RE = /(^|\/)bundle(?:\.[0-9a-f]{8})?\.js$/;
 
 function uniqueLocalUrls(html, regex){
@@ -31,12 +31,22 @@ export function checkFirstScreenBudget(){
   const errors = [];
   const warnings = [];
   const htmlPath = path.join(DIST, 'index.html');
-  const corePath = path.join(DIST, 'bundle.js');
-  if(!fs.existsSync(htmlPath)) errors.push(`缺少 ${htmlPath}，请先执行 node tools/build_bundle.mjs`);
+  if(!fs.existsSync(htmlPath)) {
+    errors.push(`缺少 ${htmlPath}，请先执行 node tools/build_bundle.mjs`);
+    return { pass: false, errors, warnings };
+  }
+
+  const html = fs.readFileSync(htmlPath, 'utf8');
+  const entryScripts = uniqueLocalUrls(html, /<script\b[^>]*\bsrc="([^"]+)"/g);
+  const coreUrl = entryScripts.find(src => CORE_BUNDLE_RE.test(src));
+  if(!coreUrl) {
+    errors.push(`入口没有找到 bundle/bundle.<sha8>.js：${entryScripts.join(', ') || '无 script'}`);
+    return { pass: false, errors, warnings };
+  }
+  const corePath = path.join(DIST, coreUrl);
   if(!fs.existsSync(corePath)) errors.push(`缺少 ${corePath}，请先执行 node tools/build_bundle.mjs`);
   if(errors.length) return { pass: false, errors, warnings };
 
-  const html = fs.readFileSync(htmlPath, 'utf8');
   const actualCoreBytes = fs.statSync(corePath).size;
   const coreBytes = Number(process.env.FIRST_SCREEN_FORCE_CORE_BYTES || actualCoreBytes);
   const maxCoreBytes = Number(BUDGETS.firstScreenCoreMaxBytes);

@@ -86,7 +86,6 @@ function main() {
   const totalBytes = files.reduce((sum, rel) => sum + fs.statSync(path.join(DIST, rel)).size, 0);
   const hashedFiles = files.filter(rel => /^bundle\.[0-9a-f]{8}\.js$/.test(rel));
   if (hashedFiles.length !== 1) fail(`dist 内容哈希 bundle 数量异常：期望 1，实际 ${hashedFiles.length}（${hashedFiles.join(', ') || '无'}）`);
-  if (!files.includes('bundle.js')) fail('dist 缺少 bundle.js 兼容副本');
   const bundleSha8 = hashedFiles[0].slice('bundle.'.length, -'.js'.length);
   const commit = gitOutput(['rev-parse', 'HEAD']) || 'unknown';
   const shortCommit = gitOutput(['rev-parse', '--short=7', 'HEAD']) || 'unknown';

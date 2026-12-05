@@ -103,7 +103,11 @@ try {
   if(build.status !== 0){
     throw new Error('build_bundle.mjs 退出码 ' + build.status + '\n' + String(build.stderr || '').slice(-800));
   }
-  const mainBundle = fs.readFileSync(path.join(root, 'dist', 'bundle.js'), 'utf8');
+  // 0.9.81：legacy bundle.js 默认不产出，主包路径以 dist/index.html 的 hashed script 为准。
+  const distHtml = fs.readFileSync(path.join(root, 'dist', 'index.html'), 'utf8');
+  const mainMatch = distHtml.match(/<script\b[^>]*\bsrc="(bundle\.[0-9a-f]{8}\.js)(?:\?[^"]*)?"/);
+  if(!mainMatch) throw new Error('dist/index.html 未找到 bundle.<sha8>.js');
+  const mainBundle = fs.readFileSync(path.join(root, 'dist', mainMatch[1]), 'utf8');
   const enBundle = fs.readFileSync(path.join(root, 'dist', 'i18n', 'en-US.bundle.js'), 'utf8');
   // 只匹配赋值，不匹配 lazy-en.js 里的读取/错误文案；否则会把合法加载器误判成英文包。
   const enAssign = /I18N_PACKS\s*\[\s*['"]en-US['"]\s*\]\s*=/;

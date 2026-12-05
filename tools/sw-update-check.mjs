@@ -20,15 +20,20 @@ fs.mkdirSync(OUT, { recursive: true });
 const mode = process.argv.includes('--selftest') ? 'selftest'
   : process.argv.includes('--negative-only') ? 'negative-only' : 'normal';
 
-const diskBundle = fs.readFileSync(path.join(ROOT, 'dist', 'bundle.js'));
+// 0.9.81：默认产物只有 hashed bundle；主包名从 dist/index.html 的 script 读取。
+const distHtml = fs.readFileSync(path.join(ROOT, 'dist', 'index.html'), 'utf8');
+const coreMatch = distHtml.match(/<script\b[^>]*\bsrc="(bundle\.[0-9a-f]{8}\.js)(?:\?[^"]*)?"/);
+if (!coreMatch) throw new Error('dist/index.html 未找到 bundle.<sha8>.js');
+const bundleName = coreMatch[1];
+const diskBundle = fs.readFileSync(path.join(ROOT, 'dist', bundleName));
 const diskBundleSha = crypto.createHash('sha256').update(diskBundle).digest('hex');
 
-async function cacheState(page){
-  return page.evaluate(async ({ cacheKey, version }) => {
+async function cacheState(page, bundleName){
+  return page.evaluate(async ({ cacheKey, version, bundleName }) => {
     const keys = (await caches.keys()).sort();
     const cache = await caches.open(cacheKey);
     const indexRes = await cache.match('./index.html', { ignoreSearch: true });
-    const bundleRes = await cache.match('./bundle.js', { ignoreSearch: true });
+    const bundleRes = await cache.match('./' + bundleName, { ignoreSearch: true });
     const indexText = indexRes ? await indexRes.text() : '';
     let bundleSha = null;
     let bundleBytes = 0;
@@ -42,7 +47,7 @@ async function cacheState(page){
       keys,
       cachePresent: keys.includes(cacheKey),
       indexVersion: (indexText.match(/<meta name="version" content="v([\d.]+)">/) || [])[1] || null,
-      indexBundleVersion: (indexText.match(/bundle\.js\?v=([\d.]+)/) || [])[1] || null,
+      indexBundleVersion: (indexText.match(/bundle(?:\.[0-9a-f]{8})?\.js\?v=([\d.]+)/) || [])[1] || null,
       bundleSha,
       bundleBytes,
       controller: navigator.serviceWorker.controller ? navigator.serviceWorker.controller.scriptURL : null,
@@ -50,7 +55,7 @@ async function cacheState(page){
       hasInlineCss: !!document.querySelector('style[data-inline-critical="1"]'),
       version,
     };
-  }, { cacheKey: CACHE_KEY, version: VERSION });
+  }, { cacheKey: CACHE_KEY, version: VERSION, bundleName });
 }
 
 function judge(state, expectedSha = diskBundleSha){
@@ -81,19 +86,20 @@ async function boot(){
 const run = await boot();
 let result = { version: VERSION, cacheKey: CACHE_KEY, diskBundleSha, diskBundleBytes: diskBundle.length };
 try{
-  result.state = await cacheState(run.page);
+  result.bundleName = bundleName;
+  result.state = await cacheState(run.page, bundleName);
   result.errors = judge(result.state);
   result.pass = result.errors.length === 0;
 
   if(mode === 'selftest' || mode === 'negative-only'){
     // 人为污染：当前版本 cache 里塞一个旧 bundle，模拟“旧 SW 激活后仍返回旧 bundle”。
-    await run.page.evaluate(async ({ cacheKey }) => {
+    await run.page.evaluate(async ({ cacheKey, bundleName }) => {
       const cache = await caches.open(cacheKey);
-      await cache.put('./bundle.js', new Response('/* stale old bundle v0.9.58 */', {
+      await cache.put('./' + bundleName, new Response('/* stale old bundle v0.9.58 */', {
         headers: { 'content-type': 'text/javascript; charset=utf-8' },
       }));
-    }, { cacheKey: CACHE_KEY });
-    result.poisonedState = await cacheState(run.page);
+    }, { cacheKey: CACHE_KEY, bundleName });
+    result.poisonedState = await cacheState(run.page, bundleName);
     result.poisonedErrors = judge(result.poisonedState);
     result.negativeDetected = result.poisonedErrors.length > 0;
   }

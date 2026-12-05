@@ -453,12 +453,16 @@ async function verifyRunningRelease(serverInfo, expectedVersion) {
     header(privacy, 'cache-control') || '缺失');
 
   started = nowMs();
-  const asset = await get(base, `/bundle.js?v=${expectedVersion}`);
+  // 0.9.81：新包用 hashed bundle；0.9.70 回滚 fixture 仍是 legacy bundle.js。
+  const coreMatch = home.body.match(/bundle(?:\.[0-9a-f]{8})?\.js/);
+  const coreName = coreMatch ? coreMatch[0] : 'bundle.js';
+  const asset = await get(base, `/${coreName}?v=${expectedVersion}`);
   timings.bundleMs = nowMs() - started;
-  check('bundle.js 可加载（页面可用）', '验证页面资源', asset.status === 200 && asset.body.length > 0,
+  check(`${coreName} 可加载（页面可用）`, '验证页面资源', asset.status === 200 && asset.body.length > 0,
     `HTTP ${asset.status}，${asset.body.length} bytes`);
-  check('bundle.js Cache-Control=max-age=604800', '验证资源缓存头',
-    /max-age=604800/i.test(header(asset, 'cache-control')), header(asset, 'cache-control') || '缺失');
+  const assetCache = header(asset, 'cache-control');
+  const expectedCache = /^bundle\.[0-9a-f]{8}\.js$/.test(coreName) ? /immutable/i.test(assetCache) && /max-age=31536000/i.test(assetCache) : /max-age=604800/i.test(assetCache);
+  check(`${coreName} Cache-Control 符合预期`, '验证资源缓存头', expectedCache, assetCache || '缺失');
 
   // _redirects 当前没有规则；验证的是它“不把未知路径兜底成首页”的约束。
   started = nowMs();

@@ -35,6 +35,9 @@ const distVersion = fs.readFileSync(path.join(DIST, 'VERSION'), 'utf8').trim();
 if (distVersion !== version) fail(`dist/VERSION=${distVersion} 与根 VERSION=${version} 不一致`);
 
 const distHtml = fs.readFileSync(path.join(DIST, 'index.html'), 'utf8');
+const coreMatch = distHtml.match(/<script\b[^>]*\bsrc="(bundle\.[0-9a-f]{8}\.js)(?:\?[^"]*)?"/);
+if (!coreMatch) fail('dist/index.html 缺少 bundle.<sha8>.js（0.9.81 起 legacy bundle.js 默认不产出）');
+const coreBundle = coreMatch[1];
 const originMatch = distHtml.match(/property="og:url" content="([^"]+)"/);
 if (!originMatch) fail('dist/index.html 缺少 og:url');
 const siteOrigin = new URL(originMatch[1]).origin;
@@ -293,9 +296,10 @@ try {
   check('首页安全头', index.res.headers.get('x-frame-options') === 'DENY' && index.res.headers.get('x-content-type-options') === 'nosniff');
   check('首页 CSP frame-ancestors', (index.res.headers.get('content-security-policy') || '').includes("frame-ancestors 'none'"));
 
-  const js = await get(`/bundle.js?v=${version}`);
-  check('bundle 可命中', js.res.status === 200, `HTTP ${js.res.status}`);
-  check('bundle 缓存头', (js.res.headers.get('cache-control') || '').includes('max-age=604800'), js.res.headers.get('cache-control') || '缺失');
+  const js = await get(`/${coreBundle}?v=${version}`);
+  check('hashed bundle 可命中', js.res.status === 200, `HTTP ${js.res.status}`);
+  const bundleCache = js.res.headers.get('cache-control') || '';
+  check('hashed bundle 缓存头 immutable/1年', bundleCache.includes('immutable') && bundleCache.includes('max-age=31536000'), bundleCache || '缺失');
 
   const css = await get(`/style.css?v=${version}`);
   check('style 可命中', css.res.status === 200, `HTTP ${css.res.status}`);

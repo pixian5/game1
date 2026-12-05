@@ -12,7 +12,8 @@
  *          - account：账号与云存档（设置页内嵌）。
  *          chunk 由 core 顶部注入的 __neonEnsureApp 在打开对应 App 前按需加载；
  *          modulepreload 只提示首屏 core，不预取路由 chunk，避免把懒加载又拉回首屏。
- * 产物：dist/index.html、dist/bundle.<sha8>.js、dist/bundle.js（兼容副本）、dist/chunks/*.js、dist/i18n/en-US.bundle.js、dist/sw.js。
+ * 产物：dist/index.html、dist/bundle.<sha8>.js、dist/chunks/*.js、dist/i18n/en-US.bundle.js、dist/sw.js；
+ *       dist/bundle.js 仅在 BUILD_LEGACY_BUNDLE=1 时作为兼容副本产出。
  * 用法：node tools/build_bundle.mjs   （CI 与 deploy.sh 调用）
  */
 'use strict';
@@ -336,12 +337,13 @@ window.AudioSys = window.AudioSys || {
 };
 `;
 const bundle = minifyJs(loader + audioStub + mergeScripts('bundle', coreSrcs), 'bundle');
-// v0.9.78：内容哈希文件名。sha8 取产物字节 sha256 前 8 位；同时保留 bundle.js
-// 同内容副本，避免旧 SW 缓存或外部引用直接 404。
+// v0.9.81：内容哈希文件名；legacy bundle.js 改为 opt-in（默认不产出）。
+// 旧 URL 仍被 0.9.78 的 SW 预缓存，去掉预缓存后再关闭默认副本，避免白白多传 477KB。
+const legacyEnabled = process.env.BUILD_LEGACY_BUNDLE === '1';
 const bundleSha8 = crypto.createHash('sha256').update(Buffer.from(bundle, 'utf8')).digest('hex').slice(0, 8);
 const bundleName = `bundle.${bundleSha8}.js`;
 fs.writeFileSync(path.join(OUT, bundleName), bundle);
-fs.writeFileSync(path.join(OUT, 'bundle.js'), bundle);
+if (legacyEnabled) fs.writeFileSync(path.join(OUT, 'bundle.js'), bundle);
 
 // 写路由 chunk；chunk 之间的加载顺序由 loader 控制，但每个 chunk 内部严格按 index.html 原顺序合并。
 for (const [name, files] of Object.entries(CHUNK_DEFS)) {
@@ -414,10 +416,14 @@ const anchorLine = swLines.findIndex(l => l.includes("style.css"));
 if (anchorLine < 0) throw new Error('sw.js 中未找到 style.css 锚点');
 const precacheChunkLines = Object.keys(CHUNK_DEFS).map(name => `  './chunks/${name}.js',`);
 const precacheLazyLines = [...LAZY_SRCS].map(src => `  './${src}',`);
-// 同时预缓存 hashed 文件与 legacy 副本：新页面用 hashed，旧缓存/外部引用仍可用 bundle.js。
-swLines.splice(anchorLine, 0, `  './${bundleName}',`, "  './bundle.js',", ...precacheChunkLines, ...precacheLazyLines);
+// 默认只预缓存 hashed 文件；只有显式 BUILD_LEGACY_BUNDLE=1 才同时预缓存 legacy 副本。
+const precacheBundleLines = [`  './${bundleName}',`];
+if (legacyEnabled) precacheBundleLines.push("  './bundle.js',");
+swLines.splice(anchorLine, 0, ...precacheBundleLines, ...precacheChunkLines, ...precacheLazyLines);
 const swDist = swLines.join('\n').replace(/neon-heart-v[\d.]+/, `neon-heart-v${VERSION}`);
-if (!swDist.includes(`./${bundleName}`) || !swDist.includes("./bundle.js") || !swDist.includes("./chunks/life.js") || !swDist.includes("./audio.js") || !swDist.includes("./debug.js") || swDist === sw) throw new Error('sw.js 预缓存清单替换失败');
+const requiredPrecache = [`./${bundleName}`, ...(legacyEnabled ? ['./bundle.js'] : []), './chunks/life.js', './audio.js', './debug.js'];
+if (!requiredPrecache.every(item => swDist.includes(item)) || swDist === sw) throw new Error('sw.js 预缓存清单替换失败');
+if (!legacyEnabled && swDist.includes('./bundle.js')) throw new Error('未启用 legacy 时 sw.js 不应包含 ./bundle.js');
 fs.writeFileSync(path.join(OUT, 'sw.js'), swDist);
 
 // 4) 其余静态资产原样复制
@@ -464,7 +470,8 @@ fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
 // 5) 产物报告
 const size = p => (fs.statSync(path.join(OUT, p)).size / 1024).toFixed(0);
 console.log(`✓ dist/${bundleName} ${size(bundleName)}KB（core ${coreSrcs.length} 源文件，sha256=${bundleSha8}）`);
-console.log(`✓ dist/bundle.js ${size('bundle.js')}KB（同内容兼容副本）`);
+if (legacyEnabled) console.log(`✓ dist/bundle.js ${size('bundle.js')}KB（同内容兼容副本，BUILD_LEGACY_BUNDLE=1）`);
+else console.log('✓ legacy bundle skipped（默认不产出；需要兼容副本时设 BUILD_LEGACY_BUNDLE=1）');
 for (const name of Object.keys(CHUNK_DEFS)) {
   console.log(`✓ dist/chunks/${name}.js ${size(`chunks/${name}.js`)}KB（${CHUNK_DEFS[name].length} 源文件）`);
 }

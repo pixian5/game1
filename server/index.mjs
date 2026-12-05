@@ -46,6 +46,13 @@ const DENY_FILE = /^(?:test_.*\.js|test_engine_direct\.mjs|eslint\.config\.mjs|p
 
 let appVersion = 'unknown';
 try { appVersion = fs.readFileSync(path.join(SITE_ROOT, 'VERSION'), 'utf8').trim(); } catch(_) {}
+// 0.9.81：dist 入口使用 bundle.<sha8>.js；从 index.html 读取真实主包名，找不到则不预告。
+let coreBundle = null;
+try {
+  const html = fs.readFileSync(path.join(SITE_ROOT, 'index.html'), 'utf8');
+  const match = html.match(/<script\b[^>]*\bsrc="(bundle\.[0-9a-f]{8}\.js)(?:\?[^"]*)?"/);
+  coreBundle = match ? match[1] : null;
+} catch(_) {}
 
 const store = createStore(openDb(DB_PATH));
 store.cleanupSessions();
@@ -151,7 +158,7 @@ function serveStatic(req, res, url){
     // v0.9.60：HTML 的 200 响应头一到就提示预加载 core bundle，浏览器不必等解析完 <head>；
     // 比 103 Early Hints 兼容性好（实测 103 会让 Instabox 网关下的 Chrome 报 HTTP2_PROTOCOL_ERROR）。
     if(cleanRel === 'index.html'){
-      baseHeaders.Link = `</bundle.js?v=${encodeURIComponent(appVersion)}>; rel=preload; as=script; crossorigin`;
+      if(coreBundle) baseHeaders.Link = `</${coreBundle}?v=${encodeURIComponent(appVersion)}>; rel=preload; as=script; crossorigin`;
     }
     if(req.method === 'HEAD'){
       res.writeHead(200, { ...baseHeaders, 'Content-Length': encoding ? compressFor(file, stat, encoding).length : stat.size });
@@ -418,7 +425,7 @@ const server = http.createServer((req, res) => {
 
 // v0.9.59：启动时预热首屏压缩缓存，避免第一个公网请求承担 q9 的首次压缩耗时。
 function warmCompression(){
-  for(const rel of ['index.html', 'bundle.js', 'style.css']){
+  for(const rel of ['index.html', coreBundle, 'style.css'].filter(Boolean)){
     try{
       const file = path.join(SITE_ROOT, rel);
       const stat = fs.statSync(file);
