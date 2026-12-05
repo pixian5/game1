@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /api/collect-error
 
-Sitemap: https://neon.sbbz.tech/sitemap.xml
+Sitemap: https://pixian5.github.io/sitemap.xml
