@@ -9,12 +9,13 @@
  *   release:accept  发布后对线上 base 跑 smoke：
  *                   smoke 6 项（首页/版本/health/SW/CSS/bundle）
  *
- *   release:ready   兼容旧入口：gate + accept（默认预览 base）
+ *   release:ready   已迁到 tools/release-final.mjs（就绪终检：gate → dry-run/verdict → 备份 → 回滚 dry）
+ *                   本脚本仍保留 --phase all 兼容旧调用：gate + accept。
  *
  * 用法：
  *   npm run release:gate
  *   npm run release:accept -- --base https://正式域名/
- *   npm run release:ready -- --base https://正式域名/
+ *   node tools/release-ready.mjs --phase all --base https://正式域名/
  *   npm run release:gate -- --dir /tmp/game1-snapshot
  *
  * 说明：gate 先重建快照，再跑 precheck；这样 precheck 内置的 snapshot-verify
@@ -69,7 +70,7 @@ function parseArgs(argv) {
     } else if (arg.startsWith('--dir=')) {
       snapshotDir = arg.slice('--dir='.length);
     } else if (arg === '--help' || arg === '-h') {
-      console.log('用法：npm run release:gate | release:accept [-- --base <url>] | release:ready [-- --base <url>]');
+      console.log('用法：npm run release:gate | release:accept [-- --base <url>] | node tools/release-ready.mjs --phase all [--base <url>]');
       console.log('可选：--phase gate|accept|all，--dir <快照目录>');
       process.exit(0);
     } else {
@@ -243,7 +244,7 @@ function main() {
     return;
   }
 
-  // all：兼容旧 release:ready；先本地门禁，再线上验收。
+  // all：兼容旧入口；先本地门禁，再线上验收。新 release:ready 在 tools/release-final.mjs。
   const gateResults = runSteps(gateSteps(options));
   console.log(`\nRELEASE GATE OK | version ${VERSION} | files ${gateResults.files} | precheck ${gateResults.precheck} | verify ${gateResults.verify} | diff ${gateResults.diff}`);
   const acceptResults = runSteps(acceptSteps(options));

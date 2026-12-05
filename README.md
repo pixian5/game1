@@ -112,7 +112,7 @@ npm run release:verify -- --dir /tmp/game1-snapshot # 从指定目录读 zip 与
 npm run check:release-diff # 0.9.62→0.9.86 需上线 9 条：文件 + 关键标记断言
 npm run release:gate     # 发布前门禁（纯本地）：快照 → precheck 10 项（无 smoke）→ 快照校验 → 差异 9 条
 npm run release:accept -- --base <url> # 发布后验收：线上 smoke 6 项；默认预览 base
-npm run release:ready    # 兼容旧入口：gate + accept（会访问线上 smoke）
+npm run release:ready    # 发布就绪终检：gate + dry-run/verdict + 备份 + 回滚 dry + 线上版本；不发布
 npm run release:deploy -- --dry-run # 只读发布预演+判定：文件清单/字节/from→to/回滚/Go-No-Go；不写线上
 npm run release:deploy -- --rollback 0.9.62 # 只打印回滚计划，不执行
 npm run release:report   # 跑 precheck 10 项 + 快照 SHA + 差异 9 条，生成 release/report-<VERSION>.md
@@ -146,15 +146,19 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
-v0.9.86 发布判定（只读）：`npm run release:deploy -- --dry-run` 在影响面后追加 Go/No-Go：新增白名单、删除仅 `bundle.js`、单文件 ≤500KiB、总字节增幅 ≤20%。实跑 77 文件、发布包 3,354,128 B、解压 4,329,212 B、基线解压 4,319,061 B，新增 5 / 删除 1、最大 477,121 B，`risk low / go`。总行：`RELEASE VERDICT | risk low | add 5 | del 1 | bytes +0.24% | big 0 | go`。未改版本，线上 0.9.62 未动。
+v0.9.86 发布就绪终检（只读）：`npm run release:ready` 串起 gate、dry-run/verdict、备份校验、rollback-dry、线上 `/VERSION` 快照 5 项；每项独立 ok/fail，任一 fail 即 `NOT READY` 并 exit 1。正向实跑 `READY`；负例 `/nope/` 验证 gate/backup/rollback 仍继续执行。备份 0.9.62：3,323,777 B、73 文件、SHA-256 `ea50fa3d…`。总行：`RELEASE READY | gate ok | verdict low | dryrun ok | backup ok | rollback-dry ok | READY`。未改版本，线上 0.9.62 未动。
 
-👉 当前进度详情：[docs/20261206-0135-当前开发进度-豆包.md](docs/20261206-0135-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0135-下一步待实现-豆包.md) · [本轮报告](docs/20261206-0135-0.9.86-发布判定-豆包.md) · [部署清单](docs/部署清单.md)
+👉 当前进度详情：[docs/20261206-0242-当前开发进度-豆包.md](docs/20261206-0242-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0242-下一步待实现-豆包.md) · [本轮报告](docs/20261206-0242-0.9.86-发布就绪终检-豆包.md) · [部署清单](docs/部署清单.md)
+
+v0.9.86 发布判定（只读，上一轮）：`release:deploy -- --dry-run` 追加 Go/No-Go；实跑 `risk low / go`，新增 5 / 删除 1、+0.24%、big 0。
+
+👉 上一份进度详情：[docs/20261206-0135-当前开发进度-豆包.md](docs/20261206-0135-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0135-下一步待实现-豆包.md) · [上一轮报告](docs/20261206-0135-0.9.86-发布判定-豆包.md) · [部署清单](docs/部署清单.md)
 
 v0.9.86 发布预演（只读，上一轮）：新增 `npm run release:deploy -- --dry-run`，列出 77 个文件、发布包 3,354,128 B（解压 4,329,212 B），对 0.9.62 回滚包路径对比新增 5 / 删除 1 / 保留 72；`--rollback 0.9.62` 只打印计划。
 
 👉 上一份进度详情：[docs/20261206-0005-当前开发进度-豆包.md](docs/20261206-0005-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0005-下一步待实现-豆包.md) · [上一轮报告](docs/20261206-0005-0.9.86-发布预演-豆包.md) · [部署清单](docs/部署清单.md)
 
-v0.9.86 发布门禁拆分（发布前 gate + 发布后 accept，上一轮）：新增 `npm run release:gate`（纯本地：重建快照 → precheck 10 项无 smoke → 快照逐文件校验 → 发布差异 9 条）与 `npm run release:accept -- --base <url>`（线上 smoke 6 项）。workflow 顺序改为构建/打包/演练 → gate → gh-pages 发布 → health/资源 → accept；gate 失败时发布与验收步骤直接跳过。`release:ready` 保留为 gate + accept 兼容入口。
+v0.9.86 发布门禁拆分（发布前 gate + 发布后 accept，上一轮）：新增 `npm run release:gate`（纯本地：重建快照 → precheck 10 项无 smoke → 快照逐文件校验 → 发布差异 9 条）与 `npm run release:accept -- --base <url>`（线上 smoke 6 项）。workflow 顺序改为构建/打包/演练 → gate → gh-pages 发布 → health/资源 → accept；gate 失败时发布与验收步骤直接跳过。`release:ready` 已改为发布就绪终检（见上）；旧 gate+accept 兼容入口改为 `node tools/release-ready.mjs --phase all`。
 
 👉 上一份进度详情：[docs/20261205-2330-当前开发进度-豆包.md](docs/20261205-2330-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-2330-下一步待实现-豆包.md) · [上一轮报告](docs/20261205-2330-0.9.86-发布门禁拆分-豆包.md) · [部署清单](docs/部署清单.md)
 
@@ -735,7 +739,8 @@ v0.9.10：账号服务「一个畸形请求即崩溃」缺陷修复。v0.9.9：�
 
 - `VERSION` 是唯一版本源；每次修改 **+0.0.1**（每一位满十进一）
 - **发布前门禁**：`npm run release:gate`（纯本地：快照 → precheck 10 项无 smoke → 快照逐文件校验 → 发布差异 9 条；失败即 exit 1，CI 不进入发布）。
-- **发布后验收**：`npm run release:accept -- --base https://正式域名/`（线上 smoke 6 项）；`release:ready` 仅作 gate + accept 兼容入口。命令本身不改版本、不上传、不部署。
+- **发布后验收**：`npm run release:accept -- --base https://正式域名/`（线上 smoke 6 项）。
+- **发布就绪终检**：`npm run release:ready`（gate + dry-run/verdict + 备份 + 回滚 dry + 线上版本；只读，不发布）。旧 gate+accept 兼容入口为 `node tools/release-ready.mjs --phase all`。命令本身不改版本、不上传、不部署。
 - 版本号：`python3 tools/bump_version.py` 一键同步 `VERSION / package.json /
   package-lock.json / index.html（标题、meta、所有 `?v=` 缓存参数）/ sw.js 的
   `CACHE_VERSION`，随后 `npm run check:version` 验证（云端流水线已删除，靠总闸与推送前钩子的第一步拦截）
