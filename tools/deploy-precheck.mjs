@@ -106,6 +106,7 @@ console.log('✓ Functions health 通过 /VERSION 动态读取版本，未硬编
 const steps = [
   { name: '代码规范（lint）', command: 'npm', args: ['run', 'lint'] },
   { name: '版本号全量一致性（check:version）', command: 'npm', args: ['run', 'check:version'] },
+  { name: 'SW 预缓存完整性（check:cache-integrity）', command: 'npm', args: ['run', 'check:cache-integrity'] },
   { name: '静态预检（含头一致性、缓存策略正向）', command: 'npm', args: ['run', 'check:static-preflight'] },
   { name: '头一致性负向自检', command: process.execPath, args: ['tools/check-headers-parity.mjs', '--selftest'] },
 ];

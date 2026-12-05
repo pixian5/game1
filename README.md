@@ -103,6 +103,7 @@ npm run check:i18n-leak:deep  # 同上，再逐类点进详情页与弹层；约
 npm run check:security     # 安全检查（存档注入 / 跨站脚本 / 恶意图片）
 npm run qa:stats-csv       # 统计 CSV 两视口导出验收（320×568 / 390×844，需先构建 dist）
 npm run build               # 构建 dist（core + 5 路由 chunk + 英文包 + SW）
+npm run check:cache-integrity # SW 预缓存清单逐条存在性（读 dist/sw.js，缺项 exit 1）
 npm run check:first-screen  # 首屏 core ≤500KB、关键请求 ≤2（CSS 内联 + head preload；含 --selftest 负例）
 npm run check:sw-update    # SW 更新一致性：cache/index/bundle 同版本
 npm run check:sw-update:test # 正常 + 注入旧 bundle 负例自检
