@@ -105,6 +105,7 @@ npm run check:security     # 安全检查（存档注入 / 跨站脚本 / 恶意
 npm run qa:stats-csv       # 统计 CSV 两视口导出验收（320×568 / 390×844，需先构建 dist）
 npm run build               # 构建 dist（core + 5 路由 chunk + 英文包 + SW）
 npm run release:snapshot    # 当前 dist 打成 release/snapshot-<VERSION>.zip，并写逐文件 sha256.txt
+npm run release:verify -- release/snapshot-<VERSION>.zip # 解压快照并按 sha256.txt 逐文件校验
 npm run check:cache-integrity # SW 预缓存清单逐条存在性（读 dist/sw.js，缺项 exit 1）
 npm run check:deploy-files # 部署文件齐全 + index 不被强缓存（缺项 exit 1）
 npm run check:first-screen  # 首屏 core ≤500KB、关键请求 ≤2（CSS 内联 + head preload；含 --selftest 负例）
