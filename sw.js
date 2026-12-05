@@ -6,7 +6,7 @@
  * 缓存版本号必须与根目录 VERSION 一致——check_version.js 会校验（CACHE_VERSION 行）。
  * 每次发版：VERSION +0.0.1 后同步修改这里的 CACHE_VERSION。
  */
-const CACHE_VERSION = 'neon-heart-v0.9.85';
+const CACHE_VERSION = 'neon-heart-v0.9.86';
 const CACHE_PREFIX = 'neon-heart-v';
 
 // 缓存名里的版本比较：只比较数字段，避免把非本项目 cache 误判成“更高版本”。

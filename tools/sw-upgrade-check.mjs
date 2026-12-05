@@ -232,6 +232,8 @@ async function runOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) {
   const newLegacyInPrecache = newSw.includes("'./bundle.js'");
   const oldHasRollbackGuard = oldSw.includes('higherVersionCaches');
   const newHasRollbackGuard = newSw.includes('higherVersionCaches');
+  const oldHasProbe = fs.readFileSync(path.join(oldRoot, 'index.html'), 'utf8').includes('nh-sw-rollback-reload');
+  const newHasProbe = fs.readFileSync(path.join(newRoot, 'index.html'), 'utf8').includes('nh-sw-rollback-reload');
 
   const oldSvc = await startStatic(oldRoot, 0, 'old');
   const fixedPort = oldSvc.port;
@@ -252,7 +254,7 @@ async function runOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) {
   const result = {
     run: runNo, oldVersion, newVersion, oldCacheName, newCacheName, oldHashed, newHashed,
     oldPrecacheCount, newPrecacheCount,
-    oldLegacyInPrecache, newLegacyInPrecache, oldHasRollbackGuard, newHasRollbackGuard,
+    oldLegacyInPrecache, newLegacyInPrecache, oldHasRollbackGuard, newHasRollbackGuard, oldHasProbe, newHasProbe,
     oldState: null, firstAfterSwitch: null, afterUpdate: null, finalState: null,
     oldLegacyRequests: [], newLegacyRequests: [], badResponses, pageErrors, requestFailures,
     takeoverMs: null, oldCacheCleared: null, indexUpdated: null, legacyAfterSwitch: null,
@@ -357,6 +359,10 @@ async function runRollbackOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) 
   const newPrecacheCount = precacheCount(newRoot);
   const oldLegacyInPrecache = oldSw.includes("'./bundle.js'");
   const newLegacyInPrecache = newSw.includes("'./bundle.js'");
+  const oldHasRollbackGuard = oldSw.includes('higherVersionCaches');
+  const newHasRollbackGuard = newSw.includes('higherVersionCaches');
+  const oldHasProbe = fs.readFileSync(path.join(oldRoot, 'index.html'), 'utf8').includes('nh-sw-rollback-reload');
+  const newHasProbe = fs.readFileSync(path.join(newRoot, 'index.html'), 'utf8').includes('nh-sw-rollback-reload');
 
   // 回滚演练先从新版开始：0.9.82 安装并控制页面，缓存 hashed bundle。
   const newSvc = await startStatic(newRoot, 0, 'new');
@@ -364,6 +370,10 @@ async function runRollbackOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) 
   const browser = await launchBrowser();
   const context = await browser.newContext({ serviceWorkers: 'allow', viewport: { width: 390, height: 844 } });
   const page = await context.newPage();
+  const navigations = [];
+  page.on('framenavigated', frame => {
+    if (frame === page.mainFrame()) navigations.push(Date.now());
+  });
   const phase = { value: 'new' };
   const pageErrors = [];
   const badResponses = [];
@@ -378,8 +388,9 @@ async function runRollbackOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) 
   const result = {
     run: runNo, oldVersion, newVersion, oldCacheName, newCacheName, oldHashed, newHashed,
     oldPrecacheCount, newPrecacheCount,
-    oldLegacyInPrecache, newLegacyInPrecache,
+    oldLegacyInPrecache, newLegacyInPrecache, oldHasRollbackGuard, newHasRollbackGuard, oldHasProbe, newHasProbe,
     newState: null, firstAfterSwitch: null, afterUpdate: null, firstVisitState: null, finalState: null,
+    firstVisitReloads: null,
     firstVisitMs: null, switchAt: null, timeline: [], oldServerRequests: [],
     newLegacyRequests: [], oldLegacyRequests: [], badResponses, pageErrors, requestFailures,
     takeoverMs: null, newCacheCleared: null, oldCachePresent: null,
@@ -407,6 +418,7 @@ async function runRollbackOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) 
     const switchAt = Date.now();
     result.switchAt = switchAt;
     result.timeline.push({ at: switchAt, label: '切回旧版静态根' });
+    const navBaseline = navigations.length;
     await page.goto(`${oldSvc.base}/index.html?rollback=${Date.now()}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
     result.firstAfterSwitch = await pageState(page);
     result.timeline.push({ at: Date.now(), label: `首访返回：${result.firstAfterSwitch.version}` });
@@ -432,9 +444,23 @@ async function runRollbackOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) 
       result.anomalies.push(`旧 SW 未接管：${String(err && err.message || err).slice(0, 240)}`);
       result.suggestions.push('回滚前确认旧版 sw.js 的 CACHE_VERSION/字节内容确实变化；检查旧版 install/activate 是否失败，不能只靠浏览器自动更新。');
     }
+    // 含探针的包会在版本错配时自行重载一次；给它一个短暂窗口，不能只看刷新后的结果。
+    const probeWaitMs = (oldHasProbe || newHasProbe) ? 6000 : 1200;
+    const probeWaitLabel = (oldHasProbe || newHasProbe) ? `探针重载到旧版 ${oldVersion}` : '无探针，等待旧 SW 接管';
+    try {
+      await waitFor(async () => {
+        const state = await pageState(page).catch(() => null);
+        return state && state.version === oldVersion ? state : null;
+      }, { timeout: probeWaitMs, label: probeWaitLabel });
+      result.timeline.push({ at: Date.now(), label: `探针重载到旧版：${oldVersion}` });
+    } catch (err) {
+      result.timeline.push({ at: Date.now(), label: `探针等待结束（${err.message.slice(0, 80)}）` });
+    }
     result.afterUpdate = await pageState(page);
     result.firstVisitState = result.afterUpdate;
     result.firstVisitMs = Date.now() - switchAt;
+    result.firstVisitReloads = Math.max(0, navigations.length - navBaseline - 1);
+    result.timeline.push({ at: Date.now(), label: `首访自动重载：${result.firstVisitReloads} 次` });
     result.timeline.push({ at: Date.now(), label: `接管后未刷新首访：${result.firstVisitState.version}` });
 
     // 3) 重新导航，确认回滚后的首屏来自旧缓存，且没有请求旧版不存在的资源。
@@ -450,11 +476,16 @@ async function runRollbackOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) 
     if (result.firstVisitState?.version !== oldVersion) {
       result.anomalies.push(`回滚后首访最终 index 仍为 ${result.firstVisitState?.version || '未知'}（期望 ${oldVersion}）；旧 SW 已接管但页面 DOM 未切换`);
     }
+    if (result.oldHasProbe || result.newHasProbe) {
+      if (result.firstVisitReloads !== 1) {
+        result.anomalies.push(`含探针回滚首访自动重载 ${result.firstVisitReloads} 次（期望恰好 1 次）`);
+      }
+    }
     if (!result.indexRolledBack) result.anomalies.push(`回滚后刷新后 index 不是 ${oldVersion}，疑似新 SW 占位或旧 SW 未接管`);
     if (!result.newCacheCleared) result.anomalies.push(`回滚后新缓存 ${newCacheName} 仍残留`);
     if (!result.oldCachePresent) result.anomalies.push(`回滚后旧缓存 ${oldCacheName} 未建立`);
-    if (!result.oldLegacyCached) result.anomalies.push('回滚后旧缓存缺少 legacy bundle.js');
-    if (result.oldLegacyRequests.length === 0) result.anomalies.push('回滚后旧 SW 没有请求 /bundle.js，旧缓存未建立');
+    if (result.oldLegacyInPrecache && !result.oldLegacyCached) result.anomalies.push('回滚后旧缓存缺少 legacy bundle.js');
+    if (result.oldLegacyInPrecache && result.oldLegacyRequests.length === 0) result.anomalies.push('回滚后旧 SW 没有请求 /bundle.js，旧缓存未建立');
     if (result.oldLegacyRequests.some(x => x.status !== 200)) result.anomalies.push('回滚后 /bundle.js 未返回 200');
     if (!result.finalState.lockVisible) result.anomalies.push('回滚后首屏锁屏不可见（疑似白屏）');
     if (badResponses.length) result.anomalies.push(`回滚过程出现 ${badResponses.length} 个 4xx/5xx`);
@@ -547,13 +578,14 @@ function printRollbackTable(result) {
     ['回滚前 index', result.newState?.version || '未知', '—', '否'],
     ['回滚后 index（刷新后）', '—', `${result.finalState?.version || '未知'}（首访 ${result.firstAfterSwitch?.version || '未知'}）`, result.indexRolledBack ? '否' : '是'],
     ['首访最终 index（旧 SW 接管后）', '—', result.firstVisitState?.version || '未知', result.firstVisitState?.version === result.oldVersion ? '否' : '是'],
+    ['首访自动重载', '—', result.firstVisitReloads == null ? '未知' : `${result.firstVisitReloads} 次`, (result.oldHasProbe || result.newHasProbe) && result.firstVisitReloads !== 1 ? '是' : '否'],
     ['旧 SW 接管', '—', takeover, result.oldCachePresent && result.newCacheCleared ? '否' : '是'],
     [`${result.newCacheName} 缓存`, result.newState ? '有' : '未知', newCacheAfter, result.newCacheCleared ? '否' : '是'],
     [`${result.oldCacheName} 缓存`, '—', oldCacheAfter, result.oldCachePresent ? '否' : '是'],
     ['新版阶段 /bundle.js', newLegacy, '—', '否'],
-    ['旧版阶段 /bundle.js', '—', oldLegacy, result.oldLegacyRequests.some(x => x.status !== 200) ? '是' : '否'],
+    ['旧版阶段 /bundle.js', '—', result.oldLegacyInPrecache ? oldLegacy : '不适用', result.oldLegacyInPrecache && result.oldLegacyRequests.some(x => x.status !== 200) ? '是' : '否'],
     ['PRECACHE 项数（旧 / 新）', String(result.oldPrecacheCount), String(result.newPrecacheCount), '否'],
-    ['旧版缓存 legacy', result.oldLegacyInPrecache ? '有' : '无', result.oldLegacyCached ? '已缓存' : '缺失', result.oldLegacyCached ? '否' : '是'],
+    ['旧版缓存 legacy', result.oldLegacyInPrecache ? '有' : '无', result.oldLegacyInPrecache ? (result.oldLegacyCached ? '已缓存' : '缺失') : '不适用', result.oldLegacyInPrecache && !result.oldLegacyCached ? '是' : '否'],
     ['旧 SW 接管耗时', '—', result.takeoverMs == null ? '未接管' : `${result.takeoverMs} ms`, result.takeoverMs == null ? '是' : '否'],
     ['首访耗时（切回→接管后）', '—', result.firstVisitMs == null ? '未知' : `${result.firstVisitMs} ms`, result.firstVisitState?.version === result.oldVersion ? '否' : '是'],
     ['首屏锁屏', result.newState?.lockVisible ? '可见' : '不可见', result.finalState?.lockVisible ? '可见' : '不可见', result.finalState?.lockVisible ? '否' : '是'],
@@ -562,6 +594,7 @@ function printRollbackTable(result) {
   ];
   console.log(`\n=== 第 ${result.run} 次回滚：${result.newVersion} → ${result.oldVersion} ===`);
   console.log(`旧版 SW 含回退保护：${result.oldHasRollbackGuard ? '有' : '无'}；新版：${result.newHasRollbackGuard ? '有' : '无'}`);
+  console.log(`旧版页面探针：${result.oldHasProbe ? '有' : '无'}；新版页面探针：${result.newHasProbe ? '有' : '无'}`);
   console.log('检查项 | 回滚前 | 回滚后 | 是否异常');
   console.log('---|---|---|---');
   for (const row of rows) console.log(`${row[0]} | ${row[1]} | ${row[2]} | ${row[3]}`);
@@ -589,8 +622,11 @@ function printRollbackTable(result) {
 
 const oldRoot = args.oldDir ? args.oldDir : extractOldPackage(args.oldTgz);
 if (!fs.existsSync(oldRoot)) fail(`旧产物目录不存在：${oldRoot}`);
-for (const f of ['index.html', 'sw.js', 'VERSION', 'bundle.js']) {
+for (const f of ['index.html', 'sw.js', 'VERSION']) {
   if (!fs.existsSync(path.join(oldRoot, f))) fail(`旧产物缺少 ${f}：${oldRoot}`);
+}
+if (!fs.existsSync(path.join(oldRoot, 'bundle.js')) && !hashedBundleFromIndex(oldRoot, false)) {
+  fail(`旧产物既没有 legacy bundle.js，也没有 bundle.<sha8>.js：${oldRoot}`);
 }
 const oldVersion = readVersion(oldRoot);
 const newVersion = readVersion(args.newDir);

@@ -5,6 +5,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const root = __dirname;
 const failures = [];
@@ -42,6 +43,19 @@ const metaMatch = html.match(/<meta name="version" content="v([\d.]+)">/);
 report('index.html <meta version>', metaMatch ? metaMatch[1] : '(未找到)', canonical);
 
 const versioned = [...html.matchAll(/\?v=([\d.]+)/g)].map(m=>m[1]);
+// 3b) index.html：启动版本探针必须存在，且 CSP 的 sha256 必须与脚本正文完全一致。
+const probeStart = html.indexOf('<script>');
+const probeEnd = probeStart >= 0 ? html.indexOf('</script>', probeStart) : -1;
+const probeBody = probeStart >= 0 && probeEnd > probeStart ? html.slice(probeStart + '<script>'.length, probeEnd) : '';
+if(!probeBody.includes('__APP_VERSION__') || !probeBody.includes('nh-sw-rollback-reload')){
+  failures.push('✗ index.html: 未找到启动版本探针（__APP_VERSION__ / nh-sw-rollback-reload）');
+}else{
+  const probeHash = crypto.createHash('sha256').update(probeBody, 'utf8').digest('base64');
+  const cspHashMatch = html.match(/script-src[^"]*'sha256-([^']+)'/);
+  if(!cspHashMatch) failures.push('✗ index.html: CSP 缺少内联探针的 sha256');
+  else report('index.html CSP probe hash', cspHashMatch[1], probeHash);
+}
+
 if(!versioned.length) failures.push('✗ index.html: 未找到任何 ?v= 静态资源缓存参数');
 else {
   const bad = versioned.filter(v=>v !== canonical);
