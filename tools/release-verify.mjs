@@ -6,6 +6,7 @@
  * 用法：
  *   npm run release:verify -- release/snapshot-0.9.86.zip
  *   npm run release:verify -- release/snapshot-0.9.86.zip --sums release/sha256.txt
+ *   npm run release:verify -- --dir /tmp/game1-snapshot
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -15,7 +16,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DEFAULT_SUMS = path.join(ROOT, 'release', 'sha256.txt');
+const DEFAULT_RELEASE_DIR = path.join(ROOT, 'release');
+const DEFAULT_SUMS = path.join(DEFAULT_RELEASE_DIR, 'sha256.txt');
 let tempDir = null;
 
 function cleanup() {
@@ -58,28 +60,53 @@ function listFiles(dir, prefix = '') {
   return out;
 }
 
+function readRootVersion() {
+  const file = path.join(ROOT, 'VERSION');
+  if (!fs.existsSync(file)) throw new Error('VERSION 不存在，无法从 --dir 推导快照名');
+  const version = fs.readFileSync(file, 'utf8').trim();
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`VERSION 非法：${version}`);
+  return version;
+}
+
 function parseArgs(argv) {
   let zipArg = '';
-  let sumsPath = DEFAULT_SUMS;
+  let dirArg = '';
+  let sumsArg = '';
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') {
       console.log('用法：npm run release:verify -- <zip> [--sums release/sha256.txt]');
+      console.log('      npm run release:verify -- --dir <快照目录> [--sums <sha256.txt>]');
       process.exit(0);
+    } else if (arg === '--dir') {
+      if (!argv[i + 1]) throw new Error('--dir 缺少快照目录');
+      dirArg = path.resolve(process.cwd(), argv[i + 1]);
+      i += 1;
+    } else if (arg.startsWith('--dir=')) {
+      const value = arg.slice('--dir='.length);
+      if (!value) throw new Error('--dir 缺少快照目录');
+      dirArg = path.resolve(process.cwd(), value);
     } else if (arg === '--sums') {
       if (!argv[i + 1]) throw new Error('--sums 缺少文件路径');
-      sumsPath = path.resolve(process.cwd(), argv[i + 1]);
+      sumsArg = path.resolve(process.cwd(), argv[i + 1]);
       i += 1;
     } else if (arg.startsWith('--sums=')) {
-      sumsPath = path.resolve(process.cwd(), arg.slice('--sums='.length));
+      const value = arg.slice('--sums='.length);
+      if (!value) throw new Error('--sums 缺少文件路径');
+      sumsArg = path.resolve(process.cwd(), value);
     } else if (!zipArg) {
       zipArg = arg;
     } else {
       throw new Error(`未知参数：${arg}`);
     }
   }
-  if (!zipArg) throw new Error('缺少 zip 路径');
-  return { zipPath: path.resolve(process.cwd(), zipArg), sumsPath };
+  if (!zipArg && !dirArg) throw new Error('缺少 zip 路径或 --dir');
+
+  const zipPath = zipArg
+    ? path.resolve(process.cwd(), zipArg)
+    : path.join(dirArg, `snapshot-${readRootVersion()}.zip`);
+  const sumsPath = sumsArg || (dirArg ? path.join(dirArg, 'sha256.txt') : DEFAULT_SUMS);
+  return { zipPath, sumsPath };
 }
 
 function readSums(sumsPath) {

@@ -90,9 +90,18 @@ jobs:
         run: npm run build
       - name: SW 预缓存完整性（build 后）
         run: npm run check:cache-integrity
+      - name: 生成发布快照到临时目录（不污染仓库）
+        env:
+          RELEASE_SNAPSHOT_DIR: ${{ runner.temp }}/release-snapshot
+        run: |
+          set -euo pipefail
+          rm -rf "$RELEASE_SNAPSHOT_DIR"
+          npm run release:snapshot -- --dir "$RELEASE_SNAPSHOT_DIR"
       # precheck 内部的 static-preflight 用 127.0.0.1 随机端口（listen(0)），
       # 不依赖固定 8788；因此 GitHub Actions 不需要预启动本地服务。
       - name: 部署前总检（9 项：lint/版本/缓存/CSP/部署文件/预检/头/快照）
+        env:
+          RELEASE_SNAPSHOT_DIR: ${{ runner.temp }}/release-snapshot
         run: |
           set -uo pipefail
           LOG="$RUNNER_TEMP/deploy-precheck.log"

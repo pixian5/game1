@@ -4,6 +4,7 @@
  * （含头一致性正向）→ 头一致性负向自检。
  *
  * 用法：npm run build && npm run deploy:precheck
+ * 环境变量：RELEASE_SNAPSHOT_DIR 指定快照目录（默认 release/；CI 指向临时目录）。
  * 说明：precheck 不自动 build，避免把 dist/VERSION 的负向测试“修好”；
  * 部署前必须先 build，确保 dist 来自当前源码。
  */
@@ -15,6 +16,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const packageJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const packageVersion = packageJson.version;
+const snapshotDir = path.resolve(ROOT, process.env.RELEASE_SNAPSHOT_DIR || 'release');
+const snapshotZip = path.join(snapshotDir, `snapshot-${packageVersion}.zip`);
 const failures = [];
 
 function readVersion(file) {
@@ -116,8 +119,8 @@ const steps = [
     id: 'snapshot-verify',
     name: '发布快照逐文件校验（release:verify）',
     command: process.execPath,
-    args: ['tools/release-verify.mjs', path.join(ROOT, 'release', `snapshot-${packageVersion}.zip`)],
-    skipIfMissing: path.join(ROOT, 'release', `snapshot-${packageVersion}.zip`),
+    args: ['tools/release-verify.mjs', '--dir', snapshotDir],
+    skipIfMissing: snapshotZip,
   },
 ];
 
