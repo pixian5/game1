@@ -110,6 +110,8 @@ npm run release:verify -- release/snapshot-<VERSION>.zip # 解压快照并按 sh
 npm run release:verify -- --dir /tmp/game1-snapshot # 从指定目录读 zip 与 sha256.txt
 npm run check:release-diff # 0.9.62→0.9.86 需上线 9 条：文件 + 关键标记断言
 npm run release:report   # 跑 precheck 10 项 + 快照 SHA + 差异 9 条，生成 release/report-<VERSION>.md
+npm run smoke -- --base https://pixian5.github.io/game1/ # 部署后冒烟：首页/VERSION/health/SW/CSS/JS 6 项
+npm run deploy:precheck -- --smoke --base <url> # 可选：precheck 10 项后追加第 11 项冒烟（默认不加）
 npm run check:cache-integrity # SW 预缓存清单逐条存在性（读 dist/sw.js，缺项 exit 1）
 npm run check:deploy-files # 部署文件齐全 + index 不被强缓存（缺项 exit 1）
 npm run check:first-screen  # 首屏 core ≤500KB、关键请求 ≤2（CSS 内联 + head preload；含 --selftest 负例）
@@ -138,9 +140,13 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
+v0.9.86 发布链（部署后冒烟，已发布 gh-pages 预览）：新增 `npm run smoke -- --base <url>`，6 项检查首页 200、`VERSION` 与本地一致、`health.json` 可读且版本一致、SW 缓存版本一致、`style.css` 与哈希 bundle 均 200 且 content-type 正确；成功输出 `SMOKE OK 6/6 | base <url> | version <v>`，失败逐项打印并 exit 1。对 gh-pages 预览实跑通过；`deploy:precheck -- --smoke --base <url>` 可选追加第 11 项，默认仍为 10 项。负例 `/nope/` 退出 1（0/6）。
+
+👉 当前进度详情：[docs/20261205-2037-当前开发进度-豆包.md](docs/20261205-2037-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-2037-下一步待实现-豆包.md) · [本轮报告](docs/20261205-2037-0.9.86部署后冒烟-豆包.md) · [部署清单](docs/部署清单.md)
+
 v0.9.86（启动版本探针，回滚首访可一次重载；已发布 gh-pages 预览）：`index.html` 在 `<head>` 增加内联探针，读取 `meta[name="version"]` 写入 `window.__APP_VERSION__`，轮询 `caches.keys()` 中 `neon-heart-v*` 的最高版本；页面与缓存版本不一致时，用 `sessionStorage` 防循环并 `location.reload()` 一次。探针做双向错配：页面低于缓存、页面高于缓存都处理；回滚首访的真实方向是“页面仍是新版、缓存已切旧版”，只判断“页面低于缓存”不会触发。CSP 增加脚本 SHA-256，`check_version.js` 同步校验探针与 hash。两遍 0.9.86 → 0.9.85+probe：首访最终 0.9.85，重载恰好 1 次，接管 2810/2820 ms，0 异常；两遍 0.9.82（无探针）→ 0.9.62：首访仍 0.9.82、重载 0 次，红灯保持。**边界修正：0.9.86 首访页含探针时，连 0.9.62 也能一次重载救回（额外 1 次：0.9.86 → 0.9.62 首访 0.9.62）；“0.9.62 一定救不了”只对无探针首访页成立。** 正式 Instabox 未部署、正式线上仍 0.9.62；已发布 gh-pages 预览（deploy-precheck run 47490205009、Pages run 47490264967）。15:18 追加 Cache Storage 不完整实验：删 3 条 precache 后离线冷启动主包 `net::ERR_FAILED`、`appLoaded=false`，只有静态锁屏；27 条不回填；联网重载按需补 `bundle?v=0.9.86` 后恢复；结论“不自愈，需联网一次”。
 
-👉 当前进度详情：[docs/20261205-1434-当前开发进度-豆包.md](docs/20261205-1434-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-1434-下一步待实现-豆包.md) · [本轮报告（含探针代码与两遍数据）](docs/20261205-1434-0.9.86启动版本探针-豆包.md) · [Cache Storage 不完整实验](docs/20261205-1518-CacheStorage不完整-豆包.md) · [部署清单](docs/部署清单.md)
+👉 上一份进度详情：[docs/20261205-1434-当前开发进度-豆包.md](docs/20261205-1434-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-1434-下一步待实现-豆包.md) · [上一轮报告（含探针代码与两遍数据）](docs/20261205-1434-0.9.86启动版本探针-豆包.md) · [Cache Storage 不完整实验](docs/20261205-1518-CacheStorage不完整-豆包.md) · [部署清单](docs/部署清单.md)
 
 v0.9.85（上一轮：回滚接管补丁，首访断言仍红，不发布）：`sw.js` 的 `activate` 增加版本回退检测（发现更高版本 cache 立即 `skipWaiting()`，清理后 `clients.claim()`）；`check:sw-upgrade --rollback` 增加“旧 SW 接管后首访 index 必须为 0.9.62”的断言。真实 0.9.82 → 0.9.62 两遍**首访仍为 0.9.82**，刷新后才到 0.9.62；接管 3223/3350 ms，旧服务器 `/index.html` 命中 0，4xx/5xx 0。根因是首访导航先拿到新 SW 缓存 HTML，旧 SW 约 3.2–3.35 秒后才接管；且 0.9.62 旧 SW 不含 0.9.85 新代码，补丁对历史回滚包不生效。**红灯保留，未伪造通过；未部署、未碰真实线上。**
 

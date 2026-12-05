@@ -84,6 +84,7 @@
     "release:snapshot": "node tools/release-snapshot.mjs",
     "release:verify": "node tools/release-verify.mjs",
     "release:report": "node tools/release-report.mjs",
+    "smoke": "node tools/smoke.mjs",
     "check:static-preflight": "node tools/static-preflight.mjs",
     "check:cache-integrity": "node tools/check-cache-integrity.mjs",
     "check:deploy-files": "node tools/check-deploy-files.mjs",

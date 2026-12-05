@@ -4,7 +4,9 @@
  * （含头一致性正向）→ 头一致性负向自检。
  *
  * 用法：npm run build && npm run deploy:precheck
+ *       npm run deploy:precheck -- --smoke --base https://example.com/game1/
  * 环境变量：RELEASE_SNAPSHOT_DIR 指定快照目录（默认 release/；CI 指向临时目录）。
+ *          SMOKE_BASE 也可提供 --base 的默认值。
  * 说明：precheck 不自动 build，避免把 dist/VERSION 的负向测试“修好”；
  * 部署前必须先 build，确保 dist 来自当前源码。
  */
@@ -19,6 +21,36 @@ const packageVersion = packageJson.version;
 const snapshotDir = path.resolve(ROOT, process.env.RELEASE_SNAPSHOT_DIR || 'release');
 const snapshotZip = path.join(snapshotDir, `snapshot-${packageVersion}.zip`);
 const failures = [];
+const cliArgs = process.argv.slice(2);
+let smokeRequested = false;
+let smokeBase = process.env.SMOKE_BASE || '';
+
+for (let i = 0; i < cliArgs.length; i += 1) {
+  const arg = cliArgs[i];
+  if (arg === '--smoke') {
+    smokeRequested = true;
+  } else if (arg === '--base') {
+    if (!cliArgs[i + 1]) {
+      console.error('✗ --base 缺少 URL');
+      process.exit(1);
+    }
+    smokeBase = cliArgs[i + 1];
+    i += 1;
+  } else if (arg.startsWith('--base=')) {
+    smokeBase = arg.slice('--base='.length);
+  } else if (arg === '--help' || arg === '-h') {
+    console.log('用法：npm run deploy:precheck [-- --smoke --base <url>]');
+    process.exit(0);
+  } else {
+    console.error(`✗ 未知参数：${arg}`);
+    process.exit(1);
+  }
+}
+
+if (smokeRequested && !smokeBase) {
+  console.error('✗ --smoke 需要 --base <url> 或环境变量 SMOKE_BASE');
+  process.exit(1);
+}
 
 function readVersion(file) {
   const full = path.join(ROOT, file);
@@ -124,6 +156,16 @@ const steps = [
   },
   { id: 'release-diff', name: '发布差异需上线 9 条（check:release-diff）', command: process.execPath, args: ['tools/check-release-diff.mjs'] },
 ];
+
+// 可选项：默认不跑；显式 --smoke 才对部署后的站点做冒烟。
+if (smokeRequested) {
+  steps.push({
+    id: 'smoke',
+    name: '部署后冒烟（smoke）',
+    command: process.execPath,
+    args: ['tools/smoke.mjs', '--base', smokeBase],
+  });
+}
 
 const stepResults = [];
 for (const step of steps) {
