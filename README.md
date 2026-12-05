@@ -114,6 +114,7 @@ npm run release:gate     # 发布前门禁（纯本地）：快照 → precheck 
 npm run release:accept -- --base <url> # 发布后验收：线上 smoke 6 项；默认预览 base
 npm run release:ready    # 发布就绪终检：gate + dry-run/verdict + 备份 + 回滚 dry + 线上版本；不发布
 npm run release:ready -- --ci # CI dry：不取线上；备份走清单 dry，回滚走 ci-dry
+npm run release:drift    # 版本漂移看板：package.json / git tag / gh-pages / Instabox 四位置 + 两两差异；漂移 exit 1
 npm run release:deploy -- --dry-run # 只读发布预演+判定：文件清单/字节/from→to/回滚/Go-No-Go；不写线上
 npm run release:deploy -- --rollback 0.9.62 # 只打印回滚计划，不执行
 npm run release:report   # 跑 precheck 10 项 + 快照 SHA + 差异 9 条，生成 release/report-<VERSION>.md
@@ -147,9 +148,13 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
-v0.9.86 CI 发布就绪终检：`.github/workflows/precheck.yml` 新增 `ready` job，PR 与 main push 跑 `npm run release:ready -- --ci`；`needs: precheck`，只读、不取线上、不发布。CI 无备份目录，backup 改用 `build-release --dry-run` 清单（77 文件 / critical 8/8，标注非线上备份），rollback 走 `--ci` dry，online 显式 skip。真实 run `47563825333`：precheck / ready / release 三个 job 全 success；总行 `RELEASE READY | gate ok | verdict low | dryrun ok | backup ok | rollback-dry ok | READY`。未升版本，正式 Instabox 0.9.62 未动。
+v0.9.86 版本漂移看板：新增 `npm run release:drift`，一次读 package.json / git tag / gh-pages 预览 / Instabox 线上四个位置，输出六组两两差异，并给出“预览 vs 线上”的 commit 数、文件增删与变更类型计数；漂移 exit 1、对齐 exit 0。实跑 `local 0.9.86 | preview 0.9.86 | online 0.9.62 | behind 24 | state DRIFT`，预览 vs 线上 79 commits / 166 files；仓库无 tag，tag 位显示 none。未升版本，正式 Instabox 0.9.62 未动。
 
-👉 当前进度详情：[docs/20261206-0413-当前开发进度-豆包.md](docs/20261206-0413-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0413-下一步待实现-豆包.md) · [本轮报告](docs/20261206-0413-0.9.86-CI就绪终检-豆包.md) · [部署清单](docs/部署清单.md)
+👉 当前进度详情：[docs/20261206-0501-当前开发进度-豆包.md](docs/20261206-0501-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0501-下一步待实现-豆包.md) · [本轮报告](docs/20261206-0501-0.9.86-版本漂移看板-豆包.md) · [部署清单](docs/部署清单.md)
+
+v0.9.86 CI 发布就绪终检（上一轮）：`ready` job 在 PR/main 跑 `release:ready --ci`，只读、不取线上、不发布；run `47563825333` 三 job success。
+
+👉 上一份进度详情：[docs/20261206-0413-当前开发进度-豆包.md](docs/20261206-0413-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0413-下一步待实现-豆包.md) · [上一轮报告](docs/20261206-0413-0.9.86-CI就绪终检-豆包.md) · [部署清单](docs/部署清单.md)
 
 v0.9.86 发布就绪终检（只读，上一轮）：`npm run release:ready` 串 gate/dry-run-verdict/备份/rollback-dry/线上版本 5 项；正向 READY，负例 NOT READY。
 

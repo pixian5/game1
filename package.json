@@ -85,6 +85,7 @@
     "release:verify": "node tools/release-verify.mjs",
     "release:report": "node tools/release-report.mjs",
     "release:ready": "node tools/release-final.mjs",
+    "release:drift": "node tools/release-drift.mjs",
     "release:gate": "node tools/release-ready.mjs --phase gate",
     "release:accept": "node tools/release-ready.mjs --phase accept",
     "release:deploy": "node tools/release-deploy.mjs",
