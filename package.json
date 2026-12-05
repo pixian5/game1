@@ -10,6 +10,7 @@
     "validate:story": "node validate_story.js",
     "check:version": "node check_version.js",
     "check:sw-version": "node tools/check-sw-version.mjs",
+    "check:csp-hash": "node tools/check-csp-hash.mjs",
     "check:i18n-syntax": "node tools/check_i18n_syntax.mjs",
     "test:all": "npm run verify:offline && npm run lint && npm run test:db && npm run test:browser",
     "serve": "node test_server.js",
