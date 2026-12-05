@@ -120,6 +120,7 @@ npm run release:deploy             # 一键发布链 dry-run：drift → gate �
 npm run release:deploy -- --go     # 真实发布：失败自动从远程备份回滚；默认不写线上
 npm run release:impact -- --dry-run # 旧版发布影响面预演：文件清单/字节/from→to/Go-No-Go；不写线上
 npm run release:deploy -- --rollback 0.9.62 # 只打印回滚计划，不执行
+./scripts/rollback-online.sh --target 0.9.85 # gh-pages 预览回滚；正式 Instabox 不在此脚本
 npm run release:report   # 跑 precheck 10 项 + 快照 SHA + 差异 9 条，生成 release/report-<VERSION>.md
 npm run smoke -- --base https://pixian5.github.io/game1/ # 部署后冒烟：首页/VERSION/health/SW/CSS/JS 6 项
 npm run deploy:precheck -- --smoke --base <url> # 可选：precheck 10 项后追加第 11 项冒烟（默认不加）
@@ -151,9 +152,13 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
-v0.9.86 一键发布链（最新）：`npm run release:deploy` 串 6 步 drift → gate → accept → upload → smoke → rollback，默认 dry-run，`--go` 才真实写 Instabox。实跑 `RELEASE CHAIN | steps 6 | dryrun ok | abort-on-fail y | rollback-auto y | ready 0.9.86`：gate 77 files / precheck 10/10 / verify 77/77 / diff 9/9，预览 accept 6/6、UI 冒烟 5/5。drift 与 gate 负例都能在对应步骤停住；upload 或 smoke 失败自动从本次远程备份回滚。旧影响面预演保留为 `npm run release:impact -- --dry-run`。
+v0.9.86 回滚演练（最新，工具链）：新增 `scripts/rollback-online.sh`，一条命令把 gh-pages 预览退到指定版本；在 `gh-pages` 当前 HEAD 上生成覆盖提交，非 force push。实跑 `0.9.86 → 0.9.85`：`ROLLBACK DRILL | method push | time 46 | sw-blocks y | verified y`；push 2.9s、health 26.4s、SW 首刷仍旧版、二次刷 33.2s、命令总耗时 46s。正式线上仍是 Instabox 0.9.62，不在本脚本范围；预览现停在演练终点 0.9.85，发布前需恢复。
 
-👉 当前进度详情：[docs/20261206-0633-当前开发进度-豆包.md](docs/20261206-0633-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0633-下一步待实现-豆包.md) · [发布链报告](docs/20261206-0633-一键发布链-豆包.md) · [线上冒烟](docs/20261206-0617-线上同源冒烟-豆包.md) · [部署清单](docs/部署清单.md)
+👉 当前进度详情：[docs/20261206-0700-当前开发进度-豆包.md](docs/20261206-0700-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0700-下一步待实现-豆包.md) · [回滚演练报告](docs/20261206-0700-回滚演练-豆包.md) · [发布链报告](docs/20261206-0633-一键发布链-豆包.md) · [部署清单](docs/部署清单.md)
+
+v0.9.86 一键发布链（上一轮）：`npm run release:deploy` 串 6 步 drift → gate → accept → upload → smoke → rollback，默认 dry-run，`--go` 才真实写 Instabox。实跑 `RELEASE CHAIN | steps 6 | dryrun ok | abort-on-fail y | rollback-auto y | ready 0.9.86`：gate 77 files / precheck 10/10 / verify 77/77 / diff 9/9，预览 accept 6/6、UI 冒烟 5/5。drift 与 gate 负例都能在对应步骤停住；upload 或 smoke 失败自动从本次远程备份回滚。旧影响面预演保留为 `npm run release:impact -- --dry-run`。
+
+👉 上一份进度详情：[docs/20261206-0633-当前开发进度-豆包.md](docs/20261206-0633-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0633-下一步待实现-豆包.md) · [发布链报告](docs/20261206-0633-一键发布链-豆包.md) · [线上冒烟](docs/20261206-0617-线上同源冒烟-豆包.md) · [部署清单](docs/部署清单.md)
 
 v0.9.86 线上同源冒烟（只读，上一轮）：新增 `scripts/online-smoke.sh`，对正式 Instabox 0.9.62 实跑 5 步（首页加载 / 开始游戏 / 存档写入 / 刷新后读档 / 退出），结果 `ONLINE SMOKE | ver 0.9.62 | steps 5/5 | sw-switch n | fail 0`。冒烟前后均 `0.9.62`，SW `controlled`、cache `0.9.62 → 0.9.62`，页面错误与 HTTP 4xx/5xx 均为 0；404 负例能定位到 `stuck 1/5 首页加载` 并 exit 1。线上 0.9.62 写 `save v3`；“退出”指关闭页面/上下文，线上没有退出游戏按钮。
 
