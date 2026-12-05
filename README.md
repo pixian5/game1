@@ -109,6 +109,7 @@ npm run release:snapshot -- --dir /tmp/game1-snapshot # 输出到指定目录，
 npm run release:verify -- release/snapshot-<VERSION>.zip # 解压快照并按 sha256.txt 逐文件校验
 npm run release:verify -- --dir /tmp/game1-snapshot # 从指定目录读 zip 与 sha256.txt
 npm run check:release-diff # 0.9.62→0.9.86 需上线 9 条：文件 + 关键标记断言
+npm run release:report   # 跑 precheck 10 项 + 快照 SHA + 差异 9 条，生成 release/report-<VERSION>.md
 npm run check:cache-integrity # SW 预缓存清单逐条存在性（读 dist/sw.js，缺项 exit 1）
 npm run check:deploy-files # 部署文件齐全 + index 不被强缓存（缺项 exit 1）
 npm run check:first-screen  # 首屏 core ≤500KB、关键请求 ≤2（CSS 内联 + head preload；含 --selftest 负例）

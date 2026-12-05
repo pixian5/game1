@@ -160,6 +160,35 @@ const summaryBase = failures.length
   : `PRECHECK ${passed}/${steps.length} OK`;
 const summary = skipped.length ? `${summaryBase} (${skipped.length} SKIP: ${skipped.join('、')})` : summaryBase;
 
+function writeStructuredReport() {
+  const target = process.env.PRECHECK_JSON;
+  if (!target) return;
+  const payload = {
+    version: packageVersion,
+    generated_at: new Date().toISOString(),
+    summary,
+    passed,
+    total: steps.length,
+    failures,
+    skipped,
+    steps: stepResults.map(item => ({
+      id: item.id,
+      name: item.name,
+      status: item.status,
+      duration_ms: Math.round(item.durationMs),
+    })),
+  };
+  try {
+    const full = path.resolve(target);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+  } catch (err) {
+    console.error(`⚠ 无法写 PRECHECK_JSON：${err.message || err}`);
+  }
+}
+
+writeStructuredReport();
+
 if (failures.length) {
   console.error(`\n✗ 部署前总检失败 ${failures.length} 项：${failures.join('、')}`);
   console.log(`${summary} | ${timingLine}`);

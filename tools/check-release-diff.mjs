@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DOC = path.join(ROOT, 'docs', '发布差异-0.9.62到0.9.86.md');
 const TOTAL = 9;
+let jsonPath = '';
 
 const LABELS = {
   '77d8076': '部署前置产物与 SITE_ORIGIN',
@@ -260,7 +261,57 @@ function readChecklist() {
   return rows;
 }
 
+function parseArgs() {
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === '--json') {
+      if (!args[i + 1]) throw new Error('--json 缺少输出路径');
+      jsonPath = path.resolve(process.cwd(), args[i + 1]);
+      i += 1;
+    } else if (arg.startsWith('--json=')) {
+      const value = arg.slice('--json='.length);
+      if (!value) throw new Error('--json 缺少输出路径');
+      jsonPath = path.resolve(process.cwd(), value);
+    } else if (arg === '--help' || arg === '-h') {
+      console.log('用法：npm run check:release-diff [-- --json <输出路径>]');
+      process.exit(0);
+    } else {
+      throw new Error(`未知参数：${arg}`);
+    }
+  }
+}
+
+function writeJson(summary, passed, results) {
+  if (!jsonPath) return;
+  const payload = {
+    generated_at: new Date().toISOString(),
+    summary,
+    ok: passed === results.length,
+    passed,
+    total: results.length,
+    items: results.map(result => ({
+      id: result.id,
+      label: result.label,
+      ok: result.errors.length === 0,
+      errors: result.errors,
+    })),
+  };
+  try {
+    fs.mkdirSync(path.dirname(jsonPath), { recursive: true });
+    fs.writeFileSync(jsonPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+  } catch (err) {
+    console.error(`⚠ 无法写 release-diff JSON：${err.message || err}`);
+  }
+}
+
 function main() {
+  try {
+    parseArgs();
+  } catch (err) {
+    console.error(`RELEASE DIFF FAIL: 参数错误：${err.message}`);
+    process.exit(1);
+  }
   const rows = readChecklist();
   const results = rows.map(row => {
     const ctx = createContext();
@@ -278,16 +329,21 @@ function main() {
   });
 
   const passed = results.filter(result => result.errors.length === 0).length;
+  const summary = passed === results.length
+    ? `RELEASE DIFF OK: ${passed}/${results.length}`
+    : `RELEASE DIFF FAIL: ${passed}/${results.length} ${results.filter(result => result.errors.length > 0).map(result => `${result.id} ${result.label}`).join('、')}`;
+
   if (passed === results.length) {
-    console.log(`RELEASE DIFF OK: ${passed}/${results.length}`);
+    console.log(summary);
+    writeJson(summary, passed, results);
     return;
   }
 
-  const failed = results.filter(result => result.errors.length > 0);
-  console.error(`RELEASE DIFF FAIL: ${passed}/${results.length} ${failed.map(result => `${result.id} ${result.label}`).join('、')}`);
-  for (const result of failed) {
+  console.error(summary);
+  for (const result of results.filter(item => item.errors.length > 0)) {
     for (const error of result.errors) console.error(`  - ${result.id}: ${error}`);
   }
+  writeJson(summary, passed, results);
   process.exit(1);
 }
 
