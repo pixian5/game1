@@ -112,16 +112,29 @@ const steps = [
   { id: 'deploy-files', name: '部署文件与 index 缓存（check:deploy-files）', command: 'npm', args: ['run', 'check:deploy-files'] },
   { id: 'static-preflight', name: '静态预检（含头一致性、缓存策略正向）', command: 'npm', args: ['run', 'check:static-preflight'] },
   { id: 'headers-selftest', name: '头一致性负向自检', command: process.execPath, args: ['tools/check-headers-parity.mjs', '--selftest'] },
+  {
+    id: 'snapshot-verify',
+    name: '发布快照逐文件校验（release:verify）',
+    command: process.execPath,
+    args: ['tools/release-verify.mjs', path.join(ROOT, 'release', `snapshot-${packageVersion}.zip`)],
+    skipIfMissing: path.join(ROOT, 'release', `snapshot-${packageVersion}.zip`),
+  },
 ];
 
 const stepResults = [];
 for (const step of steps) {
   console.log(`\n▶ ${step.name}`);
+  if (step.skipIfMissing && !fs.existsSync(step.skipIfMissing)) {
+    stepResults.push({ id: step.id, name: step.name, status: 'skip', durationMs: 0 });
+    console.log(`SKIP ${step.name}：快照不存在 ${path.relative(ROOT, step.skipIfMissing)}`);
+    continue;
+  }
+
   const startedAt = process.hrtime.bigint();
   const result = spawnSync(step.command, step.args, { cwd: ROOT, stdio: 'inherit' });
   const durationMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
   const ok = result.status === 0;
-  stepResults.push({ id: step.id, name: step.name, ok, durationMs });
+  stepResults.push({ id: step.id, name: step.name, status: ok ? 'pass' : 'fail', durationMs });
   if (ok) {
     console.log(`✓ ${step.name}`);
   } else {
@@ -132,13 +145,16 @@ for (const step of steps) {
 }
 
 // 一行总表：固定前缀 + 通过数 + 每项耗时，便于日志/CI 直接 grep。
+// SKIP 不计失败，但通过数只算真正执行的步骤，并在汇总行单独标注；分母始终是 9。
 const timingLine = stepResults
-  .map(item => `${item.id} ${(item.durationMs / 1000).toFixed(2)}s`)
+  .map(item => `${item.id} ${item.status === 'skip' ? 'SKIP' : `${(item.durationMs / 1000).toFixed(2)}s`}`)
   .join(' | ');
-const passed = stepResults.filter(item => item.ok).length;
-const summary = failures.length
+const passed = stepResults.filter(item => item.status === 'pass').length;
+const skipped = stepResults.filter(item => item.status === 'skip').map(item => item.name);
+const summaryBase = failures.length
   ? `PRECHECK ${passed}/${steps.length} FAIL: ${failures.join('、')}`
   : `PRECHECK ${passed}/${steps.length} OK`;
+const summary = skipped.length ? `${summaryBase} (${skipped.length} SKIP: ${skipped.join('、')})` : summaryBase;
 
 if (failures.length) {
   console.error(`\n✗ 部署前总检失败 ${failures.length} 项：${failures.join('、')}`);
