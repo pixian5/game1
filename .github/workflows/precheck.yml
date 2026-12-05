@@ -99,7 +99,7 @@ jobs:
           npm run release:snapshot -- --dir "$RELEASE_SNAPSHOT_DIR"
       # precheck 内部的 static-preflight 用 127.0.0.1 随机端口（listen(0)），
       # 不依赖固定 8788；因此 GitHub Actions 不需要预启动本地服务。
-      - name: 部署前总检（9 项：lint/版本/缓存/CSP/部署文件/预检/头/快照）
+      - name: 部署前总检（10 项：lint/版本/缓存/CSP/部署文件/预检/头/快照/发布差异）
         env:
           RELEASE_SNAPSHOT_DIR: ${{ runner.temp }}/release-snapshot
         run: |

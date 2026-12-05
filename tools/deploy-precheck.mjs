@@ -122,6 +122,7 @@ const steps = [
     args: ['tools/release-verify.mjs', '--dir', snapshotDir],
     skipIfMissing: snapshotZip,
   },
+  { id: 'release-diff', name: '发布差异需上线 9 条（check:release-diff）', command: process.execPath, args: ['tools/check-release-diff.mjs'] },
 ];
 
 const stepResults = [];
@@ -148,7 +149,7 @@ for (const step of steps) {
 }
 
 // 一行总表：固定前缀 + 通过数 + 每项耗时，便于日志/CI 直接 grep。
-// SKIP 不计失败，但通过数只算真正执行的步骤，并在汇总行单独标注；分母始终是 9。
+// SKIP 不计失败，但通过数只算真正执行的步骤，并在汇总行单独标注；分母始终是步骤总数。
 const timingLine = stepResults
   .map(item => `${item.id} ${item.status === 'skip' ? 'SKIP' : `${(item.durationMs / 1000).toFixed(2)}s`}`)
   .join(' | ');
