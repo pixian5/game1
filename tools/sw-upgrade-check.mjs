@@ -1,20 +1,22 @@
 #!/usr/bin/env node
 /* global getComputedStyle */
-/* ===== 老用户升级演练：0.9.78（含 legacy bundle）→ 当前版本 =====
- * 目的：不是只看新访客，而是模拟一个已经装过 0.9.78 SW 的浏览器，在同一
+/* ===== 老用户升级演练：0.9.62（构建产物含 legacy bundle）→ 当前版本 =====
+ * 目的：不是只看新访客，而是模拟一个已经装过 0.9.62 SW 的浏览器，在同一
  *       浏览器上下文、同一 origin 下切到当前发布产物，观察升级链路。
  *
  * 关键约束：Service Worker 按 origin + scope 隔离，换端口就不是同一个注册。
  *           因此这里让旧服务和新服务先后监听同一个端口：旧服务跑完、关闭，
  *           新服务在同一端口启动；浏览器上下文不新建。
  *
- * 旧产物默认取 release/0.9.78/site.tar.gz（含 bundle.js 与旧 SW 缓存名）；
+ * 旧产物默认取 release/0.9.62/site.tar.gz（0.9.62 构建产物，含 bundle.js）；
+ * 也可用 --old-tgz 指定其他旧包，或用 --old-dir 直接指向已构建目录。
  * 新产物默认取 dist/（当前版本，默认无 legacy bundle.js）。
  *
  * 用法：
  *   node tools/sw-upgrade-check.mjs                 # 默认跑 2 遍
  *   node tools/sw-upgrade-check.mjs --runs 1
  *   node tools/sw-upgrade-check.mjs --old-tgz path/to/site.tar.gz --new-dir dist
+ *   node tools/sw-upgrade-check.mjs --old-dir path/to/old/dist --runs 2
  *
  * 退出码：0 = 两次都无异常；1 = 至少一项异常；2 = 前置条件/启动失败。
  */
@@ -27,16 +29,22 @@ import { fileURLToPath } from 'node:url';
 import { launchBrowser } from './browser.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DEFAULT_OLD_TGZ = path.join(ROOT, 'release', '0.9.78', 'site.tar.gz');
+const DEFAULT_OLD_TGZ = path.join(ROOT, 'release', '0.9.62', 'site.tar.gz');
 const DEFAULT_NEW_DIR = path.join(ROOT, 'dist');
 const args = parseArgs(process.argv.slice(2));
 const RUNS = Math.max(1, Math.min(5, Number(args.runs) || 2));
 
 function parseArgs(argv) {
-  const out = { runs: 2, oldTgz: process.env.SW_UPGRADE_OLD_TGZ || DEFAULT_OLD_TGZ, newDir: process.env.SW_UPGRADE_NEW_DIR || DEFAULT_NEW_DIR };
+  const out = {
+    runs: 2,
+    oldTgz: process.env.SW_UPGRADE_OLD_TGZ || DEFAULT_OLD_TGZ,
+    oldDir: process.env.SW_UPGRADE_OLD_DIR || '',
+    newDir: process.env.SW_UPGRADE_NEW_DIR || DEFAULT_NEW_DIR,
+  };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--runs') out.runs = Number(argv[++i]) || out.runs;
     else if (argv[i] === '--old-tgz') out.oldTgz = path.resolve(argv[++i] || '');
+    else if (argv[i] === '--old-dir') out.oldDir = path.resolve(argv[++i] || '');
     else if (argv[i] === '--new-dir') out.newDir = path.resolve(argv[++i] || '');
   }
   return out;
@@ -60,15 +68,25 @@ function cacheNameFromSw(dir) {
   return match[1];
 }
 
-function hashedBundleFromIndex(dir) {
+function hashedBundleFromIndex(dir, required = true) {
   const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
   const match = html.match(/<script\b[^>]*\bsrc="(bundle\.[0-9a-f]{8}\.js)(?:\?[^"]*)?"/);
-  if (!match) fail(`${dir}/index.html 未找到 bundle.<sha8>.js`);
+  if (!match) {
+    if (required) fail(`${dir}/index.html 未找到 bundle.<sha8>.js`);
+    return null;
+  }
   return match[1];
 }
 
+function precacheCount(dir) {
+  const source = fs.readFileSync(path.join(dir, 'sw.js'), 'utf8');
+  const match = source.match(/const PRECACHE\s*=\s*\[([\s\S]*?)\];/);
+  if (!match) fail(`${dir}/sw.js 未找到 PRECACHE`);
+  return (match[1].match(/['"][^'"]+['"]/g) || []).length;
+}
+
 function extractOldPackage(tgz) {
-  if (!fs.existsSync(tgz)) fail(`旧发布包不存在：${tgz}（需要 0.9.78 的 site.tar.gz）`);
+  if (!fs.existsSync(tgz)) fail(`旧发布包不存在：${tgz}（需要 0.9.62 构建产物 site.tar.gz）`);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'neon-sw-upgrade-'));
   const tar = spawnSync('tar', ['-xzf', tgz, '-C', dir], { encoding: 'utf8' });
   if (tar.status !== 0) fail(`解压旧发布包失败：${tar.stderr || tar.stdout}`);
@@ -203,8 +221,10 @@ async function runOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) {
   const newSw = fs.readFileSync(path.join(newRoot, 'sw.js'), 'utf8');
   const oldCacheName = cacheNameFromSw(oldRoot);
   const newCacheName = cacheNameFromSw(newRoot);
-  const oldHashed = hashedBundleFromIndex(oldRoot);
+  const oldHashed = hashedBundleFromIndex(oldRoot, false);
   const newHashed = hashedBundleFromIndex(newRoot);
+  const oldPrecacheCount = precacheCount(oldRoot);
+  const newPrecacheCount = precacheCount(newRoot);
   const oldLegacyInPrecache = oldSw.includes("'./bundle.js'");
   const newLegacyInPrecache = newSw.includes("'./bundle.js'");
 
@@ -226,6 +246,7 @@ async function runOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) {
   let newSvc = null;
   const result = {
     run: runNo, oldVersion, newVersion, oldCacheName, newCacheName, oldHashed, newHashed,
+    oldPrecacheCount, newPrecacheCount,
     oldLegacyInPrecache, newLegacyInPrecache,
     oldState: null, firstAfterSwitch: null, afterUpdate: null, finalState: null,
     oldLegacyRequests: [], newLegacyRequests: [], badResponses, pageErrors, requestFailures,
@@ -327,6 +348,7 @@ function printTable(result) {
   const oldCacheAfter = result.finalState ? (result.finalState.keys.includes(result.oldCacheName) ? '仍存在' : '已清理') : '未知';
   const rows = [
     ['旧 SW 请求 /bundle.js', legacyOld, legacyNew, result.anomalies.includes('旧版 SW 没有请求 /bundle.js，旧缓存未建立') ? '是' : '否'],
+    ['PRECACHE 项数', String(result.oldPrecacheCount), String(result.newPrecacheCount), '否'],
     ['PRECACHE legacy', result.oldLegacyInPrecache ? '有' : '无', result.newLegacyInPrecache ? '有' : '无', result.newLegacyInPrecache ? '是' : '否'],
     ['新版缓存 hashed', '—', result.finalState?.cached?.some(p => p.endsWith(`/${result.newHashed}`)) ? '存在' : '缺失', result.finalState?.cached?.some(p => p.endsWith(`/${result.newHashed}`)) ? '否' : '是'],
     ['新版 SW 接管', '—', result.takeoverMs == null ? '未接管' : `${result.takeoverMs} ms`, result.takeoverMs == null ? '是' : '否'],
@@ -352,12 +374,16 @@ function printTable(result) {
   }
 }
 
-const oldRoot = extractOldPackage(args.oldTgz);
+const oldRoot = args.oldDir ? args.oldDir : extractOldPackage(args.oldTgz);
+if (!fs.existsSync(oldRoot)) fail(`旧产物目录不存在：${oldRoot}`);
+for (const f of ['index.html', 'sw.js', 'VERSION', 'bundle.js']) {
+  if (!fs.existsSync(path.join(oldRoot, f))) fail(`旧产物缺少 ${f}：${oldRoot}`);
+}
 const oldVersion = readVersion(oldRoot);
 const newVersion = readVersion(args.newDir);
 if (oldVersion === newVersion) fail(`旧/新版本相同（${oldVersion}），无法演练升级`);
 for (const f of ['index.html', 'sw.js', 'VERSION']) if (!fs.existsSync(path.join(args.newDir, f))) fail(`新产物缺少 ${f}：${args.newDir}`);
-console.log(`旧版：${oldVersion}（${args.oldTgz}）`);
+console.log(`旧版：${oldVersion}（${args.oldDir || args.oldTgz}）`);
 console.log(`新版：${newVersion}（${args.newDir}）`);
 console.log(`运行次数：${RUNS}`);
 
@@ -370,5 +396,5 @@ for (let i = 1; i <= RUNS; i += 1) {
 
 const anomalies = results.reduce((sum, r) => sum + r.anomalies.length, 0);
 console.log(`\n总结：${results.length} 次演练，异常 ${anomalies} 项；${anomalies ? '存在异常，见上表最小修法建议。' : '全部通过。'}`);
-fs.rmSync(oldRoot, { recursive: true, force: true });
+if (!args.oldDir) fs.rmSync(oldRoot, { recursive: true, force: true });
 process.exitCode = anomalies ? 1 : 0;

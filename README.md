@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.82**（源码/本地构建；正式线上仍 v0.9.62；GitHub Pages 预览已到 0.9.81；版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.83**（源码/本地构建；正式线上仍 v0.9.62；GitHub Pages 预览已到 0.9.82；版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -18,7 +18,7 @@
 | 入口 | 地址 | 说明 |
 |---|---|---|
 | Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上 **v0.9.62**（`/VERSION` 200、与 `/api/health` 一致、database ok）；0.9.62 已部署 13 静态 + server（14/14），SW `neon-heart-v0.9.62` 已清旧 cache；服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`） |
-| GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；当前预览 **v0.9.78**，入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
+| GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；当前预览 **v0.9.82**，入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
 | 抱脸 Space | https://xbzsb-neon-heart.static.hf.space/index.html | 纯静态，**v0.9.0**，令牌失效待重签 |
 | 自有服务器 `uw` / `ue.sbbz.tech` | — | **2026-11-28 已由用户删除**，不再作为部署或备份目标 |
 
@@ -127,9 +127,13 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
+v0.9.83（0.9.62 真实旧产物升级演练，不发布）：从 `1fe5cc3` 用 0.9.62 自带构建脚本生成真实旧产物（`bundle.js` 476,603 B、`sw.js` 29 项含 `./bundle.js`），打包为 `release/0.9.62/site.tar.gz`；适配 `sw-upgrade-check` 后跑两遍 0.9.62 → 0.9.82 同源演练，均 0 异常：旧版阶段 `/bundle.js` 各 2 次 200、新版 0 次；接管 3555/3604 ms；旧缓存清理；首屏可见；无 4xx/5xx/页面错误。**重要更正：0.9.62 源码 `sw.js` 110 项不含 bundle，但部署的 `dist/` 会注入 `./bundle.js`，不能把源码当线上产物。** 未部署、未碰真实线上、Cloudflare/DNS/密钥。
+
+👉 当前进度详情：[docs/20261205-1200-当前开发进度-豆包.md](docs/20261205-1200-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-1200-下一步待实现-豆包.md) · [本轮报告](docs/20261205-1140-0.9.62到0.9.82升级差异与风险-豆包.md) · [部署清单](docs/部署清单.md)
+
 v0.9.82（老用户 SW 升级演练，不发布）：新增 `tools/sw-upgrade-check.mjs` 与 `check:sw-upgrade`，用同一端口先后服务 0.9.78 旧包与 0.9.82 新包、复用同一浏览器上下文，真实演练旧 SW → 新 SW。两遍均无异常：旧 SW 仅安装期请求 `/bundle.js` 1 次 200，升级后 0 次；新 SW 3.2–3.3 秒接管，旧缓存清理，最终 index 0.9.82；无白屏/4xx/页面错误。**未推送 0.9.82、未改 SW 逻辑或构建、未动真实线上、Cloudflare/DNS/密钥。**
 
-👉 当前进度详情：[docs/20261205-1040-当前开发进度-豆包.md](docs/20261205-1040-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-1040-下一步待实现-豆包.md) · [本轮报告](docs/20261205-1040-老用户SW升级演练-豆包.md) · [部署清单](docs/部署清单.md)
+👉 上一份进度详情：[docs/20261205-1040-当前开发进度-豆包.md](docs/20261205-1040-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-1040-下一步待实现-豆包.md) · [上一轮报告](docs/20261205-1040-老用户SW升级演练-豆包.md) · [部署清单](docs/部署清单.md)
 
 v0.9.81（legacy `bundle.js` 退场第一步，已发布预览）：`build_bundle.mjs` 改为只有 `BUILD_LEGACY_BUNDLE=1` 才产出兼容副本，默认只产出 `bundle.<sha8>.js`；SW 预缓存与 `_headers` 去掉 legacy 引用；首屏预算、`check_ui.js`、静态预检、演练与 SW 更新 gate 改读 hashed 入口。本地构建默认无 `dist/bundle.js`，文件本体减少 477,121 B（gzip 137,333 B）。`deploy:precheck` 4/4、本地预览资源 4/4、`check:ui` 与首屏预算均通过。已发布到 GitHub Pages 预览（gh-pages `9e49554`）；未删线上 legacy、未动真实线上、Cloudflare/DNS 或密钥。
 
