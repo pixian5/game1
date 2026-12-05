@@ -109,6 +109,7 @@ const steps = [
   { name: 'SW 缓存版本一致性（check:sw-version）', command: 'npm', args: ['run', 'check:sw-version'] },
   { name: 'CSP 内联脚本哈希一致性（check:csp-hash）', command: 'npm', args: ['run', 'check:csp-hash'] },
   { name: 'SW 预缓存完整性（check:cache-integrity）', command: 'npm', args: ['run', 'check:cache-integrity'] },
+  { name: '部署文件与 index 缓存（check:deploy-files）', command: 'npm', args: ['run', 'check:deploy-files'] },
   { name: '静态预检（含头一致性、缓存策略正向）', command: 'npm', args: ['run', 'check:static-preflight'] },
   { name: '头一致性负向自检', command: process.execPath, args: ['tools/check-headers-parity.mjs', '--selftest'] },
 ];

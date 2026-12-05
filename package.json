@@ -83,6 +83,7 @@
     "build:release": "node tools/build-release.mjs",
     "check:static-preflight": "node tools/static-preflight.mjs",
     "check:cache-integrity": "node tools/check-cache-integrity.mjs",
+    "check:deploy-files": "node tools/check-deploy-files.mjs",
     "check:static-account-mode": "node tools/static-account-mode-check.mjs",
     "deploy:precheck": "node tools/deploy-precheck.mjs",
     "check:first-screen": "node tools/check_first_screen_budget.mjs",
