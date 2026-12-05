@@ -30,6 +30,7 @@
 > 详见 [docs/20261124-0446-Git历史清理与线上部署与备份建立-GLM-5.4.md](docs/20261124-0446-Git历史清理与线上部署与备份建立-GLM-5.4.md)。
 
 > Instabox 与抱脸 Space 不会随代码推送自动更新，需要手动部署；GitHub Pages 自 0.9.74 起由 CI 自动更新，但仅作预览。
+> CI 在 `npm run build` 后单独执行 `npm run check:cache-integrity`：读 `dist/sw.js` 的 `PRECACHE`，逐条检查 `dist` 文件，29 条缺一即红。
 
 本地游玩：直接双击 `index.html`（无构建、无依赖），或：
 

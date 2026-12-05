@@ -88,6 +88,8 @@ jobs:
         env:
           SITE_ORIGIN: https://precheck.invalid
         run: npm run build
+      - name: SW 预缓存完整性（build 后）
+        run: npm run check:cache-integrity
       # precheck 内部的 static-preflight 用 127.0.0.1 随机端口（listen(0)），
       # 不依赖固定 8788；因此 GitHub Actions 不需要预启动本地服务。
       - name: 部署前总检（版本/lint/preflight/头一致性 selftest）
