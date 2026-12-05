@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /* ===== 可核对发布包 =====
  * 用法：npm run build:release
+ *       npm run build:release -- --dry-run   # 只列出备份/发布包预期文件清单，不写文件
  *
  * 流程：
  *   1) 强制执行 npm run deploy:precheck；失败直接退出，不创建任何 release 文件；
@@ -20,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
 const RELEASE_ROOT = path.join(ROOT, 'release');
+const DRY_RUN = process.argv.includes('--dry-run');
 
 let tempDir = null;
 
@@ -76,9 +78,6 @@ function main() {
   const version = readText('VERSION');
   if (!/^\d+\.\d+\.\d+$/.test(version)) fail(`VERSION 非法：${version}`);
 
-  // 必须在创建 release/ 之前执行总检；这样版本不一致时不会留下半成品。
-  runPrecheck();
-
   const distVersion = readText('dist/VERSION');
   if (distVersion !== version) fail(`dist/VERSION=${distVersion} 与 VERSION=${version} 不一致`);
 
@@ -87,6 +86,21 @@ function main() {
   const hashedFiles = files.filter(rel => /^bundle\.[0-9a-f]{8}\.js$/.test(rel));
   if (hashedFiles.length !== 1) fail(`dist 内容哈希 bundle 数量异常：期望 1，实际 ${hashedFiles.length}（${hashedFiles.join(', ') || '无'}）`);
   const bundleSha8 = hashedFiles[0].slice('bundle.'.length, -'.js'.length);
+
+  // CI dry：不执行 precheck、不写 release/，只验证备份脚本能列出预期文件清单。
+  if (DRY_RUN) {
+    const critical = ['VERSION', 'index.html', 'sw.js', 'style.css', 'health.json', '_headers', '_redirects', '404.html'];
+    const present = critical.filter(rel => files.includes(rel));
+    console.log(`BACKUP MANIFEST DRY | version ${version} | files ${files.length} | bytes ${totalBytes} | hashed ${hashedFiles.length} | critical ${present.length}/${critical.length} | mode ci-dry`);
+    for (const rel of files) console.log(`  ${rel} / ${fs.statSync(path.join(DIST, rel)).size}`);
+    const missing = critical.filter(rel => !files.includes(rel));
+    if (missing.length) fail(`备份清单缺少关键文件：${missing.join(', ')}`);
+    console.log('说明：CI 口径，仅验证清单；不代表线上 0.9.62 备份存在。');
+    return;
+  }
+  // 必须在创建 release/ 之前执行总检；dry 模式不跑，避免 CI 重复 precheck。
+  runPrecheck();
+
   const commit = gitOutput(['rev-parse', 'HEAD']) || 'unknown';
   const shortCommit = gitOutput(['rev-parse', '--short=7', 'HEAD']) || 'unknown';
   const dirty = gitOutput(['status', '--porcelain']);

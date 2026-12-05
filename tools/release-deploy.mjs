@@ -24,6 +24,7 @@ const DIST = path.join(ROOT, 'dist');
 const SNAPSHOT = path.join(ROOT, 'release', `snapshot-${VERSION}.zip`);
 const ROLLBACK_VERSION = '0.9.62';
 const ROLLBACK_PACKAGE = path.join(ROOT, 'release', ROLLBACK_VERSION, 'site.tar.gz');
+const BASELINE_MANIFEST = path.join(ROOT, 'test', 'fixtures', 'releases', ROLLBACK_VERSION, 'files.json');
 const DEFAULT_BASE = process.env.PROD_BASE || 'https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech';
 
 // 发布判定阈值：新增白名单、删除白名单、单文件上限、总字节增幅上限。
@@ -41,6 +42,7 @@ function parseArgs(argv) {
   let base = DEFAULT_BASE;
   let dryRun = false;
   let rollback = '';
+  let ci = false;
   let fromOverride = process.env.FROM_VERSION || '';
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -63,9 +65,11 @@ function parseArgs(argv) {
       if (!argv[i + 1]) throw new Error('--rollback 缺少版本');
       rollback = argv[i + 1];
       i += 1;
+    } else if (arg === '--ci') {
+      ci = true;
     } else if (arg === '--help' || arg === '-h') {
       console.log('用法：npm run release:deploy -- --dry-run [--base <url>] [--from <ver>]');
-      console.log('回滚计划：npm run release:deploy -- --rollback 0.9.62');
+      console.log('回滚计划：npm run release:deploy -- --rollback 0.9.62（CI 加 --ci）');
       process.exit(0);
     } else {
       throw new Error(`未知参数：${arg}（当前只支持 --dry-run / --rollback）`);
@@ -83,7 +87,7 @@ function parseArgs(argv) {
   if (fromOverride && !/^\d+\.\d+\.\d+$/.test(fromOverride)) throw new Error(`--from 非法：${fromOverride}`);
   if (rollback && !/^\d+\.\d+\.\d+$/.test(rollback)) throw new Error(`--rollback 版本非法：${rollback}`);
 
-  return { base: parsed.href, dryRun, rollback, fromOverride };
+  return { base: parsed.href, dryRun, rollback, fromOverride, ci };
 }
 
 function walk(dir, base = dir, out = []) {
@@ -147,9 +151,15 @@ async function getFromVersion(base, override) {
   }
 }
 
-function printRollbackPlan(version, base) {
+function printRollbackPlan(version, base, ci = false) {
   const pkg = path.join(ROOT, 'release', version, 'site.tar.gz');
-  if (!fs.existsSync(pkg)) fail(`回滚包不存在：${pkg}`);
+  const exists = fs.existsSync(pkg);
+  if (ci) {
+    console.log(`ROLLBACK PLAN | version ${version} | mode ci-dry | package ${path.relative(ROOT, pkg)} | exists ${exists ? 'yes' : 'no'} | target ${base}`);
+    console.log('说明：CI 口径只验证回滚路径与版本参数；真实备份未入库，不读取线上备份。');
+    return;
+  }
+  if (!exists) fail(`回滚包不存在：${pkg}`);
   const bytes = fs.statSync(pkg).size;
   console.log(`ROLLBACK PLAN | version ${version} | package ${path.relative(ROOT, pkg)} | bytes ${bytes} | target ${base}`);
   console.log('说明：本命令只打印计划，不写线上；真正回滚需按部署清单执行备份包恢复。');
@@ -164,7 +174,7 @@ async function main() {
   }
 
   if (options.rollback) {
-    printRollbackPlan(options.rollback, options.base);
+    printRollbackPlan(options.rollback, options.base, options.ci);
     return;
   }
 
@@ -184,7 +194,21 @@ async function main() {
   if (missing.length) fail(`快照缺少 dist 文件：${missing.slice(0, 5).join(', ')}`);
 
   const from = await getFromVersion(options.base, options.fromOverride);
-  const baselineEntries = tarFileEntries(ROLLBACK_PACKAGE);
+
+  // CI 没有线上备份包：允许回退到已入库的 0.9.62 文件清单（dry 口径）。
+  let baselineEntries = tarFileEntries(ROLLBACK_PACKAGE);
+  let baselineSource = `release/${ROLLBACK_VERSION}/site.tar.gz`;
+  if (!baselineEntries && fs.existsSync(BASELINE_MANIFEST)) {
+    try {
+      const manifest = JSON.parse(fs.readFileSync(BASELINE_MANIFEST, 'utf8'));
+      if (manifest.version === ROLLBACK_VERSION && Array.isArray(manifest.files)) {
+        baselineEntries = manifest.files.map(file => ({ rel: file.path, bytes: file.bytes }));
+        baselineSource = `test/fixtures/releases/${ROLLBACK_VERSION}/files.json（CI dry 清单，非备份包）`;
+      }
+    } catch (_) {
+      baselineEntries = null;
+    }
+  }
   const baseline = baselineEntries ? baselineEntries.map(entry => entry.rel) : null;
   const baselineBytes = baselineEntries
     ? baselineEntries.reduce((sum, entry) => sum + entry.bytes, 0)
@@ -199,11 +223,11 @@ async function main() {
   console.log(`版本：${from} → ${VERSION}`);
   console.log(`候选：dist ${files.length} 文件 / ${sourceBytes} B；快照 ${path.relative(ROOT, SNAPSHOT)} ${snapshotBytes} B / sha256=${sha256(SNAPSHOT)}`);
   if (baseline) {
-    console.log(`基线：release/${ROLLBACK_VERSION}/site.tar.gz ${baseline.length} 文件；新增 ${added.length}、删除 ${removed.length}、同名保留 ${currentSet.size - added.length}`);
+    console.log(`基线：${baselineSource} ${baseline.length} 文件；新增 ${added.length}、删除 ${removed.length}、同名保留 ${currentSet.size - added.length}`);
     if (added.length) console.log(`新增文件：${added.map(f => f.rel).join(', ')}`);
     if (removed.length) console.log(`删除文件：${removed.join(', ')}`);
   } else {
-    console.log(`基线：release/${ROLLBACK_VERSION}/site.tar.gz 不存在，跳过路径级影响对比`);
+    console.log(`基线：${baselineSource} 不存在，跳过路径级影响对比`);
   }
   console.log('文件清单（路径 / 字节）：');
   for (const file of files) console.log(`  ${file.rel} / ${file.bytes}`);

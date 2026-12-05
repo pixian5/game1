@@ -1,0 +1,300 @@
+{
+  "version": "0.9.62",
+  "source": "release/0.9.62/site.tar.gz",
+  "file_count": 73,
+  "total_bytes": 4319061,
+  "files": [
+    {
+      "path": "sw.js",
+      "bytes": 4166
+    },
+    {
+      "path": "sitemap.xml",
+      "bytes": 371
+    },
+    {
+      "path": "privacy.html",
+      "bytes": 4233
+    },
+    {
+      "path": "audio.js",
+      "bytes": 13059
+    },
+    {
+      "path": "debug.js",
+      "bytes": 7622
+    },
+    {
+      "path": "VERSION",
+      "bytes": 6
+    },
+    {
+      "path": "privacy-en.html",
+      "bytes": 4188
+    },
+    {
+      "path": "assets/icons/icon-1024.png",
+      "bytes": 395443
+    },
+    {
+      "path": "assets/icons/icon-180.png",
+      "bytes": 30038
+    },
+    {
+      "path": "assets/icons/icon-192.png",
+      "bytes": 33039
+    },
+    {
+      "path": "assets/icons/icon-512.png",
+      "bytes": 142746
+    },
+    {
+      "path": "assets/photos/rooftop.jpg",
+      "bytes": 131792
+    },
+    {
+      "path": "assets/photos/city.jpg",
+      "bytes": 146324
+    },
+    {
+      "path": "assets/photos/studio.jpg",
+      "bytes": 146099
+    },
+    {
+      "path": "assets/photos/school.jpg",
+      "bytes": 140186
+    },
+    {
+      "path": "assets/photos/album.jpg",
+      "bytes": 142926
+    },
+    {
+      "path": "assets/wallpapers/sunset.jpg",
+      "bytes": 119281
+    },
+    {
+      "path": "assets/wallpapers/sea.jpg",
+      "bytes": 107369
+    },
+    {
+      "path": "assets/wallpapers/ink.jpg",
+      "bytes": 100984
+    },
+    {
+      "path": "assets/wallpapers/default.jpg",
+      "bytes": 111892
+    },
+    {
+      "path": "assets/wallpapers/starry.jpg",
+      "bytes": 111618
+    },
+    {
+      "path": "assets/wallpapers/rose.jpg",
+      "bytes": 105198
+    },
+    {
+      "path": "assets/screenshots/lock.jpg",
+      "bytes": 62979
+    },
+    {
+      "path": "assets/screenshots/home.jpg",
+      "bytes": 95700
+    },
+    {
+      "path": "assets/screenshots/messages.jpg",
+      "bytes": 44225
+    },
+    {
+      "path": "assets/cg/cg_jiangyu_confess.jpg",
+      "bytes": 31366
+    },
+    {
+      "path": "assets/cg/cg_rooftop_night.jpg",
+      "bytes": 65214
+    },
+    {
+      "path": "assets/cg/cg_shenyan_confess.jpg",
+      "bytes": 32842
+    },
+    {
+      "path": "assets/cg/cg_luci_confess.jpg",
+      "bytes": 80614
+    },
+    {
+      "path": "assets/cg/cg_true_ending.jpg",
+      "bytes": 41940
+    },
+    {
+      "path": "assets/cg/cg_nightmare_stage.jpg",
+      "bytes": 36032
+    },
+    {
+      "path": "assets/og-cover.jpg",
+      "bytes": 59351
+    },
+    {
+      "path": "assets/ambiences/rainy.jpg",
+      "bytes": 82587
+    },
+    {
+      "path": "assets/ambiences/anxious.jpg",
+      "bytes": 26484
+    },
+    {
+      "path": "assets/ambiences/night.jpg",
+      "bytes": 62554
+    },
+    {
+      "path": "assets/avatars/thumbs/susu.jpg",
+      "bytes": 5082
+    },
+    {
+      "path": "assets/avatars/thumbs/jiangyu.jpg",
+      "bytes": 5401
+    },
+    {
+      "path": "assets/avatars/thumbs/luci.jpg",
+      "bytes": 4899
+    },
+    {
+      "path": "assets/avatars/thumbs/shenyan.jpg",
+      "bytes": 4840
+    },
+    {
+      "path": "assets/avatars/susu.jpg",
+      "bytes": 44502
+    },
+    {
+      "path": "assets/avatars/jiangyu.jpg",
+      "bytes": 46948
+    },
+    {
+      "path": "assets/avatars/luci.jpg",
+      "bytes": 43751
+    },
+    {
+      "path": "assets/avatars/shenyan.jpg",
+      "bytes": 42890
+    },
+    {
+      "path": ".nojekyll",
+      "bytes": 0
+    },
+    {
+      "path": "chunks/account.js",
+      "bytes": 28050
+    },
+    {
+      "path": "chunks/life.js",
+      "bytes": 17241
+    },
+    {
+      "path": "chunks/social.js",
+      "bytes": 20912
+    },
+    {
+      "path": "chunks/growth.js",
+      "bytes": 30594
+    },
+    {
+      "path": "chunks/gallery.js",
+      "bytes": 19240
+    },
+    {
+      "path": "index.html",
+      "bytes": 44072
+    },
+    {
+      "path": "bundle.js",
+      "bytes": 476603
+    },
+    {
+      "path": "i18n/story-en-translations-3.js",
+      "bytes": 36140
+    },
+    {
+      "path": "i18n/story-en-translations-2.js",
+      "bytes": 32321
+    },
+    {
+      "path": "i18n/story-en-translations-10.js",
+      "bytes": 8473
+    },
+    {
+      "path": "i18n/en-US.js",
+      "bytes": 54787
+    },
+    {
+      "path": "i18n/story-en-translations-7.js",
+      "bytes": 6689
+    },
+    {
+      "path": "i18n/story-en-translations-12.js",
+      "bytes": 19424
+    },
+    {
+      "path": "i18n/story-en-translations.js",
+      "bytes": 18300
+    },
+    {
+      "path": "i18n/story-en-translations-13.js",
+      "bytes": 52797
+    },
+    {
+      "path": "i18n/lazy-en.js",
+      "bytes": 2502
+    },
+    {
+      "path": "i18n/story-en-translations-11.js",
+      "bytes": 23613
+    },
+    {
+      "path": "i18n/story-en-translations-4.js",
+      "bytes": 19137
+    },
+    {
+      "path": "i18n/story-en-translations-9.js",
+      "bytes": 8836
+    },
+    {
+      "path": "i18n/story-en-translations-8.js",
+      "bytes": 6255
+    },
+    {
+      "path": "i18n/index.js",
+      "bytes": 12522
+    },
+    {
+      "path": "i18n/story-en-translations-5.js",
+      "bytes": 9049
+    },
+    {
+      "path": "i18n/story-en-translations-6.js",
+      "bytes": 21246
+    },
+    {
+      "path": "i18n/zh-CN.js",
+      "bytes": 18992
+    },
+    {
+      "path": "i18n/en-US.bundle.js",
+      "bytes": 317890
+    },
+    {
+      "path": "style.css",
+      "bytes": 92056
+    },
+    {
+      "path": "robots.txt",
+      "bytes": 96
+    },
+    {
+      "path": "manifest-en.json",
+      "bytes": 1245
+    },
+    {
+      "path": "manifest.json",
+      "bytes": 1198
+    }
+  ]
+}

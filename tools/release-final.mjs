@@ -7,6 +7,8 @@
  *   4. release:deploy --rollback 0.9.62（dry 模式，只验路径与备份）
  *   5. 线上 /VERSION 当前版本快照
  *
+ * --ci：不取线上 /VERSION；backup 改为 build-release --dry-run 的清单校验，
+ *       rollback 走 --ci dry，输出明确标注“CI 口径，非线上备份”。
  * 任一项失败仍继续跑完其余项，最终输出统一总行；任一 fail 即 NOT READY。
  * 输出总行：
  *   RELEASE READY | gate ok | verdict low | dryrun ok | backup ok | rollback-dry ok | READY
@@ -36,6 +38,7 @@ function tail(text, lines = 12) {
 function parseArgs(argv) {
   let base = DEFAULT_BASE;
   let snapshotDir = 'release';
+  let ci = false;
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -51,9 +54,12 @@ function parseArgs(argv) {
       i += 1;
     } else if (arg.startsWith('--dir=')) {
       snapshotDir = arg.slice('--dir='.length);
+    } else if (arg === '--ci') {
+      ci = true;
     } else if (arg === '--help' || arg === '-h') {
-      console.log('用法：npm run release:ready [-- --base <url>] [-- --dir <快照目录>]');
+      console.log('用法：npm run release:ready [-- --base <url>] [-- --dir <快照目录>] [--ci]');
       console.log('只读：gate + dry-run/verdict + 备份校验 + 回滚 dry + 线上版本快照；不发布。');
+      console.log('--ci：不取线上；backup 用 build-release --dry-run 清单，rollback 用 ci-dry。');
       process.exit(0);
     } else {
       throw new Error(`未知参数：${arg}`);
@@ -68,7 +74,7 @@ function parseArgs(argv) {
   }
   if (!/^https?:$/.test(parsed.protocol)) throw new Error('--base 只支持 http/https');
   if (!snapshotDir) throw new Error('--dir 不能为空');
-  return { base: parsed.href, snapshotDir };
+  return { base: parsed.href, snapshotDir, ci };
 }
 
 function runNode(args) {
@@ -108,6 +114,34 @@ function parseDryrun(output) {
 
 function sha256(file) {
   return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+}
+
+function checkBackupDry() {
+  // CI 没有线上备份目录：调用发布/备份包脚本的 dry 模式，只验它能否列出预期清单。
+  const result = runNode(['tools/build-release.mjs', '--dry-run']);
+  const text = clean(result.output);
+  const match = text.match(/BACKUP MANIFEST DRY \| version ([^ ]+) \| files (\d+) \| bytes (\d+) \| hashed (\d+) \| critical (\d+)\/(\d+) \| mode ci-dry/);
+  if (!result.ok || !match) {
+    return {
+      ok: false,
+      mode: 'ci-dry',
+      reason: result.ok ? '输出里找不到 BACKUP MANIFEST DRY 汇总行' : `退出码 ${result.status}`,
+      detail: tail(result.output),
+    };
+  }
+  const ok = match[1] === VERSION
+    && Number(match[2]) > 0
+    && Number(match[4]) === 1
+    && match[5] === match[6];
+  return {
+    ok,
+    mode: 'ci-dry',
+    version: match[1],
+    files: Number(match[2]),
+    bytes: Number(match[3]),
+    critical: `${match[5]}/${match[6]}`,
+    reason: ok ? '' : '清单版本/文件数/bundle/关键文件不满足预期',
+  };
 }
 
 function checkBackup() {
@@ -169,7 +203,7 @@ async function main() {
     process.exit(1);
   }
 
-  console.log(`RELEASE READY 终检（只读，不发布） | local ${VERSION} | base ${options.base}`);
+  console.log(`RELEASE READY 终检（只读，不发布） | local ${VERSION} | mode ${options.ci ? 'ci-dry' : 'local-online'} | base ${options.base}`);
 
   // 1) 本地门禁
   console.log('\n▶ [1/5] gate');
@@ -182,7 +216,9 @@ async function main() {
 
   // 2) dry-run 同时产出 verdict
   console.log('\n▶ [2/5] dry-run + verdict');
-  const dry = runNode(['tools/release-deploy.mjs', '--dry-run', '--base', options.base]);
+  const dryArgs = ['tools/release-deploy.mjs', '--dry-run', '--base', options.base];
+  if (options.ci) dryArgs.push('--from', ROLLBACK_VERSION);
+  const dry = runNode(dryArgs);
   const parsed = parseDryrun(dry.output);
   const dryOk = dry.ok && Boolean(parsed.dry);
   const risk = parsed.verdict ? parsed.verdict[1] : '';
@@ -196,16 +232,23 @@ async function main() {
 
   // 3) 备份包独立校验（不依赖 rollback 命令）
   console.log('\n▶ [3/5] backup');
-  const backup = checkBackup();
+  const backup = options.ci ? checkBackupDry() : checkBackup();
   if (backup.ok) {
-    console.log(`  ✓ backup ok | ${path.relative(ROOT, ROLLBACK_PACKAGE)} | ${backup.bytes} B | ${backup.files} files | v${backup.version} | sha256=${backup.sha256}`);
+    if (options.ci) {
+      console.log(`  ✓ backup ok | CI 口径 dry manifest（非线上备份） | ${backup.files} files | ${backup.bytes} B | v${backup.version} | critical ${backup.critical}`);
+    } else {
+      console.log(`  ✓ backup ok | ${path.relative(ROOT, ROLLBACK_PACKAGE)} | ${backup.bytes} B | ${backup.files} files | v${backup.version} | sha256=${backup.sha256}`);
+    }
   } else {
     console.log(`  ✗ backup fail | ${backup.reason}`);
+    if (backup.detail) console.log(backup.detail.split('\n').map(line => `    ${line}`).join('\n'));
   }
 
   // 4) 回滚 dry：只验路径和备份，不执行恢复
   console.log('\n▶ [4/5] rollback-dry');
-  const rollback = runNode(['tools/release-deploy.mjs', '--rollback', ROLLBACK_VERSION, '--base', options.base]);
+  const rollbackArgs = ['tools/release-deploy.mjs', '--rollback', ROLLBACK_VERSION, '--base', options.base];
+  if (options.ci) rollbackArgs.push('--ci');
+  const rollback = runNode(rollbackArgs);
   const rollbackOk = rollback.ok && /ROLLBACK PLAN \|/.test(clean(rollback.output));
   for (const line of clean(rollback.output).split('\n')) {
     if (/^ROLLBACK PLAN \|/.test(line)) console.log(`  ${line}`);
@@ -217,16 +260,21 @@ async function main() {
   console.log('\n▶ [5/5] online snapshot');
   let onlineVersion = '';
   let onlineOk = false;
-  try {
-    onlineVersion = await fetchOnlineVersion(options.base);
+  if (options.ci) {
     onlineOk = true;
-    console.log(`  ✓ online ok | ${options.base} | VERSION ${onlineVersion}`);
-  } catch (err) {
-    console.log(`  ✗ online fail | ${err.message}`);
-  }
-  if (parsed.dry && onlineVersion && parsed.dry[3] !== onlineVersion) {
-    onlineOk = false;
-    console.log(`  ✗ online fail | dry-run from=${parsed.dry[3]} 与线上 ${onlineVersion} 不一致`);
+    console.log('  ✓ online skip | CI 口径不取线上 /VERSION');
+  } else {
+    try {
+      onlineVersion = await fetchOnlineVersion(options.base);
+      onlineOk = true;
+      console.log(`  ✓ online ok | ${options.base} | VERSION ${onlineVersion}`);
+    } catch (err) {
+      console.log(`  ✗ online fail | ${err.message}`);
+    }
+    if (parsed.dry && onlineVersion && parsed.dry[3] !== onlineVersion) {
+      onlineOk = false;
+      console.log(`  ✗ online fail | dry-run from=${parsed.dry[3]} 与线上 ${onlineVersion} 不一致`);
+    }
   }
 
   const ready = gateOk && verdictOk && dryOk && backup.ok && rollbackOk && onlineOk;

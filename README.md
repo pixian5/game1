@@ -113,6 +113,7 @@ npm run check:release-diff # 0.9.62→0.9.86 需上线 9 条：文件 + 关键�
 npm run release:gate     # 发布前门禁（纯本地）：快照 → precheck 10 项（无 smoke）→ 快照校验 → 差异 9 条
 npm run release:accept -- --base <url> # 发布后验收：线上 smoke 6 项；默认预览 base
 npm run release:ready    # 发布就绪终检：gate + dry-run/verdict + 备份 + 回滚 dry + 线上版本；不发布
+npm run release:ready -- --ci # CI dry：不取线上；备份走清单 dry，回滚走 ci-dry
 npm run release:deploy -- --dry-run # 只读发布预演+判定：文件清单/字节/from→to/回滚/Go-No-Go；不写线上
 npm run release:deploy -- --rollback 0.9.62 # 只打印回滚计划，不执行
 npm run release:report   # 跑 precheck 10 项 + 快照 SHA + 差异 9 条，生成 release/report-<VERSION>.md

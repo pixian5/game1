@@ -128,6 +128,53 @@ jobs:
           fi
           exit "$STATUS"
 
+  # 发布就绪终检：PR 与 main push 都跑；只读，不取线上、不发布。
+  # CI 没有线上 0.9.62 备份目录，backup 用 build-release --dry-run 的清单校验；
+  # rollback 用 --ci dry，只验回滚路径与版本参数。
+  ready:
+    needs: precheck
+    if: |
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: 安装依赖
+        run: npm ci --no-audit --no-fund
+      - name: 构建 dist（CI 只读终检）
+        env:
+          SITE_ORIGIN: https://precheck.invalid
+        run: npm run build
+      - name: 发布就绪终检（release:ready --ci，只读 dry）
+        run: |
+          set -uo pipefail
+          LOG="$RUNNER_TEMP/release-ready-ci.log"
+          npm run release:ready -- --ci 2>&1 | tee "$LOG"
+          STATUS=${PIPESTATUS[0]}
+          READY_LINE="$(grep -E '^RELEASE READY \|' "$LOG" | tail -n 1 || true)"
+          if [ -z "$READY_LINE" ]; then
+            READY_LINE="RELEASE READY | job fail | mode dry | items 5 | result NOT READY"
+          fi
+          echo "CI 口径：backup 为发布包清单 dry-run，非线上备份；未读取线上 /VERSION。"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo '### 发布就绪终检（CI dry）'
+              echo ''
+              echo '```'
+              echo "$READY_LINE"
+              echo '```'
+              echo ''
+              echo 'CI 口径：备份仅验证清单，不检查线上 0.9.62 备份；未读取线上 /VERSION。'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          printf '%s\n' "$READY_LINE"
+          exit "$STATUS"
+
   # 发布包只在 main push 或手动 workflow_dispatch 产出；PR 仍只跑上面的 precheck。
   # 这里用目标站点 origin 重新构建，避免把 precheck 的占位域名封进可下载包。
   release:
