@@ -99,5 +99,7 @@ dist.old-*/
 # Wrangler / Pages 本地模拟状态
 .wrangler/
 
-# 可核对发布包（本地生成，不入库）
+# 可核对发布包与快照（本地生成，不入库）
 release/
+release/snapshot-*.zip
+release/sha256.txt

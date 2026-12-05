@@ -81,6 +81,7 @@
     "perf:network": "node tools/perf-network-0957.mjs",
     "build": "node tools/build_bundle.mjs",
     "build:release": "node tools/build-release.mjs",
+    "release:snapshot": "node tools/release-snapshot.mjs",
     "check:static-preflight": "node tools/static-preflight.mjs",
     "check:cache-integrity": "node tools/check-cache-integrity.mjs",
     "check:deploy-files": "node tools/check-deploy-files.mjs",
