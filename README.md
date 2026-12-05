@@ -104,14 +104,15 @@ npm run check:i18n-leak:deep  # 同上，再逐类点进详情页与弹层；约
 npm run check:security     # 安全检查（存档注入 / 跨站脚本 / 恶意图片）
 npm run qa:stats-csv       # 统计 CSV 两视口导出验收（320×568 / 390×844，需先构建 dist）
 npm run build               # 构建 dist（core + 5 路由 chunk + 英文包 + SW）
-                           # 以下 snapshot/verify/diff 已由 release:ready 串起；单独跑仅用于排障
+                           # 以下 snapshot/verify/diff 已由 release:gate 串起；单独跑仅用于排障
 npm run release:snapshot    # 当前 dist 打成 release/snapshot-<VERSION>.zip，并写逐文件 sha256.txt
 npm run release:snapshot -- --dir /tmp/game1-snapshot # 输出到指定目录，不污染仓库
 npm run release:verify -- release/snapshot-<VERSION>.zip # 解压快照并按 sha256.txt 逐文件校验
 npm run release:verify -- --dir /tmp/game1-snapshot # 从指定目录读 zip 与 sha256.txt
 npm run check:release-diff # 0.9.62→0.9.86 需上线 9 条：文件 + 关键标记断言
-npm run release:ready    # 一条终检：precheck(--smoke) → 快照 → 快照校验 → 差异 9 条
-npm run release:ready -- --base <url> # 正式发版指向正式域名；默认用 gh-pages 预览跑 smoke
+npm run release:gate     # 发布前门禁（纯本地）：快照 → precheck 10 项（无 smoke）→ 快照校验 → 差异 9 条
+npm run release:accept -- --base <url> # 发布后验收：线上 smoke 6 项；默认预览 base
+npm run release:ready    # 兼容旧入口：gate + accept（会访问线上 smoke）
 npm run release:report   # 跑 precheck 10 项 + 快照 SHA + 差异 9 条，生成 release/report-<VERSION>.md
 npm run smoke -- --base https://pixian5.github.io/game1/ # 部署后冒烟：首页/VERSION/health/SW/CSS/JS 6 项
 npm run deploy:precheck -- --smoke --base <url> # 可选：precheck 10 项后追加第 11 项冒烟（默认不加）
@@ -143,13 +144,17 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
-v0.9.86 CI 接入发版终检（push main 自动跑）：在 `.github/workflows/precheck.yml` 的 `release` job 末尾、预览发布与入口资源检查之后，新增 `发版终检（release:ready，预览）` step，执行 `npm run release:ready -- --base https://pixian5.github.io/game1/`。失败即让 release job 红；把 `RELEASE READY` 行写入 `$GITHUB_STEP_SUMMARY`。YAML 已用 `python3 yaml.safe_load` 校验通过；真 run 结论见本轮回复。未改版本，线上 0.9.62 未动。
+v0.9.86 发布门禁拆分（发布前 gate + 发布后 accept）：新增 `npm run release:gate`（纯本地：重建快照 → precheck 10 项无 smoke → 快照逐文件校验 → 发布差异 9 条）与 `npm run release:accept -- --base <url>`（线上 smoke 6 项）。workflow 顺序改为构建/打包/演练 → gate → gh-pages 发布 → health/资源 → accept；gate 失败时发布与验收步骤直接跳过。`release:ready` 保留为 gate + accept 兼容入口。本地 gate `RELEASE GATE OK | files 77 | precheck 10/10 | verify 77/77 | diff 9/9`，accept `smoke 6/6`；负例 gate exit 1。未改版本，线上 0.9.62 未动。
 
-👉 当前进度详情：[docs/20261205-2207-当前开发进度-豆包.md](docs/20261205-2207-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-2207-下一步待实现-豆包.md) · [本轮报告](docs/20261205-2207-0.9.86-CI接入发版终检-豆包.md) · [部署清单](docs/部署清单.md)
+👉 当前进度详情：[docs/20261205-2330-当前开发进度-豆包.md](docs/20261205-2330-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-2330-下一步待实现-豆包.md) · [本轮报告](docs/20261205-2330-0.9.86-发布门禁拆分-豆包.md) · [部署清单](docs/部署清单.md)
 
-v0.9.86 发版终检（一条命令收口，已本地实跑）：新增 `npm run release:ready`，串 `precheck --smoke` → 发布快照 → 快照逐文件校验 → 发布差异 9 条；任一步失败立即中断并打印失败步骤，全绿输出 `RELEASE READY | version 0.9.86 | files 77 | smoke 6/6 | diff 9/9`。默认用 gh-pages 预览跑 smoke；正式发版加 `--base <正式域名>/`。负例 `/nope/` 在 precheck 步骤 exit 1，后续步骤未执行。
+v0.9.86 CI 接入发版终检（push main 自动跑，上一轮）：在 `.github/workflows/precheck.yml` 的 `release` job 末尾、预览发布与入口资源检查之后，新增 `发版终检（release:ready，预览）` step。该位置已被本轮拆分取代：见上方 gate/accept。
 
-👉 上一份进度详情：[docs/20261205-2129-当前开发进度-豆包.md](docs/20261205-2129-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-2129-下一步待实现-豆包.md) · [上一轮报告](docs/20261205-2129-0.9.86一条终检-豆包.md) · [部署清单](docs/部署清单.md)
+👉 上一份进度详情：[docs/20261205-2207-当前开发进度-豆包.md](docs/20261205-2207-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-2207-下一步待实现-豆包.md) · [上一轮报告](docs/20261205-2207-0.9.86-CI接入发版终检-豆包.md) · [部署清单](docs/部署清单.md)
+
+v0.9.86 发版终检（一条命令收口，已本地实跑；现已拆分为 gate/accept）：新增 `npm run release:ready`，串 `precheck --smoke` → 发布快照 → 快照逐文件校验 → 发布差异 9 条；任一步失败立即中断并打印失败步骤，全绿输出 `RELEASE READY | version 0.9.86 | files 77 | smoke 6/6 | diff 9/9`。默认用 gh-pages 预览跑 smoke；正式发版加 `--base <正式域名>/`。负例 `/nope/` 在 precheck 步骤 exit 1，后续步骤未执行。
+
+👉 历史进度详情：[docs/20261205-2129-当前开发进度-豆包.md](docs/20261205-2129-当前开发进度-豆包.md) · [下一步待实现](docs/20261205-2129-下一步待实现-豆包.md) · [历史报告](docs/20261205-2129-0.9.86一条终检-豆包.md) · [部署清单](docs/部署清单.md)
 
 v0.9.86 发布链（部署后冒烟，已发布 gh-pages 预览）：新增 `npm run smoke -- --base <url>`，6 项检查首页 200、`VERSION` 与本地一致、`health.json` 可读且版本一致、SW 缓存版本一致、`style.css` 与哈希 bundle 均 200 且 content-type 正确；成功输出 `SMOKE OK 6/6 | base <url> | version <v>`，失败逐项打印并 exit 1。对 gh-pages 预览实跑通过；`deploy:precheck -- --smoke --base <url>` 可选追加第 11 项，默认仍为 10 项。负例 `/nope/` 退出 1（0/6）。
 
@@ -719,7 +724,8 @@ v0.9.10：账号服务「一个畸形请求即崩溃」缺陷修复。v0.9.9：�
 ## 版本管理
 
 - `VERSION` 是唯一版本源；每次修改 **+0.0.1**（每一位满十进一）
-- **发版终检唯一入口**：先 `npm run build`，再 `npm run release:ready`。它串 precheck(`--smoke`) → 发布快照 → 快照逐文件校验 → 发布差异 9 条；任一失败立即中断并打印失败步骤，末尾输出 `RELEASE READY | version <v> | files <n> | smoke <n/n> | diff <n/n>`。默认用 gh-pages 预览跑 smoke，正式发版加 `--base https://正式域名/`；命令本身不改版本、不上传、不部署。
+- **发布前门禁**：`npm run release:gate`（纯本地：快照 → precheck 10 项无 smoke → 快照逐文件校验 → 发布差异 9 条；失败即 exit 1，CI 不进入发布）。
+- **发布后验收**：`npm run release:accept -- --base https://正式域名/`（线上 smoke 6 项）；`release:ready` 仅作 gate + accept 兼容入口。命令本身不改版本、不上传、不部署。
 - 版本号：`python3 tools/bump_version.py` 一键同步 `VERSION / package.json /
   package-lock.json / index.html（标题、meta、所有 `?v=` 缓存参数）/ sw.js 的
   `CACHE_VERSION`，随后 `npm run check:version` 验证（云端流水线已删除，靠总闸与推送前钩子的第一步拦截）

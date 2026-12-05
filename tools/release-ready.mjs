@@ -1,15 +1,24 @@
 #!/usr/bin/env node
-/* ===== 发版终检（release:ready） =====
- * 一条命令串完：precheck(--smoke) → 发布快照 → 快照逐文件校验 → 发布差异断言。
- * 任一步非 0 立即中断，并打印失败步骤；全绿才输出 RELEASE READY 总行。
+/* ===== 发版门禁 / 发布后验收（release:gate / release:accept） =====
+ * 把原来的 release:ready 拆成两段，避免“发布后才终检”的假门禁：
+ *
+ *   release:gate    纯本地，不含任何线上 URL：
+ *                   重建快照 → precheck（10 项，不含 smoke）→ 快照逐文件校验 → 发布差异断言
+ *                   任一步失败立即退出 1，workflow 的发布步骤不会执行。
+ *
+ *   release:accept  发布后对线上 base 跑 smoke：
+ *                   smoke 6 项（首页/版本/health/SW/CSS/bundle）
+ *
+ *   release:ready   兼容旧入口：gate + accept（默认预览 base）
  *
  * 用法：
- *   npm run release:ready
+ *   npm run release:gate
+ *   npm run release:accept -- --base https://正式域名/
  *   npm run release:ready -- --base https://正式域名/
- *   npm run release:ready -- --base <url> --dir /tmp/game1-snapshot
+ *   npm run release:gate -- --dir /tmp/game1-snapshot
  *
- * 默认 base 是 gh-pages 预览（0.9.86 当前只在这里验证）；
- * 正式发版必须显式传 --base 指向正式域名。
+ * 说明：gate 先重建快照，再跑 precheck；这样 precheck 内置的 snapshot-verify
+ * 校验的是本次新快照，而不是上一次残留的快照。
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,19 +28,35 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();
 const DEFAULT_BASE = 'https://pixian5.github.io/game1/';
+const PHASES = new Set(['gate', 'accept', 'all']);
+
+const LABELS = {
+  gate: 'RELEASE GATE',
+  accept: 'RELEASE ACCEPT',
+  all: 'RELEASE READY',
+};
+
+let currentPhase = 'all';
 
 function fail(message) {
-  console.error(`\n✗ RELEASE READY FAIL: ${message}`);
+  console.error(`\n✗ ${LABELS[currentPhase]} FAIL: ${message}`);
   process.exit(1);
 }
 
 function parseArgs(argv) {
+  let phase = 'all';
   let base = process.env.SMOKE_BASE || process.env.PREVIEW_BASE || DEFAULT_BASE;
   let snapshotDir = 'release';
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg === '--base') {
+    if (arg === '--phase') {
+      if (!argv[i + 1]) throw new Error('--phase 缺少 gate/accept/all');
+      phase = argv[i + 1];
+      i += 1;
+    } else if (arg.startsWith('--phase=')) {
+      phase = arg.slice('--phase='.length);
+    } else if (arg === '--base') {
       if (!argv[i + 1]) throw new Error('--base 缺少 URL');
       base = argv[i + 1];
       i += 1;
@@ -44,12 +69,15 @@ function parseArgs(argv) {
     } else if (arg.startsWith('--dir=')) {
       snapshotDir = arg.slice('--dir='.length);
     } else if (arg === '--help' || arg === '-h') {
-      console.log('用法：npm run release:ready [-- --base <url>] [--dir <快照目录>]');
+      console.log('用法：npm run release:gate | release:accept [-- --base <url>] | release:ready [-- --base <url>]');
+      console.log('可选：--phase gate|accept|all，--dir <快照目录>');
       process.exit(0);
     } else {
       throw new Error(`未知参数：${arg}`);
     }
   }
+
+  if (!PHASES.has(phase)) throw new Error(`--phase 只支持 gate/accept/all，收到：${phase}`);
 
   let parsed;
   try {
@@ -60,7 +88,7 @@ function parseArgs(argv) {
   if (!/^https?:$/.test(parsed.protocol)) throw new Error('--base 只支持 http/https');
   if (!snapshotDir) throw new Error('--dir 不能为空');
 
-  return { base: parsed.href, snapshotDir };
+  return { phase, base: parsed.href, snapshotDir };
 }
 
 function run(command, args, env = {}) {
@@ -82,7 +110,7 @@ function clean(text) {
 
 function parseSmoke(output) {
   const match = clean(output).match(/SMOKE OK (\d+)\/(\d+)/);
-  if (!match) throw new Error('precheck 输出里找不到 SMOKE OK x/y');
+  if (!match) throw new Error('输出里找不到 SMOKE OK x/y');
   return `${match[1]}/${match[2]}`;
 }
 
@@ -90,6 +118,12 @@ function parseFiles(output) {
   const match = clean(output).match(/（(\d+) 个文件，/);
   if (!match) throw new Error('快照输出里找不到文件数');
   return Number(match[1]);
+}
+
+function parsePrecheck(output) {
+  const match = clean(output).match(/PRECHECK (\d+)\/(\d+) OK/);
+  if (!match) throw new Error('precheck 输出里找不到 PRECHECK x/y OK');
+  return `${match[1]}/${match[2]}`;
 }
 
 function parseVerify(output) {
@@ -104,45 +138,7 @@ function parseDiff(output) {
   return `${match[1]}/${match[2]}`;
 }
 
-function main() {
-  let options;
-  try {
-    options = parseArgs(process.argv.slice(2));
-  } catch (err) {
-    fail(err.message || String(err));
-  }
-
-  const steps = [
-    {
-      name: 'precheck(--smoke)',
-      command: process.execPath,
-      args: ['tools/deploy-precheck.mjs', '--smoke', '--base', options.base],
-      parse: parseSmoke,
-      resultKey: 'smoke',
-    },
-    {
-      name: '发布快照',
-      command: process.execPath,
-      args: ['tools/release-snapshot.mjs', '--dir', options.snapshotDir, '--force'],
-      parse: parseFiles,
-      resultKey: 'files',
-    },
-    {
-      name: '快照逐文件校验',
-      command: process.execPath,
-      args: ['tools/release-verify.mjs', '--dir', options.snapshotDir],
-      parse: parseVerify,
-      resultKey: 'verify',
-    },
-    {
-      name: '发布差异 9 条',
-      command: process.execPath,
-      args: ['tools/check-release-diff.mjs'],
-      parse: parseDiff,
-      resultKey: 'diff',
-    },
-  ];
-
+function runSteps(steps) {
   const results = {};
   for (let i = 0; i < steps.length; i += 1) {
     const step = steps[i];
@@ -165,8 +161,93 @@ function main() {
       fail(`${step.name} 结果无法解析：${err.message || err}`);
     }
   }
+  return results;
+}
 
-  console.log(`\nRELEASE READY | version ${VERSION} | files ${results.files} | smoke ${results.smoke} | diff ${results.diff}`);
+function gateSteps(options) {
+  return [
+    {
+      name: '重建发布快照',
+      command: process.execPath,
+      args: ['tools/release-snapshot.mjs', '--dir', options.snapshotDir, '--force'],
+      parse: parseFiles,
+      resultKey: 'files',
+    },
+    {
+      name: '部署前总检（precheck，无线上）',
+      command: process.execPath,
+      args: ['tools/deploy-precheck.mjs'],
+      parse: parsePrecheck,
+      resultKey: 'precheck',
+    },
+    {
+      name: '快照逐文件校验',
+      command: process.execPath,
+      args: ['tools/release-verify.mjs', '--dir', options.snapshotDir],
+      parse: parseVerify,
+      resultKey: 'verify',
+    },
+    {
+      name: '发布差异 9 条',
+      command: process.execPath,
+      args: ['tools/check-release-diff.mjs'],
+      parse: parseDiff,
+      resultKey: 'diff',
+    },
+  ];
+}
+
+function acceptSteps(options) {
+  return [
+    {
+      name: '部署后冒烟（smoke）',
+      command: process.execPath,
+      args: ['tools/smoke.mjs', '--base', options.base],
+      parse: parseSmoke,
+      resultKey: 'smoke',
+    },
+  ];
+}
+
+function runGate(options) {
+  // 仅用于本地/CI 负例验证：确认 gate 失败时 workflow 会跳过发布步骤。
+  if (process.env.RELEASE_GATE_FORCE_FAIL === '1' || process.env.RELEASE_GATE_FORCE_FAIL === 'true') {
+    fail('已设置 RELEASE_GATE_FORCE_FAIL（仅测试，强制门禁失败）');
+  }
+
+  const results = runSteps(gateSteps(options));
+  console.log(`\nRELEASE GATE OK | version ${VERSION} | files ${results.files} | precheck ${results.precheck} | verify ${results.verify} | diff ${results.diff}`);
+}
+
+function runAccept(options) {
+  const results = runSteps(acceptSteps(options));
+  console.log(`\nRELEASE ACCEPT OK | version ${VERSION} | smoke ${results.smoke} | base ${options.base}`);
+}
+
+function main() {
+  let options;
+  try {
+    options = parseArgs(process.argv.slice(2));
+  } catch (err) {
+    fail(err.message || String(err));
+  }
+
+  currentPhase = options.phase;
+
+  if (options.phase === 'gate') {
+    runGate(options);
+    return;
+  }
+  if (options.phase === 'accept') {
+    runAccept(options);
+    return;
+  }
+
+  // all：兼容旧 release:ready；先本地门禁，再线上验收。
+  const gateResults = runSteps(gateSteps(options));
+  console.log(`\nRELEASE GATE OK | version ${VERSION} | files ${gateResults.files} | precheck ${gateResults.precheck} | verify ${gateResults.verify} | diff ${gateResults.diff}`);
+  const acceptResults = runSteps(acceptSteps(options));
+  console.log(`\nRELEASE READY | version ${VERSION} | files ${gateResults.files} | precheck ${gateResults.precheck} | smoke ${acceptResults.smoke} | diff ${gateResults.diff}`);
 }
 
 try {

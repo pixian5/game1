@@ -15,6 +15,11 @@ on:
         description: '手动发布原因（至少 8 个字符）'
         required: true
         type: string
+      force_gate_fail:
+        description: '仅测试：强制 release:gate 失败，验证发布步骤被阻断'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -282,6 +287,31 @@ jobs:
       - name: 本地部署 + 回滚演练（复用 artifact，不重新 build）
         run: node tools/rehearse-deploy.mjs --from-dir "$RUNNER_TEMP/rehearsal"
 
+      # 发布前门禁：纯本地，不访问线上；失败时后面的 gh-pages 发布步骤不会执行。
+      - name: 发布前门禁（release:gate，纯本地）
+        env:
+          RELEASE_GATE_FORCE_FAIL: ${{ inputs.force_gate_fail == true }}
+        run: |
+          set -uo pipefail
+          LOG="$RUNNER_TEMP/release-gate.log"
+          npm run release:gate 2>&1 | tee "$LOG"
+          STATUS=${PIPESTATUS[0]}
+          GATE_LINE="$(grep -E 'RELEASE GATE (OK|FAIL)' "$LOG" | tail -n 1 || true)"
+          if [ -z "$GATE_LINE" ]; then
+            GATE_LINE="未找到 RELEASE GATE 汇总行（退出码 ${STATUS}）"
+          fi
+          echo "结论：$GATE_LINE"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo '### 发布前门禁（release:gate）'
+              echo ''
+              echo '```'
+              echo "$GATE_LINE"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$STATUS"
+
       # 发布包和回滚演练都成功后，才把候选包内容同步到 GitHub Pages。
       # 用 GITHUB_TOKEN 推 gh-pages；不依赖 Cloudflare，也不改 DNS。
       - name: 自动发布到 gh-pages（release 成功后）
@@ -374,24 +404,24 @@ jobs:
             --manifest "release/$VERSION/manifest.json" \
             --base "$PREVIEW_BASE_URL"
 
-      # 预览已确认发布后再跑发版终检：此时 smoke 检查的是本次刚发布的预览。
-      - name: 发版终检（release:ready，预览）
+      # 发布后验收：线上 smoke；失败只让 job 红，不会回滚已发布的预览。
+      - name: 发布后验收（release:accept，预览）
         run: |
           set -uo pipefail
-          LOG="$RUNNER_TEMP/release-ready.log"
-          npm run release:ready -- --base https://pixian5.github.io/game1/ 2>&1 | tee "$LOG"
+          LOG="$RUNNER_TEMP/release-accept.log"
+          npm run release:accept -- --base https://pixian5.github.io/game1/ 2>&1 | tee "$LOG"
           STATUS=${PIPESTATUS[0]}
-          READY_LINE="$(grep -E '^RELEASE READY \| version ' "$LOG" | tail -n 1 || true)"
-          if [ -z "$READY_LINE" ]; then
-            READY_LINE="未找到 RELEASE READY 汇总行（退出码 ${STATUS}）"
+          ACCEPT_LINE="$(grep -E 'RELEASE ACCEPT (OK|FAIL)' "$LOG" | tail -n 1 || true)"
+          if [ -z "$ACCEPT_LINE" ]; then
+            ACCEPT_LINE="未找到 RELEASE ACCEPT 汇总行（退出码 ${STATUS}）"
           fi
-          echo "结论：$READY_LINE"
+          echo "结论：$ACCEPT_LINE"
           if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
             {
-              echo '### 发版终检（release:ready）'
+              echo '### 发布后验收（release:accept）'
               echo ''
               echo '```'
-              echo "$READY_LINE"
+              echo "$ACCEPT_LINE"
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
           fi

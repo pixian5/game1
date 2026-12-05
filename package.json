@@ -85,6 +85,8 @@
     "release:verify": "node tools/release-verify.mjs",
     "release:report": "node tools/release-report.mjs",
     "release:ready": "node tools/release-ready.mjs",
+    "release:gate": "node tools/release-ready.mjs --phase gate",
+    "release:accept": "node tools/release-ready.mjs --phase accept",
     "smoke": "node tools/smoke.mjs",
     "check:static-preflight": "node tools/static-preflight.mjs",
     "check:cache-integrity": "node tools/check-cache-integrity.mjs",
