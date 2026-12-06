@@ -152,7 +152,7 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
-v0.9.87 DRIFT CLOSE（最新，未真发）：`DRIFT CLOSE | drift 25 | covered 199 | uncovered 0 | risk low`。`drift 25` 是 25 个 patch 版本，不是 25 个文件；实际 199 个文件按目录归组，运行时 11/11 逐个核对，无运行时 uncovered。 对外更新说明已完成：[docs/release-note-0.9.88.md](docs/release-note-0.9.88.md)，中文 126 字 / 英文 91 words，发版后可直接粘贴公告。发布前体检仍为 `PREFLIGHT | gate pass | accept pass | drift 25 | rollback 53 | verdict go`。gate 10/10、snapshot 77/77、accept smoke 6/6；本地/预览 0.9.87，正式 Instabox 0.9.62，差 25 个 patch。0.9.62→0.9.87 升级演练异常 0 项、SW 接管 3258ms。回滚原脚本因 0.9.62 无 `health.json` 超时误判，已改为 health 404 时轮询 `VERSION`；重测 53s 成功，预览已恢复 0.9.87。影响面原文档缺 0.9.87 增量，已补 §9；无存档/数值/剧情/布局 blocker。点头后执行 `npm run release:deploy -- --go` 才会真发。
+v0.9.87 DRIFT CLOSE（最新，未真发）：`DRIFT CLOSE | drift 25 | covered 199 | uncovered 0 | risk low`。`drift 25` 是 25 个 patch 版本，不是 25 个文件；实际 199 个文件按目录归组，运行时 11/11 逐个核对，无运行时 uncovered。 对外更新说明已完成：[docs/release-note-0.9.88.md](docs/release-note-0.9.88.md)，中文 110 字 / 英文 84 words，发版后可直接粘贴公告。发布前体检仍为 `PREFLIGHT | gate pass | accept pass | drift 25 | rollback 53 | verdict go`。gate 10/10、snapshot 77/77、accept smoke 6/6；本地/预览 0.9.87，正式 Instabox 0.9.62，差 25 个 patch。0.9.62→0.9.87 升级演练异常 0 项、SW 接管 3258ms。回滚原脚本因 0.9.62 无 `health.json` 超时误判，已改为 health 404 时轮询 `VERSION`；重测 53s 成功，预览已恢复 0.9.87。影响面原文档缺 0.9.87 增量，已补 §9；无存档/数值/剧情/布局 blocker。点头后执行 `npm run release:deploy -- --go` 才会真发。
 
 👉 当前进度：[docs/20261206-1140-当前开发进度-豆包.md](docs/20261206-1140-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-1140-下一步待实现-豆包.md) · [DRIFT CLOSE 报告](docs/20261206-1150-DRIFT-CLOSE-drift25收敛-豆包.md) · [对外更新说明](docs/release-note-0.9.88.md) · [发布前体检报告](docs/20261206-1140-发布前体检-0.9.62到0.9.87-豆包.md) · [缓存头实证](docs/20261206-1050-GitHubPages缓存头实证-豆包.md) · [部署清单](docs/部署清单.md)
 

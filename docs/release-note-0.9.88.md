@@ -10,7 +10,7 @@
 
 ### 新内容
 
-本次没有新增剧情或角色，更新重点是把“进入新版本”这件事做顺：打开游戏时会主动检查更新。
+打开游戏时会更主动地检查新版本，发现更新会提醒你。
 
 ### 优化
 
@@ -27,7 +27,7 @@
 
 ### New
 
-This update adds no new story or characters. Instead, it makes getting into the latest version smoother: the game now checks for updates when you open it.
+The game now checks for updates more actively when you open it and lets you know when one is ready.
 
 ### Improvements
 
