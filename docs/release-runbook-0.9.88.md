@@ -174,13 +174,24 @@ REDLINE | 连续 3 次失败（页面/VERSION/主包/CSS）
 ROLLBACK OK | served 0.9.62 | backup /data/neon-heart/data/site-backup-before-v0.9.87-<stamp>.tgz
 ```
 
-**发布已成功、30 分钟监控才红线时**：先 dry，确认只打印、线上版本不变：
+**发布已成功、30 分钟监控才红线时**：先 dry，确认“备份总数 / 前 5 份 / 本次落点 / 线上版本不变”：
 
 ```bash
 npm run release:rollback
 ```
 
-`dry` 算过：`ROLLBACK SWITCH | mode dry | target 0.9.62 | online-before 0.9.62 | online-after 0.9.62 | touches-online n | eta 53s`，且 exit 0。`online-before`/`online-after` 任一不是 0.9.62，或出现 `touches-online y`，先停。
+dry 会连 Instabox 只读扫描（`ls`、`stat`、`tar -xOf`），不会下载、解包、重启或写线上。必须看到类似：
+
+```text
+ROLLBACK SCAN | backups 51 | scanned 51 | target 0.9.62
+ROLLBACK TOP | 1 | site-backup-before-v0.9.87-20261206153909.tgz | version 0.9.62 | time 2026-12-06 15:39:09 | bytes 3334611
+ROLLBACK TOP | 2 | ...（前 5 份逐条列出：名字 / 版本 / 时间 / 字节）
+ROLLBACK PICK | site-backup-before-v0.9.87-20261206153909.tgz | version 0.9.62 | reason newest-and-version-match
+DRYRUN SHOW | listed 51 | pick site-backup-before-v0.9.87-20261206153909.tgz | zero-side-effect y
+ROLLBACK SWITCH | mode dry | target 0.9.62 | online-before 0.9.62 | online-after 0.9.62 | touches-online n | eta 53s
+```
+
+dry 判过 4 条：`pick` 不是 `none`；落点版本是 `0.9.62`；`online-before`/`online-after` 都是 `0.9.62`；`touches-online n`。任一不满足先停。
 
 真回滚：
 
@@ -194,7 +205,7 @@ npm run release:rollback -- --go
 ROLLBACK OK | served 0.9.62 | backup /data/neon-heart/data/site-backup-before-v0.9.87-<stamp>.tgz
 ```
 
-若先看到 `ROLLBACK SCAN | backups <n> | target 0.9.62` 后报找不到备份，说明备份未命中；此时线上未被修改，停下来查备份，不要宣布回滚完成。真回滚不再需要手工 `cd /data/neon-heart && tar xzf ...`。
+若 dry 已出现 `ROLLBACK PICK | none`（exit 3），或 `--go` 在 `ROLLBACK SCAN | backups <n> | target 0.9.62` 后报找不到备份，说明备份未命中；此时线上未被修改，停下来查备份，不要宣布回滚完成。真回滚不再需要手工 `cd /data/neon-heart && tar xzf ...`。
 
 **回滚后只认这两条**：
 
@@ -244,9 +255,9 @@ npm run smoke -- --base https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/
 | `release:ready --base <正式站>` | 16s | `RELEASE READY ... READY`，exit 0 |
 | `release:deploy -- --help` | <1s | 显示 `--go`/`--base`/`--preview`，exit 0 |
 | `release:deploy -- --rollback 0.9.62` | <1s | 只打印 `ROLLBACK PLAN`，exit 0 |
-| `release:rollback` | 3s | 只打印计划；online-before/after 均 0.9.62，touches-online n |
+| `release:rollback` | 9s | 只读扫描 51 份，列前 5；pick `site-backup-before-v0.9.87-20261206153909.tgz`；online-before/after 均 0.9.62，touches-online n |
 
-上一轮 drill 修正：gate 15s→14s、ready 18s→16s、补 drift 段和预期 exit 1；`cmds 6 / pass 6 / mismatch 3 / fixed 3`。本轮新增 `release:rollback` dry，3s、线上 0.9.62 前后不变。
+上一轮 drill 修正：gate 15s→14s、ready 18s→16s、补 drift 段和预期 exit 1；`cmds 6 / pass 6 / mismatch 3 / fixed 3`。15:48 起 `release:rollback` dry 增加只读备份扫描与前 5/落点输出，实测 9s、线上 0.9.62 前后不变；不再把“dry 通过”当成“落点正确”。
 
 `RELEASE RUNBOOK | steps 9 | est-min 33 | rollback-at watch-redline-3 | path docs/release-runbook-0.9.88.md`
 
@@ -258,8 +269,8 @@ npm run smoke -- --base https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/
 - **当前线上 `/VERSION=0.9.62`；现有 1 份 `VERSION=0.9.62` 的全量备份**：`site-backup-before-v0.9.87-20261206153909.tgz`。
 - 新增备份 **94 个条目 / 82 个文件**，含 `VERSION`、`index.html`、`bundle.js`、`sw.js`、`style.css`、`assets/`、`sitemap.xml`、`privacy.html`、`privacy-en.html`、`server/index.mjs` 等；解包到临时目录验证 `VERSION=0.9.62`，11 个关键文件与线上 SHA-256 全部一致。
 - 新增备份**不含** `.backup/`、`.backup-notify`、`.backup-recipient`、`backup.sh*`；`SECRET_HITS=0`。
-- **扫描命中**：`release:rollback` 的 dry 只打印计划（不改逻辑）；同逻辑只读扫描 51 份，首个 `VERSION=0.9.62` 候选就是这份新备份，`SCAN=hit`。
-- `npm run release:rollback` dry 仍 exit 0，`online-before 0.9.62 / online-after 0.9.62`；`--go` **未执行**，本轮不改线上。
+- **扫描命中**：15:48 起 `release:rollback` 的 dry 直接列备份；实测 `ROLLBACK SCAN | backups 51 | scanned 51 | target 0.9.62`，`ROLLBACK PICK` 第一候选即这份新备份，理由 `newest-and-version-match`。
+- `DRYRUN SHOW | listed 51 | pick site-backup-before-v0.9.87-20261206153909.tgz | zero-side-effect y`；`online-before 0.9.62 / online-after 0.9.62`；`--go` **未执行**，本轮不改线上。
 - 历史 0.9.30–0.9.62 的备份仍是 4–14 条目 thin 备份；最后一份历史全量是 `site-backup-before-v0.9.29-20261202-073327.tgz`（内容 0.9.28，91 条目）。
 - 4 份旧备份无 `VERSION` 文件（目标 0.9.25–0.9.28），按版本扫描仍无法命中。
 - 前一个版本 0.9.61 有 1 份：`site-backup-before-v0.9.62-20261204062533.tgz`，332,603 B，14 条目，`VERSION=0.9.61`；仍是 thin，不含 server/assets。

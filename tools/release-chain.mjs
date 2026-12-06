@@ -15,7 +15,7 @@
  *   npm run release:deploy -- --go             # 真发；失败自动回滚
  *   npm run release:deploy -- --base https://... --preview https://...
  *   npm run release:deploy -- --rollback 0.9.62 # 兼容旧入口，只打印回滚计划
- *   npm run release:rollback -- --go            # 正式站回滚到 0.9.62；默认只打印计划
+ *   npm run release:rollback -- --go            # 正式站回滚到 0.9.62；默认只读扫描备份并列落点
  *
  * 退出码：0 全过；1 失败；2 参数/环境错误；3 回滚失败需人工介入。
  */
@@ -316,22 +316,93 @@ async function uploadGo(base) {
   }
 }
 
-async function findRollbackBackup(target, remote) {
-  // 按修改时间从新到旧扫描发布链留下的远程站点备份，挑第一份 VERSION 等于目标的备份。
+function backupName(file) {
+  return path.posix.basename(String(file || ''));
+}
+
+async function readTopBackups(remote, limit = 5) {
+  // 只读：ls + tar -xOf 读取包内 VERSION + stat 读取大小/时间；不解包、不下载、不写任何文件。
+  // 输出格式：完整路径|版本|北京时间|字节数。文件名不含空格，但仍按行读取，避免特殊字符被拆分。
+  const cmd = `cd ${sh(`${REMOTE}/data`)} && ls -1t site-backup-before-v*.tgz 2>/dev/null | head -${limit} | while IFS= read -r f; do v=$(tar -xOf "$f" ./VERSION 2>/dev/null || tar -xOf "$f" VERSION 2>/dev/null || true); v=$(printf '%s' "$v" | tr -d '\\r\\n'); b=$(stat -c '%s' "$f" 2>/dev/null || echo '?'); t=$(TZ=Asia/Shanghai date -d "@$(stat -c '%Y' "$f")" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo '?'); printf '%s|%s|%s|%s\\n' "$f" "\${v:-none}" "$t" "$b"; done`;
+  const result = await remote(cmd);
+  return result.output.split('\n')
+    .map(line => line.trim())
+    .filter(Boolean)
+    .map(line => {
+      const [file, version, time, bytes] = line.split('|');
+      // 补全为绝对路径：后续 findRollbackBackup/rollbackGo 可能在非备份目录执行。
+      const absolute = path.posix.join(`${REMOTE}/data`, file);
+      return { file: absolute, name: backupName(file), version: version || '?', time: time || '?', bytes: bytes || '?' };
+    });
+}
+
+async function probeBackupVersion(file, remote) {
+  // 只读：从 tar 包流式读取 VERSION，不落盘。
+  const probe = await remote(`tar -xOf ${sh(file)} ./VERSION 2>/dev/null || tar -xOf ${sh(file)} VERSION 2>/dev/null || true`);
+  return probe.output.trim() || '?';
+}
+
+async function scanRollbackBackups(target, remote) {
+  // 按修改时间从新到旧列出备份；先取前 5 份完整元数据，再继续向后找第一份 VERSION=target。
   // 只读：不下载、不移动、不解压到站点目录；真正恢复由 rollbackGo 执行。
-  const listed = await remote(`ls -1t ${REMOTE}/data/site-backup-before-v*.tgz 2>/dev/null | head -60`);
+  const count = await remote(`cd ${sh(`${REMOTE}/data`)} && ls -1 site-backup-before-v*.tgz 2>/dev/null | wc -l`);
+  const total = Number(count.output.trim()) || 0;
+  const listed = await remote(`cd ${sh(`${REMOTE}/data`)} && ls -1t site-backup-before-v*.tgz 2>/dev/null | head -60`);
   const candidates = listed.output.split('\n').map(line => line.trim()).filter(Boolean);
-  console.log(`ROLLBACK SCAN | backups ${candidates.length} | target ${target}`);
-  for (const file of candidates) {
-    const probe = await remote(`tar -xOf ${sh(file)} ./VERSION 2>/dev/null || tar -xOf ${sh(file)} VERSION 2>/dev/null`);
-    const version = probe.output.trim();
-    if (version === target) {
-      const stat = await remote(`stat -c 'bytes=%s' ${sh(file)}`);
-      console.log(`ROLLBACK BACKUP | ${file} | ${stat.output}`);
-      return file;
+  const top = await readTopBackups(remote, 5);
+  console.log(`ROLLBACK SCAN | backups ${total} | scanned ${candidates.length} | target ${target}`);
+
+  let pick = top.find(item => item.version === target) || null;
+  let pickIndex = pick ? top.findIndex(item => item.file === pick.file) : -1;
+  let checked = top.length;
+  if (!pick && candidates.length > top.length) {
+    for (let i = top.length; i < candidates.length; i += 1) {
+      const file = path.posix.join(`${REMOTE}/data`, candidates[i]);
+      const version = await probeBackupVersion(file, remote);
+      checked = i + 1;
+      if (version === target) {
+        pick = { file, name: backupName(file), version, time: '?', bytes: '?' };
+        pickIndex = i;
+        break;
+      }
     }
   }
-  throw new Error(`找不到 VERSION=${target} 的远程站点备份（扫描 ${candidates.length} 份）`);
+  for (let i = 0; i < top.length; i += 1) {
+    const item = top[i];
+    console.log(`ROLLBACK TOP | ${i + 1} | ${item.name} | version ${item.version} | time ${item.time} | bytes ${item.bytes}`);
+  }
+  if (pick) {
+    const reason = pickIndex === 0 ? 'newest-and-version-match' : `newest-match-after-${pickIndex}-newer-nonmatching`;
+    pick.reason = reason;
+    console.log(`ROLLBACK PICK | ${pick.name} | version ${pick.version} | reason ${reason} | checked ${checked}/${candidates.length}`);
+  } else {
+    console.log(`ROLLBACK PICK | none | reason no-version-match | checked ${checked}/${candidates.length}`);
+  }
+  return { total, candidates, top, pick, checked };
+}
+
+async function findRollbackBackup(target, remote) {
+  const scan = await scanRollbackBackups(target, remote);
+  if (!scan.pick) throw new Error(`找不到 VERSION=${target} 的远程站点备份（扫描 ${scan.candidates.length} 份）`);
+  const stat = await remote(`stat -c 'bytes=%s' ${sh(scan.pick.file)}`);
+  console.log(`ROLLBACK BACKUP | ${scan.pick.file} | ${stat.output}`);
+  return scan.pick.file;
+}
+
+async function rollbackDry(target, base) {
+  // dry 也连 Instabox，但只做 ls/stat/tar -xOf 只读扫描，目的：让操作者看到 dry 会选哪份备份。
+  // 不下载、不写线上、不重启、不移动/修改备份；恢复动作只在 --go + --apply 路径里发生。
+  console.log(`ROLLBACK DRYRUN START | target ${target} | base ${base}`);
+  const sb = await connectSandbox();
+  const remote = makeRemote(sb);
+  const scan = await scanRollbackBackups(target, remote);
+  if (!scan.pick) {
+    console.log(`DRYRUN SHOW | listed ${scan.total} | pick none | zero-side-effect y`);
+    process.exitCode = 3;
+    return '';
+  }
+  console.log(`DRYRUN SHOW | listed ${scan.total} | pick ${scan.pick.name} | zero-side-effect y`);
+  return scan.pick.name;
 }
 
 async function rollbackApply(target, base) {
@@ -395,12 +466,13 @@ async function main() {
   }
 
   if (options.rollback) {
-    // 正式站 dry：只打印，不连 Instabox、不列备份、不下载；本地包只作参照，--go 不用它。
+    // 正式站 dry：只读扫描远程备份，打印前 5 份与落点；不下载、不写线上、不动备份。
     const pkg = path.join(ROOT, 'release', options.rollback, 'site.tar.gz');
     const pkgInfo = fs.existsSync(pkg) ? `${path.relative(ROOT, pkg)} (${fs.statSync(pkg).size} B)` : 'none';
     console.log(`ROLLBACK PLAN | version ${options.rollback} | source ${REMOTE}/data/site-backup-before-v*.tgz | select VERSION=${options.rollback} | target ${options.base}`);
     console.log(`ROLLBACK STEPS | scan backups → tar restore → restart neon-heart.service → wait health → GET /VERSION | eta 53s | touches-online n`);
     console.log(`ROLLBACK REF | local ${pkgInfo}（仅参照，真回滚用远程备份）`);
+    await rollbackDry(options.rollback, options.base);
     return;
   }
 
