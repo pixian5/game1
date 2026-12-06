@@ -1,7 +1,60 @@
 #!/usr/bin/env bash
-# 一条命令把 gh-pages 预览退到指定版本：
-#   ./scripts/rollback-online.sh --target 0.9.85
-# 默认只操作 GitHub Pages 预览，不碰正式 Instabox。
+# 一条命令回滚（默认 dry，只打印；--go 才写线上）：
+#   npm run release:rollback                  # 正式站 dry：不连 Instabox、不下载、不动备份
+#   npm run release:rollback -- --go          # 正式站真回滚到 0.9.62
+#   ./scripts/rollback-online.sh --target 0.9.85  # 旧行为：gh-pages 预览回滚
+# 正式站内部复用 tools/release-chain.mjs 的 rollbackGo，不另写恢复逻辑。
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-exec node "$ROOT/scripts/rollback-online.mjs" "$@"
+ORIG_ARGS=("$@")
+ENV_NAME="preview"
+GO="0"
+TARGET="0.9.62"
+BASE="${PROD_BASE:-https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/}"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --env)
+      ENV_NAME="${2:-}"; shift 2 ;;
+    --env=*)
+      ENV_NAME="${1#--env=}"; shift ;;
+    --go)
+      GO="1"; shift ;;
+    --target)
+      TARGET="${2:-}"; shift 2 ;;
+    --target=*)
+      TARGET="${1#--target=}"; shift ;;
+    --base)
+      BASE="${2:-}"; shift 2 ;;
+    --base=*)
+      BASE="${1#--base=}"; shift ;;
+    --help|-h)
+      echo "用法：npm run release:rollback [-- --target <版本>] [--go]"
+      echo "默认 dry，只打印计划；--go 才恢复正式站并重启 neon-heart.service。"
+      echo "预览回滚：./scripts/rollback-online.sh --target <版本>"
+      exit 0 ;;
+    *)
+      # 预览模式保留原有参数（--target / --pre / --source 等）；正式模式拒绝未知参数。
+      if [[ "$ENV_NAME" != "prod" ]]; then shift; continue; fi
+      echo "未知参数：$1" >&2; exit 2 ;;
+  esac
+done
+
+if [[ "$ENV_NAME" != "prod" ]]; then
+  exec node "$ROOT/scripts/rollback-online.mjs" "${ORIG_ARGS[@]}"
+fi
+
+[[ "$BASE" == */ ]] || BASE="$BASE/"
+
+if [[ "$GO" == "1" ]]; then
+  # 真恢复：release-chain 在 Instabox 最近备份中挑 VERSION=目标 的包，tar 恢复 + 重启 + 验 /VERSION。
+  exec node "$ROOT/tools/release-chain.mjs" --rollback "$TARGET" --base "$BASE" --apply
+fi
+
+# dry：只读线上 /VERSION（前后各一次）并打印计划；不连接 Instabox、不下载、不动备份目录。
+BEFORE="$(curl -fsS --max-time 8 "${BASE}VERSION?ts=$(date +%s)" 2>/dev/null || true)"
+[[ -n "$BEFORE" ]] || BEFORE="unreachable"
+node "$ROOT/tools/release-chain.mjs" --rollback "$TARGET" --base "$BASE"
+AFTER="$(curl -fsS --max-time 8 "${BASE}VERSION?ts=$(date +%s)" 2>/dev/null || true)"
+[[ -n "$AFTER" ]] || AFTER="unreachable"
+echo "ROLLBACK SWITCH | mode dry | target ${TARGET} | online-before ${BEFORE} | online-after ${AFTER} | touches-online n | eta 53s"

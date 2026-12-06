@@ -7,6 +7,7 @@
  *   npm run release:deploy -- --dry-run
  *   npm run release:deploy -- --dry-run --base https://正式域名/
  *   npm run release:deploy -- --rollback 0.9.62   # 只打印回滚计划，不执行
+ *   npm run release:rollback -- --go              # 真正执行回滚（默认 dry）
  *
  * 输出总行：
  *   RELEASE DRYRUN | files <n> | bytes <n> | from <ver> | to <ver> | rollback <cmd>
@@ -162,7 +163,7 @@ function printRollbackPlan(version, base, ci = false) {
   if (!exists) fail(`回滚包不存在：${pkg}`);
   const bytes = fs.statSync(pkg).size;
   console.log(`ROLLBACK PLAN | version ${version} | package ${path.relative(ROOT, pkg)} | bytes ${bytes} | target ${base}`);
-  console.log('说明：本命令只打印计划，不写线上；真正回滚需按部署清单执行备份包恢复。');
+  console.log('说明：本命令只打印计划，不写线上；真回滚跑 npm run release:rollback -- --go（自动选 Instabox 最近的目标版本备份）。');
 }
 
 async function main() {

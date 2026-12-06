@@ -15,6 +15,7 @@
  *   npm run release:deploy -- --go             # 真发；失败自动回滚
  *   npm run release:deploy -- --base https://... --preview https://...
  *   npm run release:deploy -- --rollback 0.9.62 # 兼容旧入口，只打印回滚计划
+ *   npm run release:rollback -- --go            # 正式站回滚到 0.9.62；默认只打印计划
  *
  * 退出码：0 全过；1 失败；2 参数/环境错误；3 回滚失败需人工介入。
  */
@@ -54,6 +55,7 @@ function parseArgs(argv) {
   let preview = DEFAULT_PREVIEW;
   let go = false;
   let rollback = '';
+  let apply = false;
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -77,16 +79,20 @@ function parseArgs(argv) {
       if (!argv[i + 1]) throw new Error('--rollback 缺少版本');
       rollback = argv[i + 1];
       i += 1;
+    } else if (arg === '--apply') {
+      apply = true;
     } else if (arg === '--help' || arg === '-h') {
       console.log('用法：npm run release:deploy [-- --go] [-- --base <url>] [-- --preview <url>]');
       console.log('默认 dry-run；--go 才写线上。失败自动回滚。');
+      console.log('回滚：npm run release:rollback -- [--target <版本>] [--go]');
       process.exit(0);
     } else {
       throw new Error(`未知参数：${arg}`);
     }
   }
   if (rollback && !/^\d+\.\d+\.\d+$/.test(rollback)) throw new Error(`--rollback 版本非法：${rollback}`);
-  return { base: normalizeBase(base), preview: normalizeBase(preview), go, rollback };
+  if (apply && !rollback) throw new Error('--apply 只能和 --rollback <版本> 一起使用');
+  return { base: normalizeBase(base), preview: normalizeBase(preview), go, rollback, apply };
 }
 
 function clean(text) {
@@ -310,6 +316,37 @@ async function uploadGo(base) {
   }
 }
 
+async function findRollbackBackup(target, remote) {
+  // 按修改时间从新到旧扫描发布链留下的远程站点备份，挑第一份 VERSION 等于目标的备份。
+  // 只读：不下载、不移动、不解压到站点目录；真正恢复由 rollbackGo 执行。
+  const listed = await remote(`ls -1t ${REMOTE}/data/site-backup-before-v*.tgz 2>/dev/null | head -60`);
+  const candidates = listed.output.split('\n').map(line => line.trim()).filter(Boolean);
+  console.log(`ROLLBACK SCAN | backups ${candidates.length} | target ${target}`);
+  for (const file of candidates) {
+    const probe = await remote(`tar -xOf ${sh(file)} ./VERSION 2>/dev/null || tar -xOf ${sh(file)} VERSION 2>/dev/null`);
+    const version = probe.output.trim();
+    if (version === target) {
+      const stat = await remote(`stat -c 'bytes=%s' ${sh(file)}`);
+      console.log(`ROLLBACK BACKUP | ${file} | ${stat.output}`);
+      return file;
+    }
+  }
+  throw new Error(`找不到 VERSION=${target} 的远程站点备份（扫描 ${candidates.length} 份）`);
+}
+
+async function rollbackApply(target, base) {
+  console.log(`ROLLBACK START | target ${target} | base ${base}`);
+  const sb = await connectSandbox();
+  const remote = makeRemote(sb);
+  const preflight = await remote(`curl -sS -o /dev/null -w '%{http_code}' ${sh(new URL('api/health', base).href)} || true`);
+  if (!/\b200\b/.test(preflight.output)) throw new Error(`回滚前探活不是 200（${preflight.output || preflight.code}）`);
+  const backup = await findRollbackBackup(target, remote);
+  const served = await rollbackGo(backup, '', remote, base);
+  if (served !== target) throw new Error(`回滚后 /VERSION=${served}，期望 ${target}`);
+  console.log(`ROLLBACK SWITCH OK | served ${served} | backup ${backup}`);
+  return served;
+}
+
 async function rollbackGo(backup, stage, remote, base) {
   if (!backup) throw new Error('没有可用的远程备份，无法回滚');
   console.log(`ROLLBACK | 从 ${backup} 恢复`);
@@ -348,9 +385,22 @@ async function main() {
     die(error.message || String(error));
   }
 
+  if (options.rollback && options.apply) {
+    try {
+      await rollbackApply(options.rollback, options.base);
+    } catch (error) {
+      die(`回滚失败：${error.message || error}`, 3);
+    }
+    return;
+  }
+
   if (options.rollback) {
-    const result = runNode('tools/release-deploy.mjs', ['--rollback', options.rollback, '--base', options.base], { allowFail: true });
-    if (result.status !== 0) die(`回滚计划失败（退出码 ${result.status}）`, 2);
+    // 正式站 dry：只打印，不连 Instabox、不列备份、不下载；本地包只作参照，--go 不用它。
+    const pkg = path.join(ROOT, 'release', options.rollback, 'site.tar.gz');
+    const pkgInfo = fs.existsSync(pkg) ? `${path.relative(ROOT, pkg)} (${fs.statSync(pkg).size} B)` : 'none';
+    console.log(`ROLLBACK PLAN | version ${options.rollback} | source ${REMOTE}/data/site-backup-before-v*.tgz | select VERSION=${options.rollback} | target ${options.base}`);
+    console.log(`ROLLBACK STEPS | scan backups → tar restore → restart neon-heart.service → wait health → GET /VERSION | eta 53s | touches-online n`);
+    console.log(`ROLLBACK REF | local ${pkgInfo}（仅参照，真回滚用远程备份）`);
     return;
   }
 

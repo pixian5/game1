@@ -14,7 +14,7 @@
 | 5 | 起 `post-release-watch.sh` | **1s** | 首行 `POST-RELEASE WATCH \| ... \| checks 60`，随后 `[001/060] ... result=PASS` |
 | 6 | 盯 30 分钟 | **1800s** | `POST-RELEASE WATCH SUMMARY \| pass 60/60 (100.0%) \| max_ttfb <n>ms \| failures 0` |
 | 7 | 收工复核 | **10s** | `VERSION=0.9.87` + `SMOKE OK 6/6 \| ... \| version 0.9.87` |
-| 8 | 回滚（条件） | **53s + 20s** | `ROLLBACK OK \| served 0.9.62 \| backup ...`，再验两条（见 §5） |
+| 8 | `release:rollback -- --go`（条件） | **53s + 20s** | `ROLLBACK OK \| served 0.9.62 \| backup ...`，再验两条（见 §5） |
 
 正常收工：`6+14+6+16+90+1+1800+10 = 1943s ≈ 32m23s`，预算 **33 分钟**。走回滚另加约 **73s**，总预算约 **34 分钟**。
 
@@ -142,14 +142,14 @@ scripts/post-release-watch.sh \
 
 ```text
 POST-RELEASE WATCH SUMMARY | pass 60/60 (100.0%) | max_ttfb <n>ms | failures 0
-POST-RELEASE WATCH | checks 60 | redline 0 | dry-run n/a | rollback-cmd npm run release:deploy -- --rollback
+POST-RELEASE WATCH | checks 60 | redline 0 | dry-run n/a | rollback-cmd npm run release:rollback -- --go
 ```
 
 **要警惕**：任何 `result=FAIL`，尤其是 `version_ok=0`、`index_ok=0`、`main=000`、`css=404`；或结束行 `pass` 不是 60/60、`failures` 不为 0。连续 3 次会立刻出现：
 
 ```text
 REDLINE | 连续 3 次失败（页面/VERSION/主包/CSS）
-建议回滚 npm run release:deploy -- --rollback
+建议回滚 npm run release:rollback -- --go
 ```
 
 并退出码 **2**。1–2 次非连续失败但随后恢复、最终 `redline 0`：先按“警戒”处理，不要立刻回滚；用 6 次短窗口复测并看是否同一资源，连续复现再回滚。
@@ -161,7 +161,7 @@ REDLINE | 连续 3 次失败（页面/VERSION/主包/CSS）
 | 三条发前命令全过 + 发布链 `steps 6 ... ready 0.9.87` + 监控 `60/60`、`redline 0` + 收工两条全过 | **成功收工** | 记录 `ready` 行、`pass 60/60`、`max_ttfb`，发公告 |
 | 发布链在 `upload` 前失败（`steps <4`，没有 `UPLOAD OK`） | **通常未上线** | 停，不进监控；若日志已有 `ROLLBACK OK`，按“已自动回滚”做两条复验，否则修复后重跑 |
 | 发布链在 upload/smoke 失败，出现 `ROLLBACK OK \| served 0.9.62` | **已自动回滚** | 直接做 §5 的两条复验；不要重复回滚 |
-| 发布链 `✗ ROLLBACK FAILED`（exit 3） | **回滚失败** | 停，保留日志，按 Instabox 备份人工恢复；不要宣布收工 |
+| 发布链 `✗ ROLLBACK FAILED`（exit 3） | **回滚失败** | 停，保留日志，先跑 `npm run release:rollback -- --go`；仍失败才人工恢复，不要宣布收工 |
 | 监控 `REDLINE` / 连续 3 次页面非 200 / 版本不符 / 主包或 CSS 非 200 | **必须回滚** | 走 §5，回滚后两条复验 |
 | 监控只有 1–2 次非连续 `FAIL`，随后恢复，`redline 0`，版本正确 | **警戒，不立即回滚** | 6 次短窗口复测；同一资源再连续 3 次失败才回滚 |
 | 收工复核 `VERSION` 不是 0.9.87，或 `SMOKE OK` 不是 6/6 | **未收工** | 重跑一次；仍失败按回滚处理 |
@@ -174,19 +174,27 @@ REDLINE | 连续 3 次失败（页面/VERSION/主包/CSS）
 ROLLBACK OK | served 0.9.62 | backup /data/neon-heart/data/site-backup-before-v0.9.87-<stamp>.tgz
 ```
 
-**发布已成功、30 分钟监控才红线时**：监控打印的
-
-```text
-建议回滚 npm run release:deploy -- --rollback
-```
-
-是提示串；当前 `release:deploy -- --rollback` 只打印 `ROLLBACK PLAN`，**不等同于已恢复线上**，而且不带版本会报缺少版本。手动恢复用最近一次 `UPLOAD BACKUP` 的远程备份，在 Instabox 沙箱内执行：
+**发布已成功、30 分钟监控才红线时**：先 dry，确认只打印、线上版本不变：
 
 ```bash
-cd /data/neon-heart
-tar xzf data/site-backup-before-v0.9.87-<stamp>.tgz
-XDG_RUNTIME_DIR=/run/user/1000 systemctl --user restart neon-heart.service
+npm run release:rollback
 ```
+
+`dry` 算过：`ROLLBACK SWITCH | mode dry | target 0.9.62 | online-before 0.9.62 | online-after 0.9.62 | touches-online n | eta 53s`，且 exit 0。`online-before`/`online-after` 任一不是 0.9.62，或出现 `touches-online y`，先停。
+
+真回滚：
+
+```bash
+npm run release:rollback -- --go
+```
+
+它会在 Instabox 的 `/data/neon-heart/data/site-backup-before-v*.tgz` 里从新到旧找 `VERSION=0.9.62` 的最近备份，`tar` 恢复、重启 `neon-heart.service`，再验 `/VERSION`。成功行：
+
+```text
+ROLLBACK OK | served 0.9.62 | backup /data/neon-heart/data/site-backup-before-v0.9.87-<stamp>.tgz
+```
+
+若先看到 `ROLLBACK SCAN | backups <n> | target 0.9.62` 后报找不到备份，说明备份未命中；此时线上未被修改，停下来查备份，不要宣布回滚完成。真回滚不再需要手工 `cd /data/neon-heart && tar xzf ...`。
 
 **回滚后只认这两条**：
 
@@ -236,8 +244,9 @@ npm run smoke -- --base https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/
 | `release:ready --base <正式站>` | 16s | `RELEASE READY ... READY`，exit 0 |
 | `release:deploy -- --help` | <1s | 显示 `--go`/`--base`/`--preview`，exit 0 |
 | `release:deploy -- --rollback 0.9.62` | <1s | 只打印 `ROLLBACK PLAN`，exit 0 |
+| `release:rollback` | 3s | 只打印计划；online-before/after 均 0.9.62，touches-online n |
 
-本轮修正：gate 15s→14s、ready 18s→16s、补 drift 段和预期 exit 1；`cmds 6 / pass 6 / mismatch 3 / fixed 3`。
+上一轮 drill 修正：gate 15s→14s、ready 18s→16s、补 drift 段和预期 exit 1；`cmds 6 / pass 6 / mismatch 3 / fixed 3`。本轮新增 `release:rollback` dry，3s、线上 0.9.62 前后不变。
 
 `RELEASE RUNBOOK | steps 9 | est-min 33 | rollback-at watch-redline-3 | path docs/release-runbook-0.9.88.md`
 

@@ -89,6 +89,7 @@
     "release:gate": "node tools/release-ready.mjs --phase gate",
     "release:accept": "node tools/release-ready.mjs --phase accept",
     "release:deploy": "node tools/release-chain.mjs",
+    "release:rollback": "bash scripts/rollback-online.sh --env prod",
     "release:impact": "node tools/release-deploy.mjs",
     "smoke": "node tools/smoke.mjs",
     "check:static-preflight": "node tools/static-preflight.mjs",

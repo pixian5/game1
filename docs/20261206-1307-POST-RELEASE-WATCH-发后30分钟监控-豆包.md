@@ -1,5 +1,7 @@
 # 发后 30 分钟监控（POST-RELEASE WATCH）
 
+> 后续变更（2026-12-06 15:05）：脚本默认回滚提示已从 `npm run release:deploy -- --rollback` 改为 `npm run release:rollback -- --go`；下方输出保留当时原文。
+
 - 日期：2026-12-06 13:07（Asia/Shanghai）
 - 版本：候选 0.9.87；对外说明按 0.9.88
 - 脚本：`scripts/post-release-watch.sh`（新增）

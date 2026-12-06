@@ -22,7 +22,7 @@ CHECKS=60
 DRY_RUN=0
 CHECKS_SET=0
 INTERVAL_SET=0
-ROLLBACK_CMD="${ROLLBACK_CMD:-npm run release:deploy -- --rollback}"
+ROLLBACK_CMD="${ROLLBACK_CMD:-npm run release:rollback -- --go}"
 MAIN_OVERRIDE="${WATCH_MAIN_JS:-}"
 CSS_PATH="${WATCH_CSS:-style.css}"
 
