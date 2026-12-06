@@ -56,12 +56,14 @@ function parseArgs(argv) {
   let go = false;
   let rollback = '';
   let apply = false;
+  let dry = false;
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--go') {
       go = true;
-    } else if (arg === '--dry-run') {
+    } else if (arg === '--dry' || arg === '--dry-run') {
+      dry = true;
       go = false;
     } else if (arg === '--base' || arg === '--online') {
       if (!argv[i + 1]) throw new Error(`${arg} 缺少 URL`);
@@ -92,7 +94,9 @@ function parseArgs(argv) {
   }
   if (rollback && !/^\d+\.\d+\.\d+$/.test(rollback)) throw new Error(`--rollback 版本非法：${rollback}`);
   if (apply && !rollback) throw new Error('--apply 只能和 --rollback <版本> 一起使用');
-  return { base: normalizeBase(base), preview: normalizeBase(preview), go, rollback, apply };
+  if (apply && dry) throw new Error('--dry 不能和 --apply 同时使用');
+  if (go && dry) throw new Error('--go 不能和 --dry 同时使用');
+  return { base: normalizeBase(base), preview: normalizeBase(preview), go, rollback, apply, dry };
 }
 
 function clean(text) {
@@ -389,6 +393,24 @@ async function findRollbackBackup(target, remote) {
   return scan.pick.file;
 }
 
+async function previewRollbackReplace(pick, remote) {
+  // 只读预演：列出将被移入 .rollback-old-<ts>/ 的入口文件，以及备份包条目数。
+  // 不 mkdir、不 mv、不解包、不重启。
+  const cmd = `cd ${REMOTE} && for f in index.html sw.js style.css bundle*.js; do if [ -e "$f" ]; then printf '%s|%s\\n' "$f" "$(stat -c '%s' "$f")"; fi; done`;
+  const moves = await remote(cmd);
+  if (moves.code !== 0) throw new Error(`读取入口文件失败：${moves.output}`);
+  const rows = moves.output.split('\n').filter(Boolean);
+  console.log(`ROLLBACK STASH PLAN | dir ${REMOTE}/.rollback-old-<ts> | files ${rows.length}`);
+  for (const row of rows) {
+    const [file, bytes] = row.split('|');
+    console.log(`ROLLBACK MOVE | ${file} | ${bytes} B`);
+  }
+  if (!rows.length) console.log('ROLLBACK MOVE | none');
+  const entries = await remote(`tar -tzf ${sh(pick.file)} | wc -l`);
+  console.log(`ROLLBACK TAR PLAN | ${pick.name} | entries ${entries.output.trim()}`);
+  console.log(`ROLLBACK TAR PLAN | version ${pick.version} | only bundle.js is the entry after extraction`);
+}
+
 async function rollbackDry(target, base) {
   // dry 也连 Instabox，但只做 ls/stat/tar -xOf 只读扫描，目的：让操作者看到 dry 会选哪份备份。
   // 不下载、不写线上、不重启、不移动/修改备份；恢复动作只在 --go + --apply 路径里发生。
@@ -402,6 +424,7 @@ async function rollbackDry(target, base) {
     return '';
   }
   console.log(`DRYRUN SHOW | listed ${scan.total} | pick ${scan.pick.name} | zero-side-effect y`);
+  await previewRollbackReplace(scan.pick, remote);
   return scan.pick.name;
 }
 
@@ -421,7 +444,11 @@ async function rollbackApply(target, base) {
 async function rollbackGo(backup, stage, remote, base) {
   if (!backup) throw new Error('没有可用的远程备份，无法回滚');
   console.log(`ROLLBACK | 从 ${backup} 恢复`);
-  const restore = await remote(`cd ${REMOTE} && tar xzf ${sh(backup)} ${stage ? `&& rm -rf ${sh(stage)}` : ''} && XDG_RUNTIME_DIR=/run/user/1000 systemctl --user restart neon-heart.service`);
+  // 先把入口文件移入证据目录，避免 0.9.87 的 bundle.<hash>.js 残留；
+  // 若解包/唯一入口检查失败，把旧入口移回，避免把站点留在半坏状态。
+  const restoreCmd = `cd ${REMOTE} && set -e; TS=$(date +%Y%m%d-%H%M%S); STASH=".rollback-old-$TS"; tar -tzf ${sh(backup)} >/dev/null; mkdir -p "$STASH"; moved=0; for f in index.html sw.js style.css bundle*.js; do if [ -e "$f" ]; then mv -- "$f" "$STASH/"; moved=$((moved+1)); fi; done; echo "ROLLBACK STASH | $STASH | moved $moved"; if tar xzf ${sh(backup)}; then if [ -f bundle.js ] && [ "$(find . -maxdepth 1 -type f -name 'bundle*.js' | wc -l)" -eq 1 ]; then echo "ROLLBACK ENTRY | bundle.js unique y"; ${stage ? `rm -rf ${sh(stage)}; ` : ''}XDG_RUNTIME_DIR=/run/user/1000 systemctl --user restart neon-heart.service; else for f in "$STASH"/*; do if [ -e "$f" ]; then mv -- "$f" .; fi; done; echo "ROLLBACK ENTRY | bundle.js unique n; restored old" >&2; exit 1; fi; else for f in "$STASH"/*; do if [ -e "$f" ]; then mv -- "$f" .; fi; done; echo "ROLLBACK TAR | failed; restored old" >&2; exit 1; fi`;
+  const restore = await remote(restoreCmd);
+  if (restore.output) console.log(restore.output);
   if (restore.code !== 0) throw new Error(`回滚恢复/重启失败：${restore.output}`);
   await waitHealth(remote, base);
   const versionUrl = new URL('VERSION', base);
