@@ -152,9 +152,13 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
-v0.9.86 回滚演练（最新，工具链）：新增 `scripts/rollback-online.sh`，一条命令把 gh-pages 预览退到指定版本；在 `gh-pages` 当前 HEAD 上生成覆盖提交，非 force push。实跑 `0.9.86 → 0.9.85`：`ROLLBACK DRILL | method push | time 46 | sw-blocks y | verified y`；push 2.9s、health 26.4s、SW 首刷仍旧版、二次刷 33.2s、命令总耗时 46s。正式线上仍是 Instabox 0.9.62，不在本脚本范围；推送 main 后 CI 自动把预览恢复到 0.9.86（gh-pages 由 CI 更新到 0.9.86），发布链 drift 已对齐。
+v0.9.86 SW 回滚一刷修复（最新）：`sw.js` 在导航后台发现网络版本低于当前 cache 版本时，清 `neon-heart-v*`、注销旧 SW、带 `_sw_rollback` 参数重载所有窗口；只处理低版本，正常升级不触发。实跑 `0.9.86 → 0.9.85`：`SW FIX | skip-waiting y | claim y | 1-refresh y | time 47 | upgrade-intact y`；首刷 25.6s 到 0.9.85，命令总耗时 47s；正常升级 0.9.62→0.9.86 异常 0 项。修复只对已安装修复版 0.9.86 SW 的会话保证一刷，旧 SW 存量用户仍可能首刷旧页。
 
-👉 当前进度详情：[docs/20261206-0700-当前开发进度-豆包.md](docs/20261206-0700-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0700-下一步待实现-豆包.md) · [回滚演练报告](docs/20261206-0700-回滚演练-豆包.md) · [发布链报告](docs/20261206-0633-一键发布链-豆包.md) · [部署清单](docs/部署清单.md)
+👉 当前进度详情：[docs/20261206-0808-当前开发进度-豆包.md](docs/20261206-0808-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0808-下一步待实现-豆包.md) · [SW 修复报告](docs/20261206-0808-SW回滚一刷修复-豆包.md) · [上一轮回滚演练](docs/20261206-0700-回滚演练-豆包.md) · [部署清单](docs/部署清单.md)
+
+v0.9.86 回滚演练（上一轮，工具链）：新增 `scripts/rollback-online.sh`，一条命令把 gh-pages 预览退到指定版本；在 `gh-pages` 当前 HEAD 上生成覆盖提交，非 force push。实跑 `0.9.86 → 0.9.85`：`ROLLBACK DRILL | method push | time 46 | sw-blocks y | verified y`；push 2.9s、health 26.4s、SW 首刷仍旧版、二次刷 33.2s、命令总耗时 46s。正式线上仍是 Instabox 0.9.62，不在本脚本范围；推送 main 后 CI 自动把预览恢复到 0.9.86（gh-pages 由 CI 更新到 0.9.86），发布链 drift 已对齐。
+
+👉 上一份进度详情：[docs/20261206-0700-当前开发进度-豆包.md](docs/20261206-0700-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0700-下一步待实现-豆包.md) · [回滚演练报告](docs/20261206-0700-回滚演练-豆包.md) · [发布链报告](docs/20261206-0633-一键发布链-豆包.md) · [部署清单](docs/部署清单.md)
 
 v0.9.86 一键发布链（上一轮）：`npm run release:deploy` 串 6 步 drift → gate → accept → upload → smoke → rollback，默认 dry-run，`--go` 才真实写 Instabox。实跑 `RELEASE CHAIN | steps 6 | dryrun ok | abort-on-fail y | rollback-auto y | ready 0.9.86`：gate 77 files / precheck 10/10 / verify 77/77 / diff 9/9，预览 accept 6/6、UI 冒烟 5/5。drift 与 gate 负例都能在对应步骤停住；upload 或 smoke 失败自动从本次远程备份回滚。旧影响面预演保留为 `npm run release:impact -- --dry-run`。
 

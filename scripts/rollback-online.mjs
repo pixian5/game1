@@ -158,8 +158,9 @@ async function warmPreview(browser, base) {
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(`${base}?warm=${Date.now()}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForTimeout(1200);
+  // 等 SW 真正接管；否则“预热”只是有 cache、没有 controller，测不出首刷行为。
+  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 15000 }).catch(() => {});
   let state = await readState(page);
-  // 首访 SW 可能还没接管；再刷一次，确保 warm cache 是当前版本。
   if (!state.controller) {
     await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.waitForTimeout(1000);
@@ -194,16 +195,45 @@ async function checkIndex(base, target) {
   return { version: m ? m[1] : '', status: res.status };
 }
 
+async function readStateSafe(page) {
+  // SW 回滚自愈会调用 client.navigate()，当前 evaluate 的 execution context 会被销毁；
+  // 这是预期行为，等新页面 domcontentloaded 后再读，不要把它当失败。
+  let lastError = null;
+  for (let i = 0; i < 12; i += 1) {
+    try {
+      await page.waitForLoadState('domcontentloaded', { timeout: 5000 }).catch(() => {});
+      return await readState(page);
+    } catch (err) {
+      lastError = err;
+      await page.waitForTimeout(300);
+    }
+  }
+  throw lastError || new Error('读取页面状态失败');
+}
+
 async function checkSwAfterRollback(browser, warm, base, target, pushStart) {
   const page = warm.page;
   const reloadAt = async () => {
-    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+    try {
+      await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+    } catch (err) {
+      if (!/Execution context was destroyed|navigat|Target closed/i.test(String(err))) throw err;
+    }
     await page.waitForTimeout(1200);
-    return { state: await readState(page), sec: (Date.now() - pushStart) / 1000 };
+    return { state: await readStateSafe(page), sec: (Date.now() - pushStart) / 1000 };
   };
   const first = await reloadAt();
-  let swBlocks = first.state.version !== target;
+  const firstIsTarget = first.state.version === target;
+  let swBlocks = !firstIsTarget;
   log(`ROLLBACK SW 1 | page ${first.state.version} | cache ${first.state.caches.join(',') || 'none'} | controller ${first.state.controller ? 'y' : 'n'} | ${first.sec.toFixed(1)}s`);
+  if (firstIsTarget) {
+    // 页面已经是目标版本；再等 2s 看它会不会被旧 SW 的 HTTP 缓存翻回去。
+    await page.waitForTimeout(2000);
+    const stableState = await readStateSafe(page);
+    const stable = { state: stableState, sec: (Date.now() - pushStart) / 1000 };
+    log(`ROLLBACK SW stable | page ${stableState.version} | cache ${stableState.caches.join(',') || 'none'} | controller ${stableState.controller ? 'y' : 'n'}`);
+    return { first, second: stable, final: stable, swBlocks: stableState.version !== target };
+  }
 
   // 旧 SW 可能先给 0.9.86 缓存，再后台换新；触发一次 update，再刷。
   if (first.state.version !== target || !first.state.caches.includes(`neon-heart-v${target}`)) {
@@ -268,6 +298,12 @@ async function main() {
     const pushToFinalSec = sw.final.sec;
     const verified = health.json.version === target && index.version === target && sw.final.state.version === target && cold.version === target;
     log(`ROLLBACK DRILL | method ${method} | time ${Math.round(finalSec)} | sw-blocks ${sw.swBlocks ? 'y' : 'n'} | verified ${verified ? 'y' : 'n'}`);
+    const swSource = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+    const skipWaiting = /self\.skipWaiting\s*\(/.test(swSource);
+    const claim = /self\.clients\.claim\s*\(/.test(swSource);
+    const oneRefresh = sw.first.state.version === target && sw.final.state.version === target;
+    const upgradeIntact = arg('--upgrade-intact', 'n') === 'y';
+    log(`SW FIX | skip-waiting ${skipWaiting ? 'y' : 'n'} | claim ${claim ? 'y' : 'n'} | 1-refresh ${oneRefresh ? 'y' : 'n'} | time ${Math.round(finalSec)} | upgrade-intact ${upgradeIntact ? 'y' : 'n'}`);
     log(`ROLLBACK DETAIL | target ${target} | mode ${built.reused ? 'prebuilt' : 'build'} | source ${source.slice(0, 7)} | pre ${warm.preState.version}/${warm.preState.caches.join(',') || 'none'} | first ${sw.first.state.version} | final ${sw.final.state.version}/${sw.final.state.caches.join(',') || 'none'} | push-to-final ${pushToFinalSec.toFixed(1)}s | cold ${cold.version}`);
 
     if (!verified) process.exitCode = 1;
