@@ -116,6 +116,8 @@ npm run release:ready    # 发布就绪终检：gate + dry-run/verdict + 备份 
 npm run release:ready -- --ci # CI dry：不取线上；备份走清单 dry，回滚走 ci-dry
 npm run release:drift    # 版本漂移看板：package.json / git tag / gh-pages / Instabox 四位置 + 两两差异；漂移 exit 1
 scripts/online-smoke.sh --slow # 线上同源 5 步冒烟：首页/开始/存档写入/刷新读档/退出；只读线上 + 本机存档
+scripts/post-release-watch.sh --dry-run --base https://pixian5.github.io/game1/ # 发后监控判定演练：6 次短窗口，不跑 30 分钟
+scripts/post-release-watch.sh --base https://... --version 0.9.88 # 真发后 30 分钟监控：每 30s×60；连续 3 次失败打印回滚建议并 exit 2
 npm run release:deploy             # 一键发布链 dry-run：drift → gate → accept → upload 计划 → UI 冒烟 → rollback armed
 npm run release:deploy -- --go     # 真实发布：失败自动从远程备份回滚；默认不写线上
 npm run release:impact -- --dry-run # 旧版发布影响面预演：文件清单/字节/from→to/Go-No-Go；不写线上
@@ -152,9 +154,9 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
-v0.9.87 DRIFT CLOSE（最新，未真发）：`DRIFT CLOSE | drift 25 | covered 199 | uncovered 0 | risk low`。`drift 25` 是 25 个 patch 版本，不是 25 个文件；实际 199 个文件按目录归组，运行时 11/11 逐个核对，无运行时 uncovered。 对外更新说明已完成：[docs/release-note-0.9.88.md](docs/release-note-0.9.88.md)，中文 110 字 / 英文 84 words，发版后可直接粘贴公告。 存档兼容已验证：`SAVE COMPAT | from 0.9.62 | read y | lost 0 | migrate y | risk low`。发布前体检仍为 `PREFLIGHT | gate pass | accept pass | drift 25 | rollback 53 | verdict go`。gate 10/10、snapshot 77/77、accept smoke 6/6；本地/预览 0.9.87，正式 Instabox 0.9.62，差 25 个 patch。0.9.62→0.9.87 升级演练异常 0 项、SW 接管 3258ms。回滚原脚本因 0.9.62 无 `health.json` 超时误判，已改为 health 404 时轮询 `VERSION`；重测 53s 成功，预览已恢复 0.9.87。影响面原文档缺 0.9.87 增量，已补 §9；无存档/数值/剧情/布局 blocker。点头后执行 `npm run release:deploy -- --go` 才会真发。
+v0.9.87 DRIFT CLOSE（最新，未真发）：`DRIFT CLOSE | drift 25 | covered 199 | uncovered 0 | risk low`。`drift 25` 是 25 个 patch 版本，不是 25 个文件；实际 199 个文件按目录归组，运行时 11/11 逐个核对，无运行时 uncovered。 对外更新说明已完成：[docs/release-note-0.9.88.md](docs/release-note-0.9.88.md)，中文 110 字 / 英文 84 words，发版后可直接粘贴公告。 存档兼容已验证：`SAVE COMPAT | from 0.9.62 | read y | lost 0 | migrate y | risk low`。发后监控已落地：`scripts/post-release-watch.sh`，预览 0.9.87 跑 6 次短窗口 `dry-run pass`，`max_ttfb 1764ms`；版本不符与 404 负例均连续 3 次触发红线并 exit 2。发布前体检仍为 `PREFLIGHT | gate pass | accept pass | drift 25 | rollback 53 | verdict go`。gate 10/10、snapshot 77/77、accept smoke 6/6；本地/预览 0.9.87，正式 Instabox 0.9.62，差 25 个 patch。0.9.62→0.9.87 升级演练异常 0 项、SW 接管 3258ms。回滚原脚本因 0.9.62 无 `health.json` 超时误判，已改为 health 404 时轮询 `VERSION`；重测 53s 成功，预览已恢复 0.9.87。影响面原文档缺 0.9.87 增量，已补 §9；无存档/数值/剧情/布局 blocker。点头后执行 `npm run release:deploy -- --go` 才会真发。
 
-👉 当前进度：[docs/20261206-1140-当前开发进度-豆包.md](docs/20261206-1140-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-1140-下一步待实现-豆包.md) · [DRIFT CLOSE 报告](docs/20261206-1150-DRIFT-CLOSE-drift25收敛-豆包.md) · [对外更新说明](docs/release-note-0.9.88.md) · [SAVE COMPAT 报告](docs/20261206-1238-SAVE-COMPAT-0.9.62到0.9.88-豆包.md) · [发布前体检报告](docs/20261206-1140-发布前体检-0.9.62到0.9.87-豆包.md) · [缓存头实证](docs/20261206-1050-GitHubPages缓存头实证-豆包.md) · [部署清单](docs/部署清单.md)
+👉 当前进度：[docs/20261206-1140-当前开发进度-豆包.md](docs/20261206-1140-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-1140-下一步待实现-豆包.md) · [DRIFT CLOSE 报告](docs/20261206-1150-DRIFT-CLOSE-drift25收敛-豆包.md) · [对外更新说明](docs/release-note-0.9.88.md) · [SAVE COMPAT 报告](docs/20261206-1238-SAVE-COMPAT-0.9.62到0.9.88-豆包.md) · [发后监控报告](docs/20261206-1307-POST-RELEASE-WATCH-发后30分钟监控-豆包.md) · [发布前体检报告](docs/20261206-1140-发布前体检-0.9.62到0.9.87-豆包.md) · [缓存头实证](docs/20261206-1050-GitHubPages缓存头实证-豆包.md) · [部署清单](docs/部署清单.md)
 
 v0.9.86 SW 回滚一刷修复（上一轮）：`sw.js` 在导航后台发现网络版本低于当前 cache 版本时，清 `neon-heart-v*`、注销旧 SW、带 `_sw_rollback` 参数重载所有窗口；只处理低版本，正常升级不触发。实跑 `0.9.86 → 0.9.85`：`SW FIX | skip-waiting y | claim y | 1-refresh y | time 47 | upgrade-intact y`；首刷 25.6s 到 0.9.85，命令总耗时 47s；正常升级 0.9.62→0.9.86 异常 0 项。修复只对已安装修复版 0.9.86 SW 的会话保证一刷，旧 SW 存量用户仍可能首刷旧页。
 
