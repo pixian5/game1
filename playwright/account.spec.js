@@ -80,6 +80,14 @@ test.describe('账号与云存档', () => {
     });
 
     await test.step('本机存档上传到云端', async () => {
+      // v0.9.88：启动时 engine.autoSave(true) 会先生成 auto/slot1/slot2/slot3，
+      // 上传会把当时的全部槽一起传到云端。这里先停自动存档并删掉 slot3，
+      // 让 slot3 成为“云端确实没有”的多余槽，才能验证恢复时的删除行为。
+      await page.evaluate(() => {
+        const e = window.__neonTest.engine;
+        e.stopAutoSave();
+        e.deleteSave('slot3');
+      });
       await page.evaluate(() => { window.__neonTest.engine.save('slot1'); });
       await page.locator('[data-acct-action="upload"]').click();
       await expect(page.locator('#account-root')).toContainText('已上传到云端');
@@ -97,13 +105,13 @@ test.describe('账号与云存档', () => {
     });
 
     await test.step('云端恢复覆盖本机（含删除多余槽）', async () => {
-      await page.evaluate(() => { window.__neonTest.engine.save('slot2'); });
-      expect((await page.evaluate(() => Object.keys(window.__neonTest.engine.getAllSaves()))).includes('slot2')).toBeTruthy();
+      await page.evaluate(() => { window.__neonTest.engine.save('slot3'); });
+      expect((await page.evaluate(() => Object.keys(window.__neonTest.engine.getAllSaves()))).includes('slot3')).toBeTruthy();
       await page.locator('[data-acct-action="download"]').click();
       await page.locator('[data-acct-action="download-confirm"]').click();
       await expect(page.locator('#account-root')).toContainText('已用云端存档覆盖本机');
       const slots = await page.evaluate(() => Object.keys(window.__neonTest.engine.getAllSaves()));
-      expect(slots.includes('slot2')).toBeFalsy();
+      expect(slots.includes('slot3')).toBeFalsy();
       expect(slots.includes('slot1')).toBeTruthy();
     });
 
