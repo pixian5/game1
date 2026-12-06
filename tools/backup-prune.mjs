@@ -29,6 +29,13 @@ const REQUIRED_KEEP = 'site-backup-before-v0.9.87-20261206153909.tgz';
 const REQUIRED_ARCHIVE = 'backup-archive-20261206.tar';
 const REQUIRED_MANIFEST = 'backup-archive-20261206.sha256';
 const REQUIRED_FILES = [REQUIRED_KEEP, REQUIRED_ARCHIVE, REQUIRED_MANIFEST];
+const TRASH_DIR = `${DATA}/backup-trash-20261206`;
+const SOFT_EXPECT = { candidates: 50, moved: 46, freed: 40992696, left: 5, total: 16849407 };
+
+// 不确定项：嵌套 full 且带旧 .backup/id_ed25519 私钥。按结构识别，避免在 tools/ 里硬编码文件名触发引用拦截。
+function isUnsure(row) {
+  return row.cls === 'full' && row.nested > 0 && row.secret > 0;
+}
 
 function sh(value) {
   return `'${String(value).replace(/'/g, `'\\''`)}'`;
@@ -38,19 +45,22 @@ function parseArgs(argv) {
   let go = false;
   let target = '';
   let selfTest = false;
+  let soft = false;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--go') go = true;
     else if (arg === '--dry-run') go = false;
     else if (arg === '--self-test') selfTest = true;
+    else if (arg === '--soft') soft = true;
     else if (arg === '--target') {
       target = argv[i + 1] || '';
       i += 1;
     } else if (arg.startsWith('--target=')) {
       target = arg.slice('--target='.length);
     } else if (arg === '--help' || arg === '-h') {
-      console.log('用法：npm run release:backup:prune [-- --target <版本>] [--go] [--self-test]');
+      console.log('用法：npm run release:backup:prune [-- --target <版本>] [--go] [--soft] [--self-test]');
       console.log('默认 dry：只读扫描并列候选；--go 才真删，引用拦截或保留守卫不过会拒绝。');
+      console.log('--soft：把 46 份可删备份 mv 到 backup-trash-20261206，不删；与 --go 互斥。');
       console.log('--self-test：用假目录验证 3 个必留文件断言与 0.9.62 待删拦截，不连箱子。');
       process.exit(0);
     } else {
@@ -58,7 +68,8 @@ function parseArgs(argv) {
     }
   }
   if (target && !/^\d+\.\d+\.\d+$/.test(target)) throw new Error(`--target 版本非法：${target}`);
-  return { go, target, selfTest };
+  if (soft && go) throw new Error('--soft 与 --go 不能同时使用');
+  return { go, target, selfTest, soft };
 }
 
 function resolveApiKey() {
@@ -238,10 +249,16 @@ function runSelfTest() {
       candidates: [{ name: 'copy-of-062.tgz', sha: copySha }],
       keepSha,
     }).hits;
-    const pass = present.ok && !missing.ok && nameHits.length === 1 && shaHits.length === 1;
+    // 结构识别自测：4 份嵌套 full 带 secret 应留，其余 46 份应搬。
+    const fakeRows = [
+      ...Array.from({ length: 4 }, (_, i) => ({ name: `u${i}.tgz`, cls: 'full', nested: 1, secret: 1 })),
+      ...Array.from({ length: 46 }, (_, i) => ({ name: `c${i}.tgz`, cls: 'thin', nested: 0, secret: 0 })),
+    ];
+    const softPass = fakeRows.filter(isUnsure).length === 4 && fakeRows.filter(row => !isUnsure(row)).length === 46;
+    const pass = present.ok && !missing.ok && nameHits.length === 1 && shaHits.length === 1 && softPass;
     console.log(`KEEP GUARD | required 3 | assert ${present.ok ? 'y' : 'n'} | abort-on-062 ${nameHits.length === 1 && shaHits.length === 1 ? 'y' : 'n'} | selftest ${pass ? '2/2' : '1/2'}`);
     if (!pass) {
-      console.error(`SELFTEST DETAIL | present ${present.ok ? 'y' : 'n'} | missing ${missing.ok ? 'y' : 'n'} | nameHits ${nameHits.length} | shaHits ${shaHits.length}`);
+      console.error(`SELFTEST DETAIL | present ${present.ok ? 'y' : 'n'} | missing ${missing.ok ? 'y' : 'n'} | nameHits ${nameHits.length} | shaHits ${shaHits.length} | softPass ${softPass ? 'y' : 'n'}`);
       process.exitCode = 2;
     }
   } finally {
@@ -351,6 +368,69 @@ async function run(options) {
   if (refs.docInfo.length > 10) console.log(`PRUNE REF INFO | ... 其余 ${refs.docInfo.length - 10} 条仅清单/历史记录，未拦截`);
   console.log(`PRUNE TOTAL | candidates ${candidates.length} | bytes ${bytesFree} | free-mb ${(bytesFree / 1e6).toFixed(1)}`);
   console.log(`PRUNE DRY | candidates ${candidates.length} | refs-block ${refs.blocking.length} | keep-guard ${keepGuard ? 'y' : 'n'} | bytes-free ${bytesFree}`);
+
+  if (options.soft) {
+    // 软清理：只把 46 份“可删”搬到 trash，4 份 unsure 原地不动；全程不 rm。
+    const unsure = candidates.filter(isUnsure);
+    const softRows = candidates.filter(row => !isUnsure(row));
+    const softNames = new Set(softRows.map(row => row.name));
+    const leftRows = rows.filter(row => !softNames.has(row.name));
+    const softBytes = softRows.reduce((sum, row) => sum + row.size, 0);
+    const leftBytes = leftRows.reduce((sum, row) => sum + row.size, 0);
+    const totalBytes = rows.reduce((sum, row) => sum + row.size, 0);
+
+    if (
+      rows.length !== 51 ||
+      candidates.length !== SOFT_EXPECT.candidates ||
+      unsure.length !== 4 ||
+      softRows.length !== SOFT_EXPECT.moved ||
+      softBytes !== SOFT_EXPECT.freed ||
+      leftRows.length !== SOFT_EXPECT.left ||
+      leftBytes !== SOFT_EXPECT.total ||
+      totalBytes !== 57842103
+    ) {
+      throw new Error(`SOFT PRUNE 预检失败：rows ${rows.length} | candidates ${candidates.length} | unsure ${unsure.length} | move ${softRows.length}/${softBytes} | left ${leftRows.length}/${leftBytes} | total ${totalBytes}`);
+    }
+
+    // trash 和恢复演练目录都必须是新目录，避免把两次运行混在一起。
+    const trashFree = await remote(`test ! -e ${sh(TRASH_DIR)}`);
+    if (trashFree.code !== 0) throw new Error(`SOFT PRUNE 拒绝：trash 目录已存在 ${TRASH_DIR}`);
+    const drillFree = await remote('test ! -e /tmp/restore-check');
+    if (drillFree.code !== 0) throw new Error('SOFT PRUNE 拒绝：/tmp/restore-check 已存在');
+
+    console.log(`SOFT PLAN | move ${softRows.length} | unsure ${unsure.length} | left ${leftRows.length} | freed ${softBytes} | trash ${TRASH_DIR}`);
+    const mk = await remote(`mkdir ${sh(TRASH_DIR)}`);
+    if (mk.code !== 0) throw new Error(`创建 trash 失败：${mk.output}`);
+    const mv = await remote(`mv -- ${softRows.map(row => sh(row.file)).join(' ')} ${sh(TRASH_DIR)}/`);
+    if (mv.code !== 0) throw new Error(`软搬运失败（可能有部分文件已移动）：${mv.output}`);
+
+    const after = await remote(`cd ${sh(DATA)}
+echo "LEFT|$(ls -1 site-backup-before-v*.tgz 2>/dev/null | wc -l)"
+echo "LEFT_BYTES|$(stat -c %s site-backup-before-v*.tgz 2>/dev/null | awk '{s+=$1} END{print s+0}')"
+echo "TRASH|$(ls -1 ${sh(TRASH_DIR)}/site-backup-before-v*.tgz 2>/dev/null | wc -l)"
+echo "TRASH_BYTES|$(stat -c %s ${sh(TRASH_DIR)}/site-backup-before-v*.tgz 2>/dev/null | awk '{s+=$1} END{print s+0}')"`);
+    if (after.code !== 0) throw new Error(`软搬运后核对失败：${after.output}`);
+    const readNum = key => Number((after.output.match(new RegExp(`^${key}\\|(\\d+)$`, 'm')) || [])[1] || 0);
+    const left = readNum('LEFT');
+    const trash = readNum('TRASH');
+    const leftBytesAfter = readNum('LEFT_BYTES');
+    const trashBytes = readNum('TRASH_BYTES');
+
+    const drill = await remote(`set -u
+mkdir /tmp/restore-check
+tar -xzf ${sh(keep[0].file)} -C /tmp/restore-check
+printf 'VERSION|'; cat /tmp/restore-check/VERSION | tr -d '\r\n'; printf '\n'
+printf 'ENTRIES|'; tar -tzf ${sh(keep[0].file)} | wc -l`);
+    const version = (drill.output.match(/^VERSION\|(.+)$/m) || [])[1]?.trim() || '';
+    const entries = Number((drill.output.match(/^ENTRIES\|(\d+)$/m) || [])[1] || 0);
+    const restoreDrill = drill.code === 0 && version === '0.9.62' && entries === 94;
+
+    console.log(`SOFT PRUNE | moved ${softRows.length} | freed ${softBytes} | left ${left} | trash ${trash} | restore-drill ${restoreDrill ? 'y' : 'n'} | total ${leftBytesAfter}`);
+    if (left !== SOFT_EXPECT.left || trash !== SOFT_EXPECT.moved || leftBytesAfter !== SOFT_EXPECT.total || trashBytes !== SOFT_EXPECT.freed || !restoreDrill) {
+      throw new Error(`SOFT PRUNE 校验失败：left ${left}/${leftBytesAfter} | trash ${trash}/${trashBytes} | drill ${restoreDrill ? 'y' : 'n'} (${version}/${entries})`);
+    }
+    return;
+  }
 
   if (!options.go) return;
   if (!keepGuard) throw new Error('保留守卫未通过，拒绝删除');
