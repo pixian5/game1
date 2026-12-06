@@ -15,7 +15,8 @@ set -eu
 
 MODE=${1:-api}
 DIR=${NH_TEST_DIR:-/data/home/game1-dbtests}
-REPO=${NH_REPO:-https://gitcode.com/laotongtian/game1.git}
+# 正式源固定用 GitHub；GitCode 只是镜像，可能落后，不能作为测试默认源。
+REPO=${NH_REPO:-https://github.com/pixian5/game1.git}
 
 rm -rf "$DIR"
 git clone -q --depth 1 "$REPO" "$DIR"
