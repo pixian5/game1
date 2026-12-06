@@ -441,12 +441,17 @@ async function rollbackApply(target, base) {
   return served;
 }
 
+function rollbackRestoreCommand(backup, stage, remoteRoot = REMOTE) {
+  // 独立构造函数，便于本地负例测试直接执行同一段 shell，不再复制一份逻辑。
+  return `cd ${sh(remoteRoot)} && set -e; TS=$(date +%Y%m%d-%H%M%S); STASH=".rollback-old-$TS"; tar -tzf ${sh(backup)} >/dev/null; mkdir -p "$STASH"; moved=0; for f in index.html sw.js style.css bundle*.js; do if [ -e "$f" ]; then mv -- "$f" "$STASH/"; moved=$((moved+1)); fi; done; echo "ROLLBACK STASH | $STASH | moved $moved"; if tar xzf ${sh(backup)}; then if [ -f bundle.js ] && [ "$(find . -maxdepth 1 -type f -name 'bundle*.js' | wc -l)" -eq 1 ]; then echo "ROLLBACK ENTRY | bundle.js unique y"; ${stage ? `rm -rf ${sh(stage)}; ` : ''}XDG_RUNTIME_DIR=/run/user/1000 systemctl --user restart neon-heart.service; else for f in "$STASH"/*; do if [ -e "$f" ]; then mv -- "$f" .; fi; done; echo "ROLLBACK ENTRY | bundle.js unique n; restored old" >&2; exit 1; fi; else for f in "$STASH"/*; do if [ -e "$f" ]; then mv -- "$f" .; fi; done; echo "ROLLBACK TAR | failed; restored old" >&2; exit 1; fi`;
+}
+
 async function rollbackGo(backup, stage, remote, base) {
   if (!backup) throw new Error('没有可用的远程备份，无法回滚');
   console.log(`ROLLBACK | 从 ${backup} 恢复`);
   // 先把入口文件移入证据目录，避免 0.9.87 的 bundle.<hash>.js 残留；
   // 若解包/唯一入口检查失败，把旧入口移回，避免把站点留在半坏状态。
-  const restoreCmd = `cd ${REMOTE} && set -e; TS=$(date +%Y%m%d-%H%M%S); STASH=".rollback-old-$TS"; tar -tzf ${sh(backup)} >/dev/null; mkdir -p "$STASH"; moved=0; for f in index.html sw.js style.css bundle*.js; do if [ -e "$f" ]; then mv -- "$f" "$STASH/"; moved=$((moved+1)); fi; done; echo "ROLLBACK STASH | $STASH | moved $moved"; if tar xzf ${sh(backup)}; then if [ -f bundle.js ] && [ "$(find . -maxdepth 1 -type f -name 'bundle*.js' | wc -l)" -eq 1 ]; then echo "ROLLBACK ENTRY | bundle.js unique y"; ${stage ? `rm -rf ${sh(stage)}; ` : ''}XDG_RUNTIME_DIR=/run/user/1000 systemctl --user restart neon-heart.service; else for f in "$STASH"/*; do if [ -e "$f" ]; then mv -- "$f" .; fi; done; echo "ROLLBACK ENTRY | bundle.js unique n; restored old" >&2; exit 1; fi; else for f in "$STASH"/*; do if [ -e "$f" ]; then mv -- "$f" .; fi; done; echo "ROLLBACK TAR | failed; restored old" >&2; exit 1; fi`;
+  const restoreCmd = rollbackRestoreCommand(backup, stage);
   const restore = await remote(restoreCmd);
   if (restore.output) console.log(restore.output);
   if (restore.code !== 0) throw new Error(`回滚恢复/重启失败：${restore.output}`);
@@ -579,4 +584,7 @@ async function main() {
   console.log(`\nRELEASE CHAIN | steps ${passed} | dryrun ${options.go ? 'no' : 'ok'} | abort-on-fail y | rollback-auto y | ready ${VERSION}`);
 }
 
-main().catch(error => die(error.stack || error.message || String(error)));
+const IS_MAIN = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (IS_MAIN) main().catch(error => die(error.stack || error.message || String(error)));
+
+export { rollbackRestoreCommand };
