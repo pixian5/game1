@@ -103,6 +103,8 @@ i18n     18
 | `sw.js` | 4,166 B | 9,580 B |
 | `server/` | 9 个文件 | `dist/` 无，仓库 `server/` 有 |
 
+补充：两版 `style.css` 均为 **92,056 B**，SHA-256 同为 `e3e8d39db8de2b76c3f0f6025d402ba6899d216ad531e4a7db9b666b0c31ed49`；`assets/` 的 36 个文件名逐项一致（32 jpg + 4 png）。所以 CSS 与图片不是回滚差异源，差异集中在主 JS 与 SW。
+
 `index.html` 实证：
 
 ```text
