@@ -18,9 +18,33 @@ DIR=${NH_TEST_DIR:-/data/home/game1-dbtests}
 # 正式源固定用 GitHub；GitCode 只是镜像，可能落后，不能作为测试默认源。
 REPO=${NH_REPO:-https://github.com/pixian5/game1.git}
 
+# ===== 远端前置检查：模式、工具、正式源可达性 =====
+case "$MODE" in
+  api|all) ;;
+  *)
+    echo "DB TEST REMOTE | FAIL | 用法：sh run-db-tests.sh [api|all]" >&2
+    exit 64
+    ;;
+esac
+command -v git >/dev/null 2>&1 || { echo "DB TEST REMOTE | FAIL | 找不到 git" >&2; exit 2; }
+command -v node >/dev/null 2>&1 || { echo "DB TEST REMOTE | FAIL | 找不到 node" >&2; exit 2; }
+if [ "$MODE" = all ]; then
+  command -v npm >/dev/null 2>&1 || { echo "DB TEST REMOTE | FAIL | all 模式找不到 npm" >&2; exit 2; }
+  command -v npx >/dev/null 2>&1 || { echo "DB TEST REMOTE | FAIL | all 模式找不到 npx" >&2; exit 2; }
+fi
+if ! git ls-remote "$REPO" refs/heads/main >/dev/null 2>&1; then
+  echo "DB TEST REMOTE | FAIL | 正式源不可达：$REPO" >&2
+  exit 5
+fi
+echo "DB TEST REMOTE | repo ${REPO} | mode ${MODE} | source reachable y"
+
 rm -rf "$DIR"
-git clone -q --depth 1 "$REPO" "$DIR"
+if ! git clone -q --depth 1 "$REPO" "$DIR"; then
+  echo "DB TEST REMOTE | FAIL | git clone 失败：$REPO" >&2
+  exit 5
+fi
 cd "$DIR"
+[ -f server/test_api.mjs ] || { echo "DB TEST REMOTE | FAIL | 缺少 server/test_api.mjs" >&2; exit 5; }
 echo "代码：版本 $(cat VERSION)，提交 $(git rev-parse --short HEAD)"
 
 echo "== 账号接口测试（Node + SQLite，自带临时数据库）=="

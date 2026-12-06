@@ -61,11 +61,12 @@ npm install                        # 首次：安装测试依赖（@playwright/t
 npm run gate                       # 本机总闸（推荐）：离线检查集 + 代码规范 + 结局可达性 + 翻译缺口 + 安全 + 离线可用性 + 英文模式首层实测，约 90 秒
 npm run gate:full                  # 本机总闸完整档：上一行 + 三浏览器端到端（含英文 16 结局）+ 英文模式深入实测，约 15 分钟
 npm run test:db:instabox -- all    # 依赖数据库的测试，在 Instabox 沙箱上跑：账号接口 74 项 + 账号与云存档端到端，约 30 秒
+npm run test:db:instabox -- --check # 只做前置检查：模式/工作区/正式源 HEAD/CLI/沙箱冷却，不 push 不跑测试
 ```
 
 > **本机不跑依赖数据库的测试。** 账号接口测试与账号端到端都会启动服务进程并使用 SQLite 数据库，
 > 按规定一律放到 Instabox 上：`npm run test:db:instabox`（只跑接口测试）或加 `-- all`。
-> 它测的是远端 main 分支的最新提交，所以要先提交并推送再运行。
+> 它测的是远端 main 分支的最新提交，所以要先提交并推送再运行；`--check` 会先断言正式源 main 与本地 HEAD 一致、运行时代码无未提交改动、CLI 存在、沙箱未冷却。
 > 认证用 `instabox login` 或环境变量 `INSTABOX_API_KEY`（密钥不写在仓库里）。
 
 > **推送前钩子**：`npm install` 之后，每次 `git push` 之前会自动执行不依赖浏览器、不依赖数据库的
