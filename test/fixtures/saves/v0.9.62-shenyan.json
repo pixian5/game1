@@ -1,0 +1,277 @@
+{
+  "v": 3,
+  "slot": "slot1",
+  "state": {
+    "day": 12,
+    "minute": 600,
+    "conversations": {
+      "shenyan": {
+        "messages": [],
+        "unread": 0,
+        "typing": false,
+        "finished": false,
+        "pendingChoice": null
+      },
+      "luci": {
+        "messages": [],
+        "unread": 0,
+        "typing": false,
+        "finished": false,
+        "pendingChoice": null
+      },
+      "jiangyu": {
+        "messages": [],
+        "unread": 0,
+        "typing": false,
+        "finished": false,
+        "pendingChoice": null
+      },
+      "susu": {
+        "messages": [],
+        "unread": 0,
+        "typing": false,
+        "finished": false,
+        "pendingChoice": null
+      }
+    },
+    "callLog": [],
+    "photos": [],
+    "music": {
+      "unlocked": [],
+      "playing": null
+    },
+    "notes": [],
+    "calendar": [],
+    "notifs": [],
+    "affection": {
+      "shenyan": 0,
+      "luci": 0,
+      "jiangyu": 0
+    },
+    "flags": {
+      "_weather": "clear",
+      "compat_marker": 1,
+      "_visited_set": {
+        "home": true,
+        "school": true
+      }
+    },
+    "firedEvents": {
+      "intro_susu": true
+    },
+    "endingSeen": {
+      "shenyan_good": true
+    },
+    "route": "shenyan",
+    "ended": false,
+    "lastEndingId": null,
+    "afterEnding": false,
+    "afterEndingDay": 0,
+    "day14Done": false,
+    "day15Done": false,
+    "moments": [],
+    "momentInteractions": {},
+    "dreamShards": [],
+    "resolvedDreams": {},
+    "activeDream": null,
+    "pendingMessages": [
+      {
+        "id": "message_1796531836398_m34s09",
+        "from": "susu",
+        "groupId": null,
+        "text": "林夏！！！你到霓城了吗？？",
+        "choice": null,
+        "thenEvent": "intro_susu_2",
+        "followup": null,
+        "dueAt": 1796531838598
+      }
+    ],
+    "pendingEventDispatches": [],
+    "pendingCalls": [],
+    "deferredEventIds": [],
+    "pendingRouteEvents": [],
+    "pendingFinale": null,
+    "pendingInteractions": [],
+    "pendingInteraction": null,
+    "pendingFollowups": [],
+    "pendingTimeAdvances": [],
+    "personality": {
+      "active": 0,
+      "passive": 0,
+      "rational": 0,
+      "emotional": 0,
+      "independent": 0,
+      "dependent": 0
+    },
+    "currentLocation": "home",
+    "locationVisits": [],
+    "visitedEncounters": {},
+    "memoryShards": [],
+    "resolvedMemories": {},
+    "firedIntel": {},
+    "invitations": [],
+    "firedInvitations": {},
+    "resolvedInvitations": {},
+    "groups": {},
+    "voicemails": [],
+    "flashbacksSeen": {},
+    "flashbackShards": [],
+    "coins": 777,
+    "inventory": [
+      {
+        "id": "art_book",
+        "ts": 1790000000000
+      },
+      {
+        "id": "vinyl_record",
+        "ts": 1790000000001
+      }
+    ],
+    "gifts": [
+      {
+        "to": "shenyan",
+        "itemId": "art_book",
+        "mult": 2,
+        "gain": 40,
+        "ts": 1790000000002,
+        "day": 10
+      }
+    ],
+    "mood": "calm",
+    "moodHistory": [],
+    "diary": [],
+    "tarotHistory": [],
+    "lastTarotDay": 11,
+    "todayFortune": null,
+    "achievements": {},
+    "collected": [
+      "postcard_neon",
+      "stamp_first",
+      "memento_pen"
+    ],
+    "easterEggsSeen": {},
+    "puzzleProgress": {},
+    "discoveredClues": {},
+    "perspectivesSeen": {},
+    "truthEndingsSeen": {},
+    "player": {
+      "name": "林夏",
+      "nickname": "夏",
+      "avatar": "林",
+      "bg": "#5a2a4a",
+      "age": 24,
+      "pronoun": "她",
+      "answers": {}
+    },
+    "playerQuizDone": false,
+    "relationshipStages": {},
+    "dailyTasks": [
+      {
+        "id": "task_explore",
+        "name": "今日出行",
+        "desc": "前往一个新地点",
+        "reward": {
+          "coins": 40
+        },
+        "completed": false,
+        "day": 1
+      },
+      {
+        "id": "task_reply",
+        "name": "今日回复",
+        "desc": "回复任意一位男主的消息",
+        "reward": {
+          "coins": 30
+        },
+        "completed": false,
+        "day": 1
+      },
+      {
+        "id": "task_diary",
+        "name": "今日独白",
+        "desc": "写一段内心独白",
+        "reward": {
+          "coins": 25
+        },
+        "completed": false,
+        "day": 1
+      }
+    ],
+    "lastTaskDay": 1,
+    "taskStreak": 4,
+    "taskStreakClaimed": {},
+    "watchMode": false,
+    "watchStrategy": "balanced",
+    "affectionDetail": {
+      "shenyan": {
+        "closeness": 0,
+        "trust": 0,
+        "tension": 0
+      },
+      "luci": {
+        "closeness": 0,
+        "trust": 0,
+        "tension": 0
+      },
+      "jiangyu": {
+        "closeness": 0,
+        "trust": 0,
+        "tension": 0
+      }
+    },
+    "currentTheme": "default",
+    "currentIconTheme": "default",
+    "unlockedThemes": {
+      "default": true
+    },
+    "unlockedIconThemes": {
+      "default": true
+    },
+    "endingGallerySeen": {
+      "shenyan_good": true
+    },
+    "endingGalleryMeta": {},
+    "endingGalleryCounts": {},
+    "dateLastDone": {},
+    "dateHistory": [],
+    "nightmaresSeen": {},
+    "lastNightmareDay": 0,
+    "activeNightmare": null,
+    "showOptionHints": true,
+    "momentReplies": {},
+    "ngPlus": 0,
+    "appsUnlocked": {
+      "messages": true,
+      "phone": true,
+      "moments": true,
+      "album": true,
+      "music": true,
+      "notes": true,
+      "settings": true,
+      "saves": true,
+      "calendar": true
+    }
+  },
+  "time": "2025-06-01T12:34:56.000Z",
+  "note": "0.9.62 真实站点构造的兼容样件",
+  "label": "第12天 · 10:00",
+  "summary": {
+    "day": 12,
+    "clock": "10:00",
+    "dateLabel": "第12天",
+    "playerName": "林夏",
+    "route": "shenyan",
+    "routeLabel": "沈砚之",
+    "mood": "calm",
+    "ended": false,
+    "affection": {
+      "shenyan": 0,
+      "luci": 0,
+      "jiangyu": 0
+    }
+  },
+  "auto": false,
+  "manual": true,
+  "autoSeq": 0,
+  "ringSlot": null
+}
