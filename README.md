@@ -152,9 +152,9 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
-v0.9.87 目标侧接管（最新）：页面 load 主动 `reg.update()` + `sw.js?v=<版本>` + `updateViaCache:'none'`；新 SW activate 清旧 cache 并让 0.9.86+ 旧窗口导航到 `_sw_switch`。存量 0.9.86 会话首载到 0.9.87 用 3.1s，正常升级 0.9.62→0.9.87 异常 0 项。`TARGET SIDE | trigger page-load+update | sw-no-cache y | stale-1-refresh y | time 3.1`。GitHub Pages 的 `_headers` 不生效，实际 sw.js 仍 max-age=600，已用 600s 模拟验证。
+v0.9.87 缓存头实证（最新）：`HEADER PROOF | maxage 600 | sw-from-cache n | bypass y | verdict keep`。GitHub Pages 的 `sw.js` / `index.html` 实际仍是 `cache-control: max-age=600`，`_headers` 不生效；但 `updateViaCache:'none'` 下页面 load 的 `reg.update()` 会带 `max-age=0` 回源，fresh 与等待 601s 两档都拿到 304 网络校验，不是直接吃 600s 新鲜缓存。暂不迁移托管。存量测试（旧 0.9.87 SW → 合成 0.9.88，只 reload 一次）首刷仍 `v0.9.87`，最终自动切到 `v0.9.88`；自动导航等待 312.4s，属本地测试异常，不作为生产时延。
 
-👉 当前进度详情：[docs/20261206-0856-当前开发进度-豆包.md](docs/20261206-0856-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0856-下一步待实现-豆包.md) · [目标侧接管报告](docs/20261206-0856-目标侧接管-豆包.md) · [上一轮 SW 自愈](docs/20261206-0808-SW回滚一刷修复-豆包.md) · [部署清单](docs/部署清单.md)
+👉 当前进度详情：[docs/20261206-1050-GitHubPages缓存头实证-豆包.md](docs/20261206-1050-GitHubPages缓存头实证-豆包.md) · [目标侧接管报告](docs/20261206-0856-目标侧接管-豆包.md) · [当前进度](docs/20261206-0856-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0856-下一步待实现-豆包.md) · [部署清单](docs/部署清单.md)
 
 v0.9.86 SW 回滚一刷修复（上一轮）：`sw.js` 在导航后台发现网络版本低于当前 cache 版本时，清 `neon-heart-v*`、注销旧 SW、带 `_sw_rollback` 参数重载所有窗口；只处理低版本，正常升级不触发。实跑 `0.9.86 → 0.9.85`：`SW FIX | skip-waiting y | claim y | 1-refresh y | time 47 | upgrade-intact y`；首刷 25.6s 到 0.9.85，命令总耗时 47s；正常升级 0.9.62→0.9.86 异常 0 项。修复只对已安装修复版 0.9.86 SW 的会话保证一刷，旧 SW 存量用户仍可能首刷旧页。
 
