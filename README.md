@@ -68,6 +68,7 @@ npm run test:db:instabox -- --check # 只做前置检查：模式/工作区/正�
 > 按规定一律放到 Instabox 上：`npm run test:db:instabox`（只跑接口测试）或加 `-- all`。
 > 它测的是远端 main 分支的最新提交，所以要先提交并推送再运行；`--check` 会先断言正式源 main 与本地 HEAD 一致、运行时代码无未提交改动、CLI 存在、沙箱未冷却。
 > 认证用 `instabox login` 或环境变量 `INSTABOX_API_KEY`（密钥不写在仓库里）。
+> 每次跑完按 [docs/测试结果模板.md](docs/测试结果模板.md) 记录结果；没跑或前置检查未过写 `BLOCKED`，不要留空当作通过。
 
 > **推送前钩子**：`npm install` 之后，每次 `git push` 之前会自动执行不依赖浏览器、不依赖数据库的
 > 离线检查（约 47 秒，含翻译层测试与两项文字覆盖检查），未通过则中止推送。同一提交通过一次后，往多个远端连续推送不重复跑。
