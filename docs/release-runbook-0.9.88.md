@@ -2,24 +2,39 @@
 
 > **版本口径**：对外公告版本是 **0.9.88**；截至写稿仓库 `VERSION=0.9.87`，下面用 **0.9.87** 作为当前候选的实测输出。真发前若 bump 到 0.9.88，命令、期望版本和所有总行同步替换，不能一边 `VERSION=0.9.87` 一边按 0.9.88 验收。
 
-## 0. 总览
+## 总览
 
 | # | 步骤 | 预计 | 过关标志（看到这行才算过） |
 |---|---|---|---|
-| 1 | `release:gate` | **15s** | `RELEASE GATE OK \| version 0.9.87 \| files 77 \| precheck 10/10 \| verify 77/77 \| diff 9/9` |
+| 0 | `release:drift` | **6s** | `VERSION DRIFT \| local 0.9.87 \| preview 0.9.87 \| online 0.9.62 \| behind 25 \| state DRIFT`（exit 1 是预期） |
+| 1 | `release:gate` | **14s** | `RELEASE GATE OK \| version 0.9.87 \| files 77 \| precheck 10/10 \| verify 77/77 \| diff 9/9` |
 | 2 | `release:accept` | **6s** | `RELEASE ACCEPT OK \| version 0.9.87 \| smoke 6/6 \| base https://pixian5.github.io/game1/` |
-| 3 | `release:ready --base <正式站>` | **18s** | `RELEASE READY \| gate ok \| verdict low \| dryrun ok \| backup ok \| rollback-dry ok \| READY` |
+| 3 | `release:ready --base <正式站>` | **16s** | `RELEASE READY \| gate ok \| verdict low \| dryrun ok \| backup ok \| rollback-dry ok \| READY` |
 | 4 | `release:deploy -- --go` | **90s**（60–120s） | `RELEASE CHAIN \| steps 6 \| dryrun no \| abort-on-fail y \| rollback-auto y \| ready 0.9.87` |
 | 5 | 起 `post-release-watch.sh` | **1s** | 首行 `POST-RELEASE WATCH \| ... \| checks 60`，随后 `[001/060] ... result=PASS` |
 | 6 | 盯 30 分钟 | **1800s** | `POST-RELEASE WATCH SUMMARY \| pass 60/60 (100.0%) \| max_ttfb <n>ms \| failures 0` |
 | 7 | 收工复核 | **10s** | `VERSION=0.9.87` + `SMOKE OK 6/6 \| ... \| version 0.9.87` |
 | 8 | 回滚（条件） | **53s + 20s** | `ROLLBACK OK \| served 0.9.62 \| backup ...`，再验两条（见 §5） |
 
-正常收工：`15+6+18+90+1+1800+10 = 1940s ≈ 32m20s`，预算 **33 分钟**。走回滚另加约 **73s**，总预算约 **34 分钟**。
+正常收工：`6+14+6+16+90+1+1800+10 = 1943s ≈ 32m23s`，预算 **33 分钟**。走回滚另加约 **73s**，总预算约 **34 分钟**。
+
+## 0. 版本漂移（6s，只读）
+
+```bash
+npm run release:drift
+```
+
+**算过**（发前预期是“本地/预览领先线上”）：
+
+```text
+VERSION DRIFT | local 0.9.87 | preview 0.9.87 | online 0.9.62 | behind 25 | state DRIFT
+```
+
+`release:drift` 在 `state DRIFT` 时退出码 **1**，这是发前预期，不是失败。`tag none`、`仓库没有 git tag` 也是当前事实，不参与漂移判定。若 `local`/`preview` 不是 0.9.87、`local vs preview` 不是 0 patch，或 `online` 高于目标，才是异常。
 
 ## 1. 发前三条（逐条看总行）
 
-### 1.1 `release:gate`（15s）
+### 1.1 `release:gate`（14s）
 
 ```bash
 npm run release:gate
@@ -49,7 +64,7 @@ RELEASE ACCEPT OK | version 0.9.87 | smoke 6/6 | base https://pixian5.github.io/
 
 **不算过**：`SMOKE FAIL`、`SMOKE OK` 不是 6/6、版本不是 0.9.87、退出码非 0。立即停。
 
-### 1.3 `release:ready`（18s）
+### 1.3 `release:ready`（16s）
 
 ```bash
 npm run release:ready -- --base https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/
@@ -70,7 +85,7 @@ RELEASE VERDICT | risk low | add 5 | del 1 | bytes +0.33% | big 0 | go
 
 正式站此时仍是 0.9.62，`online VERSION 0.9.62` 是 **预期**，不是失败；`READY` 表示“可以发”，不表示“已经发”。
 
-**不算过**：`NOT READY`、`verdict` 不是 `low`、`backup fail`、`rollback-dry fail`、`online fail`。`release:ready` 会重新跑一遍 gate，18s 是包含这次重复门禁的实测值。
+**不算过**：`NOT READY`、`verdict` 不是 `low`、`backup fail`、`rollback-dry fail`、`online fail`。`release:ready` 会重新跑一遍 gate，16s 是包含这次重复门禁的实测值。
 
 ## 2. 发（约 90s）
 
@@ -211,4 +226,19 @@ npm run smoke -- --base https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/
 # 期望：SMOKE OK 6/6 | base https://.../ | version 0.9.87
 ```
 
-`RELEASE RUNBOOK | steps 8 | est-min 33 | rollback-at watch-redline-3 | path docs/release-runbook-0.9.88.md`
+## 7. 干跑记录（2026-12-06）
+
+| 命令 | 实测 | 结果 |
+|---|---|---|
+| `release:drift` | 6s | `state DRIFT`，exit 1（预期） |
+| `release:gate` | 14s | `RELEASE GATE OK ...`，exit 0 |
+| `release:accept` | 6s | `RELEASE ACCEPT OK ...`，exit 0 |
+| `release:ready --base <正式站>` | 16s | `RELEASE READY ... READY`，exit 0 |
+| `release:deploy -- --help` | <1s | 显示 `--go`/`--base`/`--preview`，exit 0 |
+| `release:deploy -- --rollback 0.9.62` | <1s | 只打印 `ROLLBACK PLAN`，exit 0 |
+
+本轮修正：gate 15s→14s、ready 18s→16s、补 drift 段和预期 exit 1；`cmds 6 / pass 6 / mismatch 3 / fixed 3`。
+
+`RELEASE RUNBOOK | steps 9 | est-min 33 | rollback-at watch-redline-3 | path docs/release-runbook-0.9.88.md`
+
+`RUNBOOK DRILL | cmds 6 | pass 6 | mismatch 3 | fixed 3 | path docs/release-runbook-0.9.88.md`
