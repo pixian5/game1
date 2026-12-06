@@ -6,7 +6,7 @@
  * 缓存版本号必须与根目录 VERSION 一致——check_version.js 会校验（CACHE_VERSION 行）。
  * 每次发版：VERSION +0.0.1 后同步修改这里的 CACHE_VERSION。
  */
-const CACHE_VERSION = 'neon-heart-v0.9.86';
+const CACHE_VERSION = 'neon-heart-v0.9.85';
 const CACHE_PREFIX = 'neon-heart-v';
 
 // 缓存名里的版本比较：只比较数字段，避免把非本项目 cache 误判成“更高版本”。
@@ -40,7 +40,7 @@ const PRECACHE = [
   './privacy-en.html',
   './manifest.json',
   './manifest-en.json',
-  './bundle.f8342641.js',
+  './bundle.5a444fdd.js',
   './chunks/life.js',
   './chunks/social.js',
   './chunks/gallery.js',
@@ -98,38 +98,6 @@ self.addEventListener('activate', event => {
   })());
 });
 
-// 回滚自愈：导航后台拿到的新 index 版本低于当前 SW 时，说明线上发生了回退。
-// 不能只靠“新 SW 的 activate”——旧 SW 会先用 stale-while-revalidate 返回旧 index，
-// 用户第一次刷新看到的仍是旧版。这里主动清掉本项目 cache、注销旧 SW，并让所有窗口
-// 重新导航一次；只处理“网络版本更低”，正常升级（更高）完全不受影响。
-let rollbackTriggered = false;
-async function reloadIfRolledBack(res) {
-  if(!res || !res.ok || rollbackTriggered) return false;
-  let text = '';
-  try {
-    text = await res.clone().text();
-  } catch (_) {
-    return false;
-  }
-  const match = text.match(/<meta\s+name=["']version["']\s+content=["']v?([^"']+)/i);
-  if(!match) return false;
-  const networkVersion = match[1].trim();
-  const ownVersion = CACHE_VERSION.slice(CACHE_PREFIX.length);
-  if(compareCacheVersion(networkVersion, ownVersion) >= 0) return false;
-
-  rollbackTriggered = true;
-  console.info('[SW] 检测到线上版本回退，自毁并重载：', ownVersion, '→', networkVersion);
-  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  const keys = await caches.keys();
-  await Promise.all(keys.filter(k => k.startsWith(CACHE_PREFIX)).map(k => caches.delete(k)));
-  await self.registration.unregister().catch(() => {});
-  await Promise.all(windows.map(client => {
-    if(typeof client.navigate !== 'function') return Promise.resolve();
-    return client.navigate(client.url).catch(() => {});
-  }));
-  return true;
-}
-
 self.addEventListener('fetch', event => {
   const req = event.request;
   if(req.method !== 'GET') return;
@@ -145,11 +113,8 @@ self.addEventListener('fetch', event => {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_VERSION);
       const cached = await cache.match('./index.html');
-      const network = fetch(req).then(async res => {
-        if(res && res.ok) {
-          const rolledBack = await reloadIfRolledBack(res);
-          if(!rolledBack) await cache.put('./index.html', res.clone());
-        }
+      const network = fetch(req).then(res => {
+        if(res && res.ok) cache.put('./index.html', res.clone());
         return res;
       });
       if(cached){
