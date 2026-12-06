@@ -152,9 +152,13 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（74 项�
 
 ## 当前开发进度
 
-v0.9.86 SW 回滚一刷修复（最新）：`sw.js` 在导航后台发现网络版本低于当前 cache 版本时，清 `neon-heart-v*`、注销旧 SW、带 `_sw_rollback` 参数重载所有窗口；只处理低版本，正常升级不触发。实跑 `0.9.86 → 0.9.85`：`SW FIX | skip-waiting y | claim y | 1-refresh y | time 47 | upgrade-intact y`；首刷 25.6s 到 0.9.85，命令总耗时 47s；正常升级 0.9.62→0.9.86 异常 0 项。修复只对已安装修复版 0.9.86 SW 的会话保证一刷，旧 SW 存量用户仍可能首刷旧页。
+v0.9.87 目标侧接管（最新）：页面 load 主动 `reg.update()` + `sw.js?v=<版本>` + `updateViaCache:'none'`；新 SW activate 清旧 cache 并让 0.9.86+ 旧窗口导航到 `_sw_switch`。存量 0.9.86 会话首载到 0.9.87 用 3.1s，正常升级 0.9.62→0.9.87 异常 0 项。`TARGET SIDE | trigger page-load+update | sw-no-cache y | stale-1-refresh y | time 3.1`。GitHub Pages 的 `_headers` 不生效，实际 sw.js 仍 max-age=600，已用 600s 模拟验证。
 
-👉 当前进度详情：[docs/20261206-0808-当前开发进度-豆包.md](docs/20261206-0808-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0808-下一步待实现-豆包.md) · [SW 修复报告](docs/20261206-0808-SW回滚一刷修复-豆包.md) · [上一轮回滚演练](docs/20261206-0700-回滚演练-豆包.md) · [部署清单](docs/部署清单.md)
+👉 当前进度详情：[docs/20261206-0856-当前开发进度-豆包.md](docs/20261206-0856-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0856-下一步待实现-豆包.md) · [目标侧接管报告](docs/20261206-0856-目标侧接管-豆包.md) · [上一轮 SW 自愈](docs/20261206-0808-SW回滚一刷修复-豆包.md) · [部署清单](docs/部署清单.md)
+
+v0.9.86 SW 回滚一刷修复（上一轮）：`sw.js` 在导航后台发现网络版本低于当前 cache 版本时，清 `neon-heart-v*`、注销旧 SW、带 `_sw_rollback` 参数重载所有窗口；只处理低版本，正常升级不触发。实跑 `0.9.86 → 0.9.85`：`SW FIX | skip-waiting y | claim y | 1-refresh y | time 47 | upgrade-intact y`；首刷 25.6s 到 0.9.85，命令总耗时 47s；正常升级 0.9.62→0.9.86 异常 0 项。修复只对已安装修复版 0.9.86 SW 的会话保证一刷，旧 SW 存量用户仍可能首刷旧页。
+
+👉 上一份进度详情：[docs/20261206-0808-当前开发进度-豆包.md](docs/20261206-0808-当前开发进度-豆包.md) · [下一步待实现](docs/20261206-0808-下一步待实现-豆包.md) · [SW 修复报告](docs/20261206-0808-SW回滚一刷修复-豆包.md) · [上一轮回滚演练](docs/20261206-0700-回滚演练-豆包.md) · [部署清单](docs/部署清单.md)
 
 v0.9.86 回滚演练（上一轮，工具链）：新增 `scripts/rollback-online.sh`，一条命令把 gh-pages 预览退到指定版本；在 `gh-pages` 当前 HEAD 上生成覆盖提交，非 force push。实跑 `0.9.86 → 0.9.85`：`ROLLBACK DRILL | method push | time 46 | sw-blocks y | verified y`；push 2.9s、health 26.4s、SW 首刷仍旧版、二次刷 33.2s、命令总耗时 46s。正式线上仍是 Instabox 0.9.62，不在本脚本范围；推送 main 后 CI 自动把预览恢复到 0.9.86（gh-pages 由 CI 更新到 0.9.86），发布链 drift 已对齐。
 

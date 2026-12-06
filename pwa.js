@@ -135,8 +135,19 @@
     inspectWaiting(reg);
   };
 
+  // v0.9.87：目标侧叫醒旧 SW。
+  // 注册 URL 带版本号，且 updateViaCache: 'none' 让浏览器更新检查绕过 HTTP 缓存；
+  // 页面每次 load 都主动 update 一次，不等浏览器默认 24 小时或本文件的每小时节流。
+  const swVersion = String(document.querySelector('meta[name="version"]')?.content || '').replace(/^v/, '').trim();
+  const swUrl = swVersion ? `sw.js?v=${encodeURIComponent(swVersion)}` : 'sw.js';
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').then(watchRegistration).catch(err => {
+    navigator.serviceWorker.register(swUrl, { scope: './', updateViaCache: 'none' }).then(reg => {
+      watchRegistration(reg);
+      markCheck();
+      return reg.update().catch(err => {
+        console.info('[PWA] 页面加载更新检查失败（不影响游玩）:', err && err.message ? err.message : err);
+      });
+    }).catch(err => {
       console.info('[PWA] Service Worker 注册失败（不影响游玩）:', err.message);
     });
   });
