@@ -14,6 +14,8 @@
  *   npm run release:backup:prune -- --target 0.9.62
  */
 import fs from 'node:fs';
+import os from 'node:os';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +25,10 @@ const REMOTE = '/data/neon-heart';
 const DATA = `${REMOTE}/data`;
 const BOX = process.env.INSTABOX_BOX || 'm_agqxoy6u363jxgfufg2onqxbm4';
 const SDK_PATH = process.env.INSTABOX_SDK || '/home/user/instabox-cli/node_modules/@insforge/instabox-sdk';
+const REQUIRED_KEEP = 'site-backup-before-v0.9.87-20261206153909.tgz';
+const REQUIRED_ARCHIVE = 'backup-archive-20261206.tar';
+const REQUIRED_MANIFEST = 'backup-archive-20261206.sha256';
+const REQUIRED_FILES = [REQUIRED_KEEP, REQUIRED_ARCHIVE, REQUIRED_MANIFEST];
 
 function sh(value) {
   return `'${String(value).replace(/'/g, `'\\''`)}'`;
@@ -31,25 +37,28 @@ function sh(value) {
 function parseArgs(argv) {
   let go = false;
   let target = '';
+  let selfTest = false;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--go') go = true;
     else if (arg === '--dry-run') go = false;
+    else if (arg === '--self-test') selfTest = true;
     else if (arg === '--target') {
       target = argv[i + 1] || '';
       i += 1;
     } else if (arg.startsWith('--target=')) {
       target = arg.slice('--target='.length);
     } else if (arg === '--help' || arg === '-h') {
-      console.log('用法：npm run release:backup:prune [-- --target <版本>] [--go]');
+      console.log('用法：npm run release:backup:prune [-- --target <版本>] [--go] [--self-test]');
       console.log('默认 dry：只读扫描并列候选；--go 才真删，引用拦截或保留守卫不过会拒绝。');
+      console.log('--self-test：用假目录验证 3 个必留文件断言与 0.9.62 待删拦截，不连箱子。');
       process.exit(0);
     } else {
       throw new Error(`未知参数：${arg}`);
     }
   }
   if (target && !/^\d+\.\d+\.\d+$/.test(target)) throw new Error(`--target 版本非法：${target}`);
-  return { go, target };
+  return { go, target, selfTest };
 }
 
 function resolveApiKey() {
@@ -101,6 +110,7 @@ printf 'ONLINE|%s\\n' "$(cat ${sh(`${REMOTE}/VERSION`)} 2>/dev/null | tr -d '\\r
 for f in site-backup-before-v*.tgz; do
   [ -e "$f" ] || continue
   size=$(stat -c %s "$f")
+  sha=$(sha256sum "$f" | awk '{print $1}')
   mtime=$(TZ=Asia/Shanghai date -d "@$(stat -c %Y "$f")" '+%Y-%m-%d %H:%M:%S')
   gz=bad
   if gzip -t "$f" >/dev/null 2>&1; then gz=ok; fi
@@ -122,7 +132,7 @@ for f in site-backup-before-v*.tgz; do
   sitemap=$(printf '%s\\n' "$list" | grep -cE '(^|/)sitemap\\.xml$' || true)
   nested=$(printf '%s\\n' "$list" | grep -cE '^neon-heart/' || true)
   secret=$(printf '%s\\n' "$list" | grep -cE '(^|/)\\.backup/|(^|/)\\.backup-recipient$|(^|/)\\.backup-notify$|(^|/)id_ed25519' || true)
-  printf 'ROW|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\\n' "$PWD/$f" "$ver" "$mtime" "$size" "$entries" "$gz" "$tarok" "$server" "$index" "$assets" "$privacy" "$sitemap" "$nested" "$secret"
+  printf 'ROW|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\\n' "$PWD/$f" "$ver" "$mtime" "$size" "$entries" "$gz" "$tarok" "$server" "$index" "$assets" "$privacy" "$sitemap" "$nested" "$secret" "$sha"
 done`;
 }
 
@@ -177,6 +187,68 @@ function checkReferences(candidateNames) {
   return { blocking, docInfo, files: files.length };
 }
 
+
+function checkLocalRequiredFiles(dir, names = REQUIRED_FILES) {
+  const missing = [];
+  for (const name of names) {
+    try {
+      const st = fs.statSync(path.join(dir, name));
+      if (!st.isFile() || st.size === 0) missing.push(name);
+    } catch (_) {
+      missing.push(name);
+    }
+  }
+  return { ok: missing.length === 0, missing };
+}
+
+function keepGuardDecision({ candidates, requiredKeep = REQUIRED_KEEP, keepSha = '' }) {
+  const hits = candidates.filter(row => row.name === requiredKeep || (keepSha && row.sha === keepSha));
+  return { ok: hits.length === 0, hits };
+}
+
+function assertRequiredFiles(remote) {
+  const files = REQUIRED_FILES.map(sh).join(' ');
+  return remote(`cd ${sh(DATA)} || exit 1; for f in ${files}; do test -s "$f" || { echo "MISSING|$f"; exit 3; }; done; echo "KEEP GUARD FILES OK"`);
+}
+
+function fileSha(file) {
+  return createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+}
+
+function runSelfTest() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prune-keep-guard-'));
+  try {
+    for (const name of REQUIRED_FILES) fs.writeFileSync(path.join(dir, name), 'x');
+    fs.writeFileSync(path.join(dir, 'copy-of-062.tgz'), 'x');
+    const present = checkLocalRequiredFiles(dir);
+    const keepSha = fileSha(path.join(dir, REQUIRED_KEEP));
+    const copySha = fileSha(path.join(dir, 'copy-of-062.tgz'));
+
+    // 场景 1：缺 0.9.62 全量，必须拒绝。
+    fs.rmSync(path.join(dir, REQUIRED_KEEP));
+    const missing = checkLocalRequiredFiles(dir);
+    fs.writeFileSync(path.join(dir, REQUIRED_KEEP), 'x');
+
+    // 场景 2：待删列表出现 0.9.62 文件名，或换名但 SHA 相同，都必须 abort。
+    const nameHits = keepGuardDecision({
+      candidates: [{ name: REQUIRED_KEEP, sha: 'other-sha' }],
+      keepSha,
+    }).hits;
+    const shaHits = keepGuardDecision({
+      candidates: [{ name: 'copy-of-062.tgz', sha: copySha }],
+      keepSha,
+    }).hits;
+    const pass = present.ok && !missing.ok && nameHits.length === 1 && shaHits.length === 1;
+    console.log(`KEEP GUARD | required 3 | assert ${present.ok ? 'y' : 'n'} | abort-on-062 ${nameHits.length === 1 && shaHits.length === 1 ? 'y' : 'n'} | selftest ${pass ? '2/2' : '1/2'}`);
+    if (!pass) {
+      console.error(`SELFTEST DETAIL | present ${present.ok ? 'y' : 'n'} | missing ${missing.ok ? 'y' : 'n'} | nameHits ${nameHits.length} | shaHits ${shaHits.length}`);
+      process.exitCode = 2;
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 function main() {
   let options;
   try {
@@ -184,6 +256,10 @@ function main() {
   } catch (error) {
     console.error(`\n✗ PRUNE FAIL: ${error.message || error}`);
     process.exit(2);
+  }
+  if (options.selfTest) {
+    runSelfTest();
+    return;
   }
   run(options).catch(error => {
     console.error(`\n✗ PRUNE FAIL: ${error.message || error}`);
@@ -194,6 +270,14 @@ function main() {
 async function run(options) {
   const sb = await connectSandbox();
   const remote = makeRemote(sb);
+
+  // 前置断言：3 个必留文件必须都存在且非空；缺一个就直接拒绝，不进入扫描/删除。
+  const requiredFiles = await assertRequiredFiles(remote);
+  if (requiredFiles.code !== 0) {
+    console.log('KEEP GUARD | required 3 | assert n | abort-on-062 n | selftest n/a');
+    throw new Error(`KEEP GUARD 未通过：${requiredFiles.output}`);
+  }
+
   const scan = await remote(scanScript());
   if (scan.code !== 0) throw new Error(`远程扫描失败：${scan.output}`);
   const online = (scan.output.match(/^ONLINE\|(.+)$/m) || [])[1] || '';
@@ -207,7 +291,7 @@ async function run(options) {
         file: p[1], name: path.posix.basename(p[1]), version: p[2], mtime: p[3],
         size: Number(p[4]), entries: Number(p[5]), gz: p[6], tarok: p[7],
         server: Number(p[8]), index: Number(p[9]), assets: Number(p[10]),
-        privacy: Number(p[11]), sitemap: Number(p[12]), nested: Number(p[13]), secret: Number(p[14]),
+        privacy: Number(p[11]), sitemap: Number(p[12]), nested: Number(p[13]), secret: Number(p[14]), sha: p[15],
       };
     })
     .map(row => ({ ...row, cls: classify(row) }));
@@ -223,7 +307,27 @@ async function run(options) {
     const check = await remote(`test -f ${sh(row.file)} && { tar -xOf ${sh(row.file)} ./VERSION 2>/dev/null || tar -xOf ${sh(row.file)} VERSION 2>/dev/null; } | tr -d '\\r\\n'`);
     return check.code === 0 && check.output.trim() === target;
   }))).every(Boolean);
-  const keepGuard = keep.length > 0 && overlap === 0 && keepReadable;
+
+  // 硬保护：0.9.62 全量必须在，且待删列表不能出现它的文件名或同 SHA 的副本。
+  const requiredKeepRow = rows.find(row => row.name === REQUIRED_KEEP);
+  const requiredKeepSha = requiredKeepRow?.sha || '';
+  const requiredKeepOk = Boolean(
+    requiredKeepRow &&
+    requiredKeepRow.cls === 'full' &&
+    requiredKeepRow.version === '0.9.62' &&
+    requiredKeepRow.nested === 0 &&
+    requiredKeepRow.index > 0 &&
+    requiredKeepRow.privacy > 0 &&
+    requiredKeepRow.sitemap > 0 &&
+    requiredKeepSha,
+  );
+  const abortHits = keepGuardDecision({ candidates, requiredKeep: REQUIRED_KEEP, keepSha: requiredKeepSha }).hits;
+  const assertOk = requiredFiles.code === 0 && requiredKeepOk;
+  console.log(`KEEP GUARD | required 3 | assert ${assertOk ? 'y' : 'n'} | abort-on-062 ${abortHits.length === 0 ? 'y' : 'n'} | selftest n/a`);
+  if (!assertOk) throw new Error(`KEEP GUARD 未通过：3 个必留文件不全或 0.9.62 全量不可用 | files ${requiredFiles.code} | row ${requiredKeepRow ? `${requiredKeepRow.name}|v${requiredKeepRow.version}|${requiredKeepRow.cls}|nested${requiredKeepRow.nested}|idx${requiredKeepRow.index}|priv${requiredKeepRow.privacy}|site${requiredKeepRow.sitemap}|sha${requiredKeepSha.slice(0, 12)}` : 'none'}`);
+  if (abortHits.length > 0) throw new Error(`ABORT：待删列表含 0.9.62 全量（${abortHits.map(h => h.name).join(', ')}）`);
+
+  const keepGuard = assertOk && abortHits.length === 0 && keep.length > 0 && overlap === 0 && keepReadable;
   const bytesFree = candidates.reduce((sum, row) => sum + row.size, 0);
 
   console.log(`PRUNE SCAN | backups ${rows.length} | online ${online || '?'} | target ${target} | keep ${keep.length} | candidates ${candidates.length}`);
