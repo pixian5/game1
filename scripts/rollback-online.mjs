@@ -172,12 +172,35 @@ async function warmPreview(browser, base) {
   return { context, page, preState: state };
 }
 
+async function fetchVersion(base, target, timeoutMs = 120000) {
+  // 0.9.62 等早期产物没有 health.json，用静态 /VERSION 作为回滚完成的判据。
+  const start = Date.now();
+  let last = '';
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const res = await fetch(`${base}VERSION?ts=${Date.now()}`, { cache: 'no-store' });
+      const body = (await res.text()).trim();
+      last = body;
+      if (res.ok && body === target) {
+        return { sec: (Date.now() - start) / 1000, json: { version: body, source: 'VERSION' } };
+      }
+    } catch (_) { /* Pages 构建中 */ }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  fail(`等待 VERSION=${target} 超时；最后响应：${String(last).slice(0, 200)}`);
+}
+
 async function fetchHealth(base, target, timeoutMs = 240000) {
   const start = Date.now();
   let last = '';
   while (Date.now() - start < timeoutMs) {
     try {
       const res = await fetch(`${base}health.json?ts=${Date.now()}`, { cache: 'no-store' });
+      if (res.status === 404) {
+        log('ROLLBACK HEALTH | health.json 404（旧版产物无此文件），改用 VERSION 判定');
+        const version = await fetchVersion(base, target);
+        return { sec: version.sec, json: { ...version.json, source: 'VERSION' } };
+      }
       const body = await res.text();
       last = body;
       const json = JSON.parse(body);
@@ -290,7 +313,7 @@ async function main() {
     const health = await fetchHealth(base, target);
     const healthSec = (Date.now() - pushStart) / 1000;
     const index = await checkIndex(base, target);
-    log(`ROLLBACK DEPLOY | health ${health.json.version} | index ${index.version || '?'} | ${healthSec.toFixed(1)}s`);
+    log(`ROLLBACK DEPLOY | ${health.json.source === 'VERSION' ? 'VERSION' : 'health'} ${health.json.version} | index ${index.version || '?'} | ${healthSec.toFixed(1)}s`);
 
     const sw = await checkSwAfterRollback(browser, warm, base, target, pushStart);
     const cold = await coldCheck(browser, base, target);
