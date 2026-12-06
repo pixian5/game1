@@ -6,8 +6,10 @@
  * 缓存版本号必须与根目录 VERSION 一致——check_version.js 会校验（CACHE_VERSION 行）。
  * 每次发版：VERSION +0.0.1 后同步修改这里的 CACHE_VERSION。
  */
-const CACHE_VERSION = 'neon-heart-v0.9.86';
+const CACHE_VERSION = 'neon-heart-v0.9.87';
 const CACHE_PREFIX = 'neon-heart-v';
+// 目标侧迁移窗口：只接管 0.9.86 及之后的旧 SW，避免把老版本 0.9.62 的升级路径也强制重载。
+const TARGET_SIDE_MIN = '0.9.86';
 
 // 缓存名里的版本比较：只比较数字段，避免把非本项目 cache 误判成“更高版本”。
 function compareCacheVersion(a, b) {
@@ -32,6 +34,32 @@ function higherVersionCaches(keys) {
   });
 }
 
+// 目标侧接管：新 SW 激活时若看到更早版本的 cache，说明当前页面可能还停在旧版。
+// 旧 SW 没有自毁逻辑时，必须由新 SW 主动把窗口导航到当前版本；否则用户首刷仍是旧页。
+function lowerVersionCaches(keys) {
+  const own = CACHE_VERSION.slice(CACHE_PREFIX.length);
+  return keys.filter(key => {
+    if(!key.startsWith(CACHE_PREFIX) || key === CACHE_VERSION) return false;
+    return compareCacheVersion(key.slice(CACHE_PREFIX.length), own) < 0;
+  });
+}
+
+let switchTriggered = false;
+async function switchClients(reason) {
+  if(switchTriggered) return;
+  switchTriggered = true;
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const version = CACHE_VERSION.slice(CACHE_PREFIX.length);
+  console.info('[SW] 目标侧接管，重载窗口：', reason, '→', version);
+  await Promise.all(windows.map(client => {
+    if(typeof client.navigate !== 'function') return Promise.resolve();
+    const url = new URL(client.url);
+    // 加一次性 query，绕过 index.html 的 HTTP 缓存，确保拿到新版本 HTML。
+    url.searchParams.set('_sw_switch', version);
+    return client.navigate(url.toString()).catch(() => {});
+  }));
+}
+
 // 预缓存核心资源（与 index.html 的脚本清单保持一致）
 const PRECACHE = [
   './',
@@ -40,7 +68,7 @@ const PRECACHE = [
   './privacy-en.html',
   './manifest.json',
   './manifest-en.json',
-  './bundle.f8342641.js',
+  './bundle.77c61e10.js',
   './chunks/life.js',
   './chunks/social.js',
   './chunks/gallery.js',
@@ -95,6 +123,18 @@ self.addEventListener('activate', event => {
     // 清理所有非当前版本的 cache（包括更高版本和更早版本）。
     await Promise.all(keys.filter(k => k !== CACHE_VERSION).map(k => caches.delete(k)));
     await self.clients.claim();
+
+    // 目标侧接管：
+    // - higher：回滚到更早版本，旧 SW 可能没有自毁逻辑；
+    // - lower：正常升级，旧页面可能由旧 SW 的 stale-while-revalidate 返回。
+    // 两种情况都主动导航一次；只在 activate 时发生，不会每次访问都重下全套。
+    const lower = lowerVersionCaches(keys).filter(key => {
+      const version = key.slice(CACHE_PREFIX.length);
+      return compareCacheVersion(version, TARGET_SIDE_MIN) >= 0;
+    });
+    if(higher.length || lower.length) {
+      await switchClients([...higher, ...lower].join(', '));
+    }
   })());
 });
 
