@@ -2,7 +2,7 @@
   "service": "neon-static",
   "mode": "static",
   "version": "0.9.87",
-  "git_commit_short": "6cf752b",
-  "built_at": "2026-12-06T20:17:32.640Z",
+  "git_commit_short": "d914b98",
+  "built_at": "2026-12-06T21:30:15.010Z",
   "cache_hint": "no-store"
 }
