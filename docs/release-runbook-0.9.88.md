@@ -272,7 +272,7 @@ npm run smoke -- --base https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/
 - **扫描命中**：15:48 起 `release:rollback` 的 dry 直接列备份；实测 `ROLLBACK SCAN | backups 51 | scanned 51 | target 0.9.62`，`ROLLBACK PICK` 第一候选即这份新备份，理由 `newest-and-version-match`。
 - `DRYRUN SHOW | listed 51 | pick site-backup-before-v0.9.87-20261206153909.tgz | zero-side-effect y`；`online-before 0.9.62 / online-after 0.9.62`；`--go` **未执行**，本轮不改线上。
 - 历史 0.9.30–0.9.62 的备份仍是 4–14 条目 thin 备份；最后一份历史全量是 `site-backup-before-v0.9.29-20261202-073327.tgz`（内容 0.9.28，91 条目）。
-- 4 份旧备份无 `VERSION` 文件（目标 0.9.25–0.9.28），按版本扫描仍无法命中。
+- 4 份嵌套备份（目标 0.9.25–0.9.28）的 `VERSION` 在 `neon-heart/VERSION`，实际内容 0.9.24–0.9.27；当前扫描只读根 `VERSION`，检测不到，且 `neon-heart/` 嵌套布局与 `rollbackGo` 不兼容。
 - 前一个版本 0.9.61 有 1 份：`site-backup-before-v0.9.62-20261204062533.tgz`，332,603 B，14 条目，`VERSION=0.9.61`；仍是 thin，不含 server/assets。
 - 发 0.9.87 时发布链还会生成自己的上传前备份；真发后需重跑本审计，确认新备份仍为全量后再收工。
 
@@ -318,10 +318,10 @@ npm run smoke -- --base https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/
 | 38 | `site-backup-before-v0.9.31-20261202-093352.tgz` | `0.9.30` | 2026-12-02 17:33:53 | 359,065 | 4 | ok |
 | 39 | `site-backup-before-v0.9.30-20261202-082826.tgz` | `0.9.29` | 2026-12-02 16:28:26 | 359,067 | 4 | ok |
 | 40 | `site-backup-before-v0.9.29-20261202-073327.tgz` | `0.9.28` | 2026-12-02 15:33:28 | 3,381,866 | 91 | ok |
-| 41 | `site-backup-before-v0.9.28-20261202-055751.tgz` | `无 VERSION` | 2026-12-02 13:57:51 | 3,383,254 | 95 | ok |
-| 42 | `site-backup-before-v0.9.27-20261202-043750.tgz` | `无 VERSION` | 2026-12-02 12:37:50 | 3,380,270 | 95 | ok |
-| 43 | `site-backup-before-v0.9.26-20261202-040459.tgz` | `无 VERSION` | 2026-12-02 12:05:00 | 3,377,726 | 95 | ok |
-| 44 | `site-backup-before-v0.9.25-20261201-163318.tgz` | `无 VERSION` | 2026-12-02 00:33:18 | 3,373,546 | 95 | ok |
+| 41 | `site-backup-before-v0.9.28-20261202-055751.tgz` | `0.9.27` | 2026-12-02 13:57:51 | 3,383,254 | 95 | ok |
+| 42 | `site-backup-before-v0.9.27-20261202-043750.tgz` | `0.9.26` | 2026-12-02 12:37:50 | 3,380,270 | 95 | ok |
+| 43 | `site-backup-before-v0.9.26-20261202-040459.tgz` | `0.9.25` | 2026-12-02 12:05:00 | 3,377,726 | 95 | ok |
+| 44 | `site-backup-before-v0.9.25-20261201-163318.tgz` | `0.9.24` | 2026-12-02 00:33:18 | 3,373,546 | 95 | ok |
 | 45 | `site-backup-before-v0.9.19-20261128-170553.tgz` | `0.9.18` | 2026-11-29 01:05:55 | 3,338,126 | 88 | ok |
 | 46 | `site-backup-before-v0.9.18-20261128-160153.tgz` | `0.9.17` | 2026-11-29 00:01:55 | 3,336,936 | 88 | ok |
 | 47 | `site-backup-before-v0.9.17-20261128-150058.tgz` | `0.9.16` | 2026-11-28 23:00:59 | 3,336,241 | 88 | ok |
@@ -333,3 +333,13 @@ npm run smoke -- --base https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/
 判定：新增前 `BACKUP AUDIT | backups 50 | has-prev y | oldest 2026-11-28 | dry-ok n`；新增后 `FULL BACKUP | files 82 | bytes 3334611 | verify pass | path /data/neon-heart/data/site-backup-before-v0.9.87-20261206153909.tgz`。
 
 `RUNBOOK DRILL | cmds 6 | pass 6 | mismatch 3 | fixed 3 | path docs/release-runbook-0.9.88.md`
+
+
+## 附录 B：51 份备份分类与处置（2026-12-06 16:31，只读）
+
+`BACKUP TRIAGE | full 13 | thin 38 | bad 0 | keep 1 | free-mb 54.5`
+
+- 51 份合计 **57,842,103 B**；full 13 份 **43,562,712 B**，thin 38 份 **14,279,391 B**，bad 0。
+- **真能恢复 0.9.62 的只有 1 份**：`site-backup-before-v0.9.87-20261206153909.tgz`（full/root 布局/94 条目/3,334,611 B）。
+- **必须留 1 份，可删 50 份**；释放 **54.51 MB**。4 份嵌套全量含 `.backup/id_ed25519` 私钥，优先处理但删前先确认密钥已不被现用脚本引用。
+- 完整 51 行清单（文件名/VERSION/时间/大小/条目/类/0.9.62 可恢复/备注）：[20261206-1631-BACKUP-TRIAGE-51份备份处置清单-豆包.md](20261206-1631-BACKUP-TRIAGE-51份备份处置清单-豆包.md)。
