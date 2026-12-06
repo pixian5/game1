@@ -1,5 +1,5 @@
 User-agent: *
 Allow: /
-Disallow: /api/collect-error
+Disallow: /collect-error
 
-Sitemap: https://neon.sbbz.tech/sitemap.xml
+Sitemap: https://oh.sbbz.tech:9443/sitemap.xml

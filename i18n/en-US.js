@@ -551,8 +551,6 @@
     '账号与云存档': 'Account & Cloud Saves',
     '正在连接账号服务…': 'Connecting to account service…',
     '账号服务暂时不可用，本地存档不受影响；稍后会自动重试。': 'Account service is temporarily unavailable. Local saves are unaffected; retrying later.',
-    '账号服务未启用': 'Account service is not enabled',
-    '当前为纯静态部署，账号与云存档未启用；本地存档不受影响。': 'This is a static-only deployment. Accounts and cloud saves are not enabled; local saves are unaffected.',
     '重新连接': 'Reconnect',
     '账号已创建。下面是你的找回码，只显示这一次，请抄写或截图保存。': 'Account created. This is your recovery code — shown only once. Copy or screenshot it now.',
     '复制找回码': 'Copy recovery code',
