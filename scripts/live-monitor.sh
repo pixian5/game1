@@ -125,6 +125,16 @@ ln -sfn "$STATE_DIR" "$ROOT/.runtime/monitor/current"
 
 log() { printf '%s | %s\n' "$(date '+%F %T %z')" "$*"; }
 
+# 运行目录轮转：只保留最近 MONITOR_KEEP_RUNS 个（默认 30）。
+# 轮转脚本自己保护 current/running/新目录和演练证据；失败不阻塞监控。
+PRUNE_SCRIPT="$ROOT/scripts/prune-live-monitor-runs.sh"
+if [ -f "$PRUNE_SCRIPT" ]; then
+  PRUNE_KEEP="${MONITOR_KEEP_RUNS:-30}"
+  if ! bash "$PRUNE_SCRIPT" --apply --quiet --keep "$PRUNE_KEEP" >> "$LOG" 2>&1; then
+    log "PRUNE | 运行目录轮转失败，保留现有目录 | keep $PRUNE_KEEP"
+  fi
+fi
+
 CHECKS=0
 PASSES=0
 FAILS=0
