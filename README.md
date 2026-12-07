@@ -122,6 +122,7 @@ scripts/online-smoke.sh --slow # 线上同源 5 步冒烟：首页/开始/存档
 scripts/post-release-watch.sh --dry-run --base https://pixian5.github.io/game1/ # 发后监控判定演练：6 次短窗口，不跑 30 分钟
 scripts/post-release-watch.sh --base https://... --version 0.9.88 # 真发后 30 分钟监控：每 30s×60；连续 3 次失败打印回滚建议并 exit 2
 .runtime/bin/release-watchdog.sh --version <v> --prev <旧版> --head <sha> # 长窗口看门狗：唤醒/等待/发布/验收/监控，日志与状态固定写 .runtime/releases/（不进仓库）
+bash scripts/live-monitor.sh --version <v> --interval 300 # 持续监控：每 5 分钟探活首页/VERSION/入口/CSS/health，连续 3 次失败 Bark 告警，日志写 .runtime/monitor/
 # 自动发布：push main 且 VERSION 领先线上时，deploy-precheck 的 release job 末尾自动跑 release:deploy --go（同版本跳过，线上更高拒绝）
 .runtime/bin/instabox-wake.mjs # 只唤醒正式箱并读远端 VERSION，不发布；冷却期返回 3
 npm run release:deploy             # 一键发布链 dry-run：drift → gate → accept → upload 计划 → UI 冒烟 → rollback armed
