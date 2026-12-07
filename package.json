@@ -115,7 +115,8 @@
     "release:backup:prune:test": "node tools/backup-prune.mjs --self-test",
     "test:monitor-recovery": "bash scripts/test-live-monitor-recovery.sh",
     "test:monitor-version": "bash scripts/test-live-monitor-version.sh",
-    "test:monitor-inheritance": "bash scripts/test-live-monitor-inheritance.sh"
+    "test:monitor-inheritance": "bash scripts/test-live-monitor-inheritance.sh",
+    "test:monitor-selfheal": "bash scripts/test-live-monitor-selfheal.sh"
   },
   "devDependencies": {
     "@playwright/test": "^1.52.0",

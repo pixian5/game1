@@ -1,0 +1,322 @@
+#!/usr/bin/env bash
+# ===== 持续监控自愈 =====
+# 幂等确保两件事：
+#   1. /opt/gem/supervisord/ 下的 monitor + selfheal 配置存在且与仓库模板一致；
+#   2. supervisor 里的 neon-heart-live-monitor 与 neon-heart-monitor-selfheal 处于运行态。
+#
+# 触发点（平台没有可持久化的开机钩子）：
+#   - ~/.bashrc（人工开 shell）
+#   - AGENTS.md 会话开局命令（agent 会话）
+#   - 自身 --daemon 循环（supervisor 托管，每 60 秒一轮）
+#
+# 用法：
+#   bash scripts/ensure-live-monitor.sh            # 单次检查/修复
+#   bash scripts/ensure-live-monitor.sh --daemon   # 常驻循环，给 supervisor 用
+#   bash scripts/ensure-live-monitor.sh --quiet    # 少打屏
+set -uo pipefail
+LC_ALL=C
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SUPERVISORD_CONF="/opt/gem/supervisord.conf"
+SUPERVISORD_DIR="/opt/gem/supervisord"
+MON_SRC="$ROOT/deploy/supervisor/neon-heart-live-monitor.conf"
+SELF_SRC="$ROOT/deploy/supervisor/neon-heart-monitor-selfheal.conf"
+MON_DST="$SUPERVISORD_DIR/neon-heart-live-monitor.conf"
+SELF_DST="$SUPERVISORD_DIR/neon-heart-monitor-selfheal.conf"
+MON_SERVICE="neon-heart-live-monitor"
+SELF_SERVICE="neon-heart-monitor-selfheal"
+RUNTIME_DIR="$ROOT/.runtime/monitor"
+LOG="$RUNTIME_DIR/selfheal.log"
+PAUSE="$RUNTIME_DIR/selfheal.disabled"
+LOCK="$RUNTIME_DIR/selfheal.lock"
+MON_LOCK="$RUNTIME_DIR/live-monitor.lock"
+INTERVAL="${MONITOR_SELFHEAL_INTERVAL:-60}"
+# 防止环境变量写错导致 0 秒忙循环或 sleep 报错。
+case "$INTERVAL" in
+  ''|*[!0-9]*) INTERVAL=60 ;;
+esac
+[ "$INTERVAL" -ge 5 ] || INTERVAL=5
+
+MODE="once"
+QUIET=0
+SKIP_SELFHEAL=0
+FORCE=0
+
+for arg in "$@"; do
+  case "$arg" in
+    --daemon) MODE="daemon" ;;
+    --quiet) QUIET=1 ;;
+    --once) MODE="once" ;;
+    --skip-selfheal) SKIP_SELFHEAL=1 ;;
+    --force) FORCE=1 ;;
+    -h|--help)
+      sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
+    *)
+      echo "未知参数：$arg" >&2
+      exit 2
+      ;;
+  esac
+done
+
+mkdir -p "$RUNTIME_DIR"
+
+log() {
+  local line
+  line="$(date '+%F %T %z') | [$$] | $*"
+  printf '%s\n' "$line" >> "$LOG"
+  [ "$QUIET" -eq 1 ] || printf '%s\n' "$line"
+}
+
+# 日志超过 200KB 轮转一次，避免常驻循环把磁盘写满。
+rotate_log() {
+  [ -f "$LOG" ] || return 0
+  [ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt 204800 ] || return 0
+  mv -f "$LOG" "$LOG.1"
+}
+
+# 兼容 root 与普通 user；supervisor 里以 user 运行，需要 sudo -n。
+SUDO=()
+if [ "$(id -u)" -ne 0 ]; then
+  SUDO=(sudo -n)
+fi
+
+# 单次安装/启动过程加非阻塞锁。/home/user 是 FUSE 卷，flock 只能用 -n，
+# 等待模式实测会卡在 fuse_setlk 的 D 状态。
+acquire_lock() {
+  exec 8>"$LOCK"
+  if ! flock -n 8; then
+    return 1
+  fi
+  return 0
+}
+
+release_lock() {
+  exec 8>&-
+}
+
+INSTALL_CHANGED=0
+
+install_one() {
+  local src="$1" dst="$2"
+  [ -f "$src" ] || { log "ERROR | 缺少模板 $src"; return 1; }
+  if cmp -s "$src" "$dst" 2>/dev/null; then
+    return 0
+  fi
+  if ! "${SUDO[@]}" install -m 0644 "$src" "$dst"; then
+    log "ERROR | 安装失败 $dst"
+    return 1
+  fi
+  INSTALL_CHANGED=1
+  log "INSTALL | $(basename "$dst")"
+  return 0
+}
+
+reload_supervisor() {
+  if ! "${SUDO[@]}" supervisorctl -c "$SUPERVISORD_CONF" reread >/dev/null 2>&1; then
+    log "ERROR | supervisorctl reread 失败"
+    return 1
+  fi
+  # update 可能因为进程已存在返回非零；以最终 status 为准，不在这里硬失败。
+  "${SUDO[@]}" supervisorctl -c "$SUPERVISORD_CONF" update >/dev/null 2>&1 || true
+  return 0
+}
+
+service_status() {
+  "${SUDO[@]}" supervisorctl -c "$SUPERVISORD_CONF" status "$1" 2>&1 || true
+}
+
+# FUSE 上偶发进程已死但 flock 仍被旧 inode 占住；只有确认没有可见持有者时才换锁。
+lock_is_held() {
+  flock -n "$MON_LOCK" -c ':' >/dev/null 2>&1
+  # 成功拿到锁返回 0；拿不到返回非 0。
+  [ $? -ne 0 ]
+}
+
+lock_visible_owner() {
+  local f t pid
+  for f in /proc/[0-9]*/fd/*; do
+    t="$(readlink "$f" 2>/dev/null)" || continue
+    [ "$t" = "$MON_LOCK" ] || continue
+    pid="${f#/proc/}"; pid="${pid%%/*}"
+    [ "$pid" = "$$" ] && continue
+    return 0
+  done
+  return 1
+}
+
+reset_stale_monitor_lock() {
+  [ -f "$MON_LOCK" ] || return 0
+  lock_is_held || return 0
+  if lock_visible_owner; then
+    log "WARN | monitor 锁有可见持有者，不重置"
+    return 1
+  fi
+  if pgrep -f "$ROOT/scripts/live-monitor.sh" >/dev/null 2>&1; then
+    log "WARN | 仍有可见 live-monitor 进程，不重置锁"
+    return 1
+  fi
+  local stale="$MON_LOCK.stale-$(date +%Y%m%d-%H%M%S)"
+  mv -f "$MON_LOCK" "$stale" || return 1
+  : > "$MON_LOCK"
+  log "LOCK RESET | 旧锁无可见持有者，已移到 $(basename "$stale")"
+  return 0
+}
+
+# supervisorctl pid 输出 0 表示没有进程；非 0 时再看 /proc，防止状态过渡期误拉起。
+service_pid() {
+  "${SUDO[@]}" supervisorctl -c "$SUPERVISORD_CONF" pid "$1" 2>/dev/null | tr -dc '0-9'
+}
+
+# supervisor 的 STARTING/BACKOFF 有短暂过渡；update 后立刻查可能拿到旧状态。
+wait_service_up() {
+  local service="$1" i st
+  for ((i=0; i<10; i++)); do
+    st="$(service_status "$service")"
+    case "$st" in
+      *"RUNNING"*|*"STARTING"*) return 0 ;;
+    esac
+    sleep 0.5
+  done
+  return 1
+}
+
+# 只要真实监控进程存在，就不让 supervisor 再拉起第二个；supervisor 的 BACKOFF 可能只是状态失真。
+monitor_process_alive() {
+  pgrep -f "$ROOT/scripts/[l]ive-monitor.sh" >/dev/null 2>&1
+}
+
+ensure_service() {
+  local service="$1" st
+  st="$(service_status "$service")"
+  case "$st" in
+    *"RUNNING"*|*"STARTING"*)
+      return 0
+      ;;
+  esac
+
+  # ERROR (no such process) 说明配置没被 supervisor 读到；先 reread/update。
+  if printf '%s' "$st" | grep -q 'no such process'; then
+    reload_supervisor || return 1
+  fi
+
+  # supervisor 的状态可能因 /opt/gem 配置重建而短暂失真；只要进程真在跑，就不要重复 start。
+  if [ "$service" = "$MON_SERVICE" ]; then
+    local pgrep_rc=0
+    monitor_process_alive || pgrep_rc=$?
+    if [ "$pgrep_rc" -eq 0 ]; then
+      log "WARN | $service supervisor 状态为 $st，但已有 live-monitor 进程；本轮不重复启动"
+      return 0
+    fi
+  fi
+
+  # status 可能是 update 的瞬时中间态；只要 supervisor 记录的 pid 还活着，就不要重复 start，
+  # 也绝对不能在这个状态下换锁，否则会把活进程正在用的锁移走。
+  local pid
+  pid="$(service_pid "$service")"
+  if [ -n "$pid" ] && [ "$pid" -gt 0 ] 2>/dev/null && kill -0 "$pid" 2>/dev/null; then
+    log "WARN | $service 状态为 $st，但 pid $pid 仍存活；本轮不重启"
+    return 0
+  fi
+
+  # 监控专用的 FUSE 僵尸锁：状态已不是 RUNNING，且没有存活 pid，才安全换锁。
+  if [ "$service" = "$MON_SERVICE" ]; then
+    reset_stale_monitor_lock || true
+  fi
+
+  # BACKOFF/FATAL 可能是 update 的瞬时中间态；先给 supervisor 一点时间自愈。
+  case "$st" in
+    *"BACKOFF"*|*"FATAL"*) sleep 1 ;;
+  esac
+
+  # 启动前最后一道闸：只要真有监控进程，绝不再 start，避免锁冲突和日志刷屏。
+  if [ "$service" = "$MON_SERVICE" ] && monitor_process_alive; then
+    log "WARN | $service 已有 live-monitor 进程，跳过 start"
+    return 0
+  fi
+
+  "${SUDO[@]}" supervisorctl -c "$SUPERVISORD_CONF" start "$service" >/dev/null 2>&1 || true
+  if wait_service_up "$service"; then
+    log "START | $service"
+    return 0
+  fi
+
+  # 再给一次机会：start 可能被 supervisor 的 backoff 窗口拒绝，下一轮通常能起。
+  "${SUDO[@]}" supervisorctl -c "$SUPERVISORD_CONF" start "$service" >/dev/null 2>&1 || true
+  if wait_service_up "$service"; then
+    log "START | $service"
+    return 0
+  fi
+
+  # start 失败也可能只是 supervisor 的 backoff 窗口；真实进程仍在就按成功处理。
+  if [ "$service" = "$MON_SERVICE" ] && monitor_process_alive; then
+    log "OK | $service supervisor 状态异常，但实际 monitor 进程仍在运行"
+    return 0
+  fi
+
+  log "ERROR | $service 未运行：$(service_status "$service")"
+  return 1
+}
+
+ensure_once() {
+  if [ -e "$PAUSE" ] && [ "$FORCE" -eq 0 ]; then
+    return 0
+  fi
+  [ -f "$SUPERVISORD_CONF" ] || return 0
+
+  if ! acquire_lock; then
+    return 0
+  fi
+
+  local rc=0
+  INSTALL_CHANGED=0
+  if [ ! -d "$SUPERVISORD_DIR" ]; then
+    "${SUDO[@]}" mkdir -p "$SUPERVISORD_DIR" || { log "ERROR | 无法创建 $SUPERVISORD_DIR"; release_lock; return 1; }
+  fi
+  install_one "$MON_SRC" "$MON_DST" || rc=1
+  install_one "$SELF_SRC" "$SELF_DST" || rc=1
+
+  # 只有模板真的变化才 reread/update；否则每 60 秒都动 supervisor 会反复重启。
+  if [ "$rc" -eq 0 ] && [ "$INSTALL_CHANGED" -eq 1 ]; then
+    reload_supervisor || rc=1
+  fi
+
+  # 先监控后守护；任何一次 reread/update 都可能暂时影响另一个 program，
+  # 末尾再各确认一次，避免“检查时还在、update 后已被停掉”。
+  ensure_service "$MON_SERVICE" || rc=1
+  if [ "$SKIP_SELFHEAL" -eq 0 ]; then
+    ensure_service "$SELF_SERVICE" || rc=1
+  fi
+  ensure_service "$MON_SERVICE" || rc=1
+  if [ "$SKIP_SELFHEAL" -eq 0 ]; then
+    ensure_service "$SELF_SERVICE" || rc=1
+  fi
+  release_lock
+  return "$rc"
+}
+
+rotate_log
+# 一次性 shell 钩子加 --quiet 时不写起止日志，避免每次开 shell 都刷屏；守护和手工调试照常记录。
+if [ "$MODE" = "daemon" ] || [ "$QUIET" -eq 0 ]; then
+  log "SELFHEAL START | mode $MODE | interval ${INTERVAL}s | pid $$"
+fi
+
+if [ "$MODE" = "once" ]; then
+  ensure_once
+  rc=$?
+  if [ "$rc" -eq 0 ]; then
+    if [ "$MODE" = "daemon" ] || [ "$QUIET" -eq 0 ]; then
+      log "SELFHEAL OK | $(service_status "$MON_SERVICE" | head -1)"
+    fi
+  else
+    log "SELFHEAL FAIL"
+  fi
+  exit "$rc"
+fi
+
+# daemon：supervisor 托管；即使 /opt/gem 暂时没起来也不退出，等下一轮重试。
+while true; do
+  ensure_once || true
+  sleep "$INTERVAL"
+done
