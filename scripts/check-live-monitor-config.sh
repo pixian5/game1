@@ -38,7 +38,7 @@ for arg in "$@"; do
     --allow-no-supervisor) ALLOW_NO_SUPERVISOR=1 ;;
     --periodic) PERIODIC=1 ;;
     -h|--help)
-      sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *) echo "未知参数：$arg" >&2; exit 2 ;;
