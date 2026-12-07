@@ -125,7 +125,7 @@ scripts/post-release-watch.sh --base https://... --version 0.9.88 # 真发后 30
 bash scripts/install-live-monitor-autostart.sh # 监控自启：装 monitor + selfheal 两份配置到 AIO supervisord
 bash scripts/install-shell-hooks.sh --quiet # 安装/修复 ~/.bashrc + ~/.profile 登录自愈钩子（AIO 模板可能覆盖 .bashrc）
 bash scripts/ensure-live-monitor.sh --quiet # 幂等自愈：配置丢了补回、服务停了拉起；shell/会话开局也调用
-npm run test:monitor-selfheal # 自愈演练：stop→拉起、删配置→补回、正常时不重启；会短暂停生产监控
+npm run test:monitor-selfheal # 自愈演练：stop→拉起、删配置→补回、正常时不重启；并断言不抢租约/不覆盖 status/不新增空目录；会短暂停生产监控
 npm run test:monitor-shell-hooks # 验证 .bashrc/.profile 钩子安装、幂等、模板覆盖后补回；不碰生产
 npm run test:monitor-recovery # 恢复演练：本地假站 503×3→只告警一次→恢复→恢复通知；不碰正式站
 npm run test:monitor-version # 盯版演练：本地旧版 pending→切新版→version-watch→回 steady；不碰正式站
@@ -178,6 +178,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 ## 当前开发进度
 
 **下一步待实现（2026-12-08 01:57）**：跨容器监控租约已能选出唯一 owner，但旧版 monitor 仍可能忽略租约、覆盖 `current/status`；下一阶段按 [监控租约收尾与多容器迁移方案](docs/20261208-0157-监控租约收尾与多容器迁移方案-豆包.md) 做旧实例清零、`SIGSTOP` 恢复演练、真实两容器接管和状态防覆盖。该方案待拍板版本号与启动方式，本轮未执行迁移。
+
+**2026-12-08 04:07 自愈断言 PASS**：`test:monitor-selfheal` 增加恢复后完整性断言：进程唯一、配置恢复后的 PID 不漂移、暂停标记按原状恢复、`status` owner 与租约 owner 一致；当前容器为 standby 时，再断言 owner 不变、status 不被覆盖、运行目录/空目录不增长、新监控只记录 `LEASE WAIT`。实跑 `1580→2597→2688`，断言 `procs 1/1 | dirs 32->32 | owner-keep | status-keep | lease-wait`。
 
 **2026-12-08 02:16 租约十抢固化 PASS**：`test:monitor-lease` 从 5 个并发改为 **10 个 claimant × 10 轮**，用 `GATE` 同时放行；每轮断言 `winners=1`、`LEASE ACQUIRE=1`、owner 与 winner 一致，连续 3 次运行均 10/10 轮 PASS；已并入 `verify:offline` 总闸，每次推送自动跑。本轮只改测试，不 bump 产品版本，正式站仍 `0.9.93`。
 
