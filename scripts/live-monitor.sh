@@ -95,6 +95,18 @@ if [ -z "$BARK_URL" ] && [ -f "$ROOT/.runtime/monitor.env" ]; then
   . "$ROOT/.runtime/monitor.env"
 fi
 
+# 先抢锁，再创建运行目录；否则每次被锁拒绝的启动都会留下一个空 state 目录。
+# 测试可用 MONITOR_LOCK 指向独立锁，避免和常驻监控抢同一把锁。
+LOCK="${MONITOR_LOCK:-$ROOT/.runtime/monitor/live-monitor.lock}"
+mkdir -p "$(dirname "$LOCK")"
+
+# 单实例：同一台机器只允许一个持续监控。
+exec 9>"$LOCK"
+if ! flock -n 9; then
+  echo "ALREADY RUNNING | lock $LOCK" >&2
+  exit 0
+fi
+
 BASE="${BASE%/}/"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 STATE_DIR="${STATE_DIR:-$ROOT/.runtime/monitor/$VERSION-$STAMP}"
@@ -104,15 +116,6 @@ STATE_DIR="$(cd "$STATE_DIR" && pwd)"
 LOG="$STATE_DIR/live-monitor.log"
 PID_FILE="$STATE_DIR/monitor.pid"
 STATUS="$STATE_DIR/status"
-# 测试可用 MONITOR_LOCK 指向独立锁，避免和常驻监控抢同一把锁。
-LOCK="${MONITOR_LOCK:-$ROOT/.runtime/monitor/live-monitor.lock}"
-
-# 单实例：同一台机器只允许一个持续监控。
-exec 9>"$LOCK"
-if ! flock -n 9; then
-  echo "ALREADY RUNNING | lock $LOCK" >&2
-  exit 0
-fi
 
 # 长跑时所有输出进持久日志；--once 也写日志，测试后 tail 查看。
 exec >> "$LOG" 2>&1
