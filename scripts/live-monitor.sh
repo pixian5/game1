@@ -28,6 +28,8 @@ VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || true)"
 INTERVAL=300
 ONCE=0
 WAKE=1
+# 未显式 --version 时，每轮重读仓库 VERSION：新版本发布后不用重启监控。
+VERSION_PINNED=0
 STATE_DIR=""
 BARK_URL="${BARK_URL:-}"
 WAKE_HELPER="$ROOT/.runtime/bin/instabox-wake.mjs"
@@ -41,8 +43,8 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --base) BASE="${2:-}"; shift 2 ;;
     --base=*) BASE="${1#*=}"; shift ;;
-    --version) VERSION="${2:-}"; shift 2 ;;
-    --version=*) VERSION="${1#*=}"; shift ;;
+    --version) VERSION="${2:-}"; VERSION_PINNED=1; shift 2 ;;
+    --version=*) VERSION="${1#*=}"; VERSION_PINNED=1; shift ;;
     --interval) INTERVAL="${2:-}"; shift 2 ;;
     --interval=*) INTERVAL="${1#*=}"; shift ;;
     --state-dir) STATE_DIR="${2:-}"; shift 2 ;;
@@ -114,7 +116,7 @@ update_status() {
 send_alert() {
   local title="$1" body="$2"
   if [ -n "${BARK_URL:-}" ]; then
-    if curl -fsS --max-time 10 -G "$BARK_URL" \
+    if curl -fsS --max-time 10 -G "$BARK_URL" 9>&- \
       --data-urlencode "title=$title" \
       --data-urlencode "body=$body" \
       --data-urlencode "group=neon-heart" >/dev/null 2>&1; then
@@ -140,17 +142,28 @@ log "LIVE MONITOR START | base $BASE | version $VERSION | interval ${INTERVAL}s 
 update_status
 
 while :; do
+  # 自动模式跟随本地 VERSION；发布新版本后下一轮自动改用新版本，避免误报。
+  if [ "$VERSION_PINNED" -eq 0 ]; then
+    FILE_VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || true)"
+    if [ -n "$FILE_VERSION" ] && [ "$FILE_VERSION" != "$VERSION" ]; then
+      log "VERSION RELOAD | $VERSION -> $FILE_VERSION"
+      VERSION="$FILE_VERSION"
+      update_status
+    fi
+  fi
+
   CHECKS=$((CHECKS + 1))
 
   # 复用发后监控的单次检查，保证首页/VERSION/入口/CSS 口径一致。
-  OUT="$(bash "$ROOT/scripts/post-release-watch.sh" --base "$BASE" --version "$VERSION" --interval 0 --checks 1 2>&1)"
+  # 子进程不要继承锁 fd 9：主进程被 kill 后，残留检查进程不能继续占着 flock。
+  OUT="$(exec 9>&-; bash "$ROOT/scripts/post-release-watch.sh" --base "$BASE" --version "$VERSION" --interval 0 --checks 1 2>&1)"
   RC=$?
   RESULT="$(printf '%s\n' "$OUT" | grep -oE 'result=(PASS|FAIL)' | tail -n 1 | cut -d= -f2)"
   DETAIL="$(printf '%s\n' "$OUT" | grep -E '^\[[0-9]{3}/[0-9]{3}\]' | tail -n 1)"
   [ -n "$DETAIL" ] || DETAIL="no-check-line rc=$RC"
 
   # 额外验 /api/health：页面能开不代表数据库/账号服务正常。
-  HEALTH="$(curl -fsS --max-time 10 "${BASE}api/health" 2>/dev/null || true)"
+  HEALTH="$(exec 9>&-; curl -fsS --max-time 10 "${BASE}api/health" 2>/dev/null || true)"
   HEALTH_OK=0
   if printf '%s' "$HEALTH" | grep -Eq '"ok"[[:space:]]*:[[:space:]]*true' \
     && printf '%s' "$HEALTH" | grep -Eq '"database"[[:space:]]*:[[:space:]]*"ok"'; then
@@ -174,7 +187,7 @@ while :; do
 
     # 连续失败先尝试唤醒 Instabox，避免免费箱冷却导致“假故障”。
     if [ "$STREAK" -ge 2 ] && [ "$WAKE" -eq 1 ] && [ -f "$WAKE_HELPER" ]; then
-      WAKE_OUT="$(node "$WAKE_HELPER" 2>&1 || true)"
+      WAKE_OUT="$(exec 9>&-; node "$WAKE_HELPER" 2>&1 || true)"
       log "WAKE TRY | $WAKE_OUT"
     fi
 
@@ -190,7 +203,8 @@ while :; do
 
   [ "$ONCE" -eq 1 ] && break
   # 用后台 sleep + wait，SIGTERM 才能立刻打断，不必等满 300 秒。
-  sleep "$INTERVAL" &
+  # 子进程关掉锁 fd 9，否则主进程退出后 sleep 仍持有 flock，阻塞下次启动。
+  ( exec 9>&-; sleep "$INTERVAL" ) &
   SLEEP_PID=$!
   wait "$SLEEP_PID"
 done
