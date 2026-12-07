@@ -113,7 +113,7 @@ npm run release:snapshot -- --dir /tmp/game1-snapshot # 输出到指定目录，
 npm run release:verify -- release/snapshot-<VERSION>.zip # 解压快照并按 sha256.txt 逐文件校验
 npm run release:verify -- --dir /tmp/game1-snapshot # 从指定目录读 zip 与 sha256.txt
 npm run check:release-diff # 0.9.62→0.9.86 需上线 9 条：文件 + 关键标记断言
-npm run release:gate     # 发布前门禁（纯本地）：快照 → precheck 14 项（无 smoke，含自动回滚、回滚入口、强制回滚、上一版预检）→ 快照校验 → 差异 9 条
+npm run release:gate     # 发布前门禁（纯本地）：快照 → precheck 15 项（含监控配置自检；无 AIO supervisor 时自动 SKIP）→ 快照校验 → 差异 9 条
 npm run release:accept -- --base <url> # 发布后验收：线上 smoke 6 项；默认预览 base
 npm run release:ready    # 发布就绪终检：gate + dry-run/verdict + legacy 0.9.62 备份/回滚 + 上一版快照恢复预检 + 线上版本；不发布
 npm run release:ready -- --ci # CI dry：不取线上；legacy 备份走清单 dry，上一版预检跳过
@@ -147,9 +147,9 @@ npm run release:rollback -- --go     # 正式站真回滚到 0.9.62：选远程�
 npm run release:rollback -- --target 0.9.91 --go --force # 应急：health 不 200 也跳过回滚前预检，恢复后仍验 VERSION
 npm run release:deploy -- --rollback 0.9.62 # 兼容旧入口，只打印回滚计划
 ./scripts/rollback-online.sh --target 0.9.85 # gh-pages 预览回滚；正式站走 release:rollback
-npm run release:report   # 跑 precheck 14 项 + 快照 SHA + 差异 9 条，生成 release/report-<VERSION>.md
+npm run release:report   # 跑 precheck 15 项 + 快照 SHA + 差异 9 条，生成 release/report-<VERSION>.md
 npm run smoke -- --base https://pixian5.github.io/game1/ # 部署后冒烟：首页/VERSION/health/SW/CSS/JS 6 项
-npm run deploy:precheck -- --smoke --base <url> # 可选：precheck 14 项后追加第 15 项冒烟（默认不加）
+npm run deploy:precheck -- --smoke --base <url> # 可选：precheck 15 项后追加第 16 项冒烟（默认不加）
 npm run check:cache-integrity # SW 预缓存清单逐条存在性（读 dist/sw.js，缺项 exit 1）
 npm run check:deploy-files # 部署文件齐全 + index 不被强缓存（缺项 exit 1）
 npm run check:first-screen  # 首屏 core ≤500KB、关键请求 ≤2（CSS 内联 + head preload；含 --selftest 负例）
@@ -177,6 +177,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2026-12-08 06:40 发布闸门接入配置自检 PASS**：`deploy-precheck` 新增第 1 步 `monitor-config`，把 55 项监控配置自检接进 `release:gate` / `release:deploy` / `build-release`。有 `/opt/gem/supervisord.conf` 时 `PRECHECK 15/15 OK`，配置缺失或漂移直接 FAIL；GitHub Actions 无 supervisor 时 `14/15 (1 SKIP)`，不误红。`release-chain` 的 `gate()` 设置 `MONITOR_CONFIG_REQUIRED=1`，生产发布不允许跳过。实跑 `npm run deploy:precheck` 与 `npm run release:gate` 均为 15/15；强制缺失负例 `PRECHECK 14/15 FAIL`、退出码 1；`RELEASE GATE OK | version 0.9.93 | files 77 | precheck 15/15 | verify 77/77 | diff 9/9`。本轮只改发布工具/文档，不改产品源码，版本仍 `0.9.93`。报告见 [发布闸门接入配置自检](docs/20261208-0640-发布闸门接入配置自检-豆包.md)。
 
 **2026-12-08 06:31 监控配置自检 PASS**：新增 `scripts/check-live-monitor-config.sh` 与 `npm run check:monitor-config`，只读检查仓库模板、`/opt/gem/supervisord/` 部署一致性、两个 supervisor 服务、`.bashrc`/`.profile` 钩子、`monitor.env` 权限、关键阈值和 `current/status`+租约运行态，共 55 项。当前容器原本缺两份配置、两个服务不存在（`checks 48 | fail 4`），执行 `ensure-live-monitor.sh --once` 后复跑 `checks 55 | fail 0`；临时目录追加注释的漂移负例能被抓到并退出 1。本容器现为 standby（monitor PID 1030、selfheal PID 1031），`current/status` owner 仍属另一容器、未被覆盖。本轮只加自检和文档，不改产品源码，版本仍 `0.9.93`。报告见 [监控配置自检](docs/20261208-0631-监控配置自检-豆包.md)。
 
@@ -846,7 +848,7 @@ v0.9.10：账号服务「一个畸形请求即崩溃」缺陷修复。v0.9.9：�
 ## 版本管理
 
 - `VERSION` 是唯一版本源；每次修改 **+0.0.1**（每一位满十进一）
-- **发布前门禁**：`npm run release:gate`（纯本地：快照 → precheck 14 项无 smoke，含自动回滚、回滚入口、强制回滚、上一版预检 → 快照逐文件校验 → 发布差异 9 条；失败即 exit 1，CI 不进入发布）。
+- **发布前门禁**：`npm run release:gate`（纯本地：快照 → precheck 15 项无 smoke，含监控配置自检、自动回滚、回滚入口、强制回滚、上一版预检 → 快照逐文件校验 → 发布差异 9 条；有 AIO supervisor 时监控配置漂移即 exit 1，无 supervisor 的 CI 自动 SKIP）。
 - **发布后验收**：`npm run release:accept -- --base https://正式域名/`（线上 smoke 6 项）。
 - **发布就绪终检**：`npm run release:ready`（gate + dry-run/verdict + 备份 + 回滚 dry + 线上版本；只读，不发布）。CI 用 `npm run release:ready -- --ci`（不取线上；备份走清单 dry），PR 与 main push 的 `ready` job 会跑。旧 gate+accept 兼容入口为 `node tools/release-ready.mjs --phase all`。命令本身不改版本、不上传、不部署。
 - 版本号：`python3 tools/bump_version.py` 一键同步 `VERSION / package.json /

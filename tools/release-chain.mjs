@@ -185,7 +185,10 @@ function driftGate(previewBase, onlineBase) {
 }
 
 function gate() {
-  const result = runNode('tools/release-ready.mjs', ['--phase', 'gate']);
+  // 正式发布链必须验证监控配置；dry-run 也走同一门禁，配置缺失/漂移时提前失败。
+  const result = runNode('tools/release-ready.mjs', ['--phase', 'gate'], {
+    env: { MONITOR_CONFIG_REQUIRED: '1' },
+  });
   if (!/RELEASE GATE OK/.test(result.stdout)) throw new Error('gate 输出缺少 RELEASE GATE OK');
   return result.stdout.match(/RELEASE GATE OK \| version (\S+) \| files (\d+) \| precheck (\S+) \| verify (\S+) \| diff (\S+)/);
 }

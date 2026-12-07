@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 /* ===== 部署前总检 =====
- * 一条命令串起：lint → 版本一致性（package/VERSION/dist/Functions）→ 静态预检
- * （含头一致性正向）→ 头一致性负向自检。
+ * 一条命令串起：监控配置自检（有 AIO supervisor 时）→ lint → 版本一致性
+ * （package/VERSION/dist/Functions）→ 静态预检（含头一致性正向）→ 头一致性负向自检。
  *
  * 用法：npm run build && npm run deploy:precheck
  *       npm run deploy:precheck -- --smoke --base https://example.com/game1/
  * 环境变量：RELEASE_SNAPSHOT_DIR 指定快照目录（默认 release/；CI 指向临时目录）。
  *          SMOKE_BASE 也可提供 --base 的默认值。
+ *          MONITOR_SUPERVISORD_CONF 指定 supervisor 配置（默认 /opt/gem/supervisord.conf）。
+ *          MONITOR_CONFIG_REQUIRED=1 强制要求监控配置自检（生产发布链会设置）。
  * 说明：precheck 不自动 build，避免把 dist/VERSION 的负向测试“修好”；
  * 部署前必须先 build，确保 dist 来自当前源码。
  */
@@ -19,6 +21,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const packageJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const packageVersion = packageJson.version;
 const snapshotDir = path.resolve(ROOT, process.env.RELEASE_SNAPSHOT_DIR || 'release');
+const monitorConfigPath = process.env.MONITOR_SUPERVISORD_CONF || '/opt/gem/supervisord.conf';
+const monitorConfigRequired = process.env.MONITOR_CONFIG_REQUIRED === '1';
 const snapshotZip = path.join(snapshotDir, `snapshot-${packageVersion}.zip`);
 const failures = [];
 const cliArgs = process.argv.slice(2);
@@ -139,6 +143,14 @@ console.log('✓ Functions health 通过 /VERSION 动态读取版本，未硬编
 
 // 3) 串行执行；任一失败都记录，最后统一非 0 退出。
 const steps = [
+  {
+    id: 'monitor-config',
+    name: '监控配置自检（AIO supervisor，只读）',
+    command: 'bash',
+    args: ['scripts/check-live-monitor-config.sh', '--quiet'],
+    skipIf: () => !monitorConfigRequired && !fs.existsSync(monitorConfigPath),
+    skipReason: `缺少 ${monitorConfigPath}，非 AIO supervisor 环境（生产发布设 MONITOR_CONFIG_REQUIRED=1 强制）`,
+  },
   { id: 'lint', name: '代码规范（lint）', command: 'npm', args: ['run', 'lint'] },
   { id: 'release-auto-rollback', name: '发布自动回滚负例（release:auto-rollback:test）', command: 'npm', args: ['run', 'release:auto-rollback:test'] },
   { id: 'release-rollback', name: '回滚入口兼容（release:rollback:test）', command: 'npm', args: ['run', 'release:rollback:test'] },
@@ -174,6 +186,12 @@ if (smokeRequested) {
 const stepResults = [];
 for (const step of steps) {
   console.log(`\n▶ ${step.name}`);
+  if (step.skipIf && step.skipIf()) {
+    const reason = typeof step.skipReason === 'function' ? step.skipReason() : step.skipReason;
+    stepResults.push({ id: step.id, name: step.name, status: 'skip', durationMs: 0 });
+    console.log(`SKIP ${step.name}：${reason || '条件不满足'}`);
+    continue;
+  }
   if (step.skipIfMissing && !fs.existsSync(step.skipIfMissing)) {
     stepResults.push({ id: step.id, name: step.name, status: 'skip', durationMs: 0 });
     console.log(`SKIP ${step.name}：快照不存在 ${path.relative(ROOT, step.skipIfMissing)}`);

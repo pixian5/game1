@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* ===== 上线前体检报告 =====
- * 串行跑 deploy:precheck（13 项，含自动回滚、回滚入口、上一版预检）与发布差异 9 条明细，
+ * 串行跑 deploy:precheck（15 项，含监控配置自检、自动回滚、回滚入口、上一版预检）与发布差异 9 条明细，
  * 再补上快照大小/顶层 SHA，输出 release/report-<VERSION>.md。
  *
  * 用法：npm run release:report
@@ -23,6 +23,7 @@ const PRECHECK_JSON = path.join(TMP, 'precheck.json');
 const DIFF_JSON = path.join(TMP, 'release-diff.json');
 
 const STEP_DEFS = [
+  ['monitor-config', '监控配置自检（AIO supervisor，只读）'],
   ['lint', '代码规范（lint）'],
   ['version', '版本号全量一致性（check:version）'],
   ['sw-version', 'SW 缓存版本一致性（check:sw-version）'],
@@ -73,7 +74,7 @@ function resultLabel(status) {
 }
 
 function main() {
-  console.log(`▶ 跑 deploy:precheck（13 项），VERSION=${VERSION}`);
+  console.log(`▶ 跑 deploy:precheck（15 项），VERSION=${VERSION}`);
   const precheckRun = run('npm', ['run', 'deploy:precheck'], {
     stdio: 'inherit',
     env: { ...process.env, PRECHECK_JSON },
