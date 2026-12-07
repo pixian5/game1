@@ -118,6 +118,7 @@
     "test:monitor-version": "bash scripts/test-live-monitor-version.sh",
     "test:monitor-inheritance": "bash scripts/test-live-monitor-inheritance.sh",
     "test:monitor-selfheal": "bash scripts/test-live-monitor-selfheal.sh",
+    "test:monitor-config-state": "bash scripts/test-monitor-config-state.sh",
     "test:monitor-shell-hooks": "bash scripts/test-live-monitor-shell-hooks.sh",
     "test:monitor-prune": "bash scripts/test-live-monitor-prune.sh",
     "test:monitor-lease": "bash scripts/test-live-monitor-lease.sh"

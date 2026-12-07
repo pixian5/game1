@@ -14,10 +14,13 @@
 #   bash scripts/ensure-live-monitor.sh            # 单次检查/修复
 #   bash scripts/ensure-live-monitor.sh --daemon   # 常驻循环，给 supervisor 用
 #   bash scripts/ensure-live-monitor.sh --quiet    # 少打屏
+#   bash scripts/ensure-live-monitor.sh --config-check  # 手工立即跑一次配置自查
 #
 # 常驻模式每 MONITOR_CONFIG_CHECK_INTERVAL 秒（默认 1800）跑一次
 # check-live-monitor-config.sh --periodic；默认只在租约 owner 容器执行，
 # 失败/恢复各发一次 Bark，结果写 .runtime/monitor/config-check.log。
+# 状态文件带 owner 字段；owner 切换时只重建基线，不把旧 owner 的 fail 当成
+# 新 owner 的恢复，避免状态抖动和误告警。
 set -uo pipefail
 LC_ALL=C
 
@@ -53,10 +56,14 @@ case "$CONFIG_CHECK_OWNER_ONLY" in
   0|1) ;;
   *) CONFIG_CHECK_OWNER_ONLY=1 ;;
 esac
-CONFIG_CHECK_LOG="$RUNTIME_DIR/config-check.log"
-CONFIG_CHECK_STATE_FILE="$RUNTIME_DIR/config-check.state"
+CONFIG_CHECK_LOG="${MONITOR_CONFIG_CHECK_LOG:-$RUNTIME_DIR/config-check.log}"
+CONFIG_CHECK_STATE_FILE="${MONITOR_CONFIG_CHECK_STATE_FILE:-$RUNTIME_DIR/config-check.state}"
+CONFIG_CHECK_OWNER_ID="${MONITOR_CONFIG_CHECK_OWNER_ID:-$(hostname 2>/dev/null || true)}"
+CONFIG_CHECK_OWNER_ID="${CONFIG_CHECK_OWNER_ID:-unknown}"
 CONFIG_CHECK_LAST_RUN=0
 CONFIG_CHECK_LAST_STATE=""
+CONFIG_CHECK_LAST_OWNER=""
+CONFIG_CHECK_ONLY=0
 LEASE_OWNER_FILE="$RUNTIME_DIR/live-monitor.lease/owner"
 BARK_URL="${BARK_URL:-}"
 
@@ -72,8 +79,9 @@ for arg in "$@"; do
     --once) MODE="once" ;;
     --skip-selfheal) SKIP_SELFHEAL=1 ;;
     --force) FORCE=1 ;;
+    --config-check) CONFIG_CHECK_ONLY=1 ;;
     -h|--help)
-      sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,/^set -uo pipefail$/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *)
@@ -85,6 +93,7 @@ done
 
 mkdir -p "$RUNTIME_DIR"
 CONFIG_CHECK_LAST_STATE="$(awk 'NR==1{print $1}' "$CONFIG_CHECK_STATE_FILE" 2>/dev/null || true)"
+CONFIG_CHECK_LAST_OWNER="$(awk 'NR==1{print $3}' "$CONFIG_CHECK_STATE_FILE" 2>/dev/null | sed 's/^owner=//' || true)"
 
 log() {
   local line
@@ -112,9 +121,19 @@ rotate_config_log() {
   mv -f "$CONFIG_CHECK_LOG" "$CONFIG_CHECK_LOG.1"
 }
 
+refresh_config_state() {
+  # 不依赖进程启动时的内存值：owner 可能在本守护运行期间切换，或状态被
+  # 另一个检查进程更新；进入判断前重新读取磁盘状态。
+  CONFIG_CHECK_LAST_STATE="$(awk 'NR==1{print $1}' "$CONFIG_CHECK_STATE_FILE" 2>/dev/null || true)"
+  CONFIG_CHECK_LAST_OWNER="$(awk 'NR==1{print $3}' "$CONFIG_CHECK_STATE_FILE" 2>/dev/null | sed 's/^owner=//' || true)"
+}
+
 write_config_state() {
-  printf '%s %s\n' "$1" "$(date +%s)" > "${CONFIG_CHECK_STATE_FILE}.tmp" &&
-    mv -f "${CONFIG_CHECK_STATE_FILE}.tmp" "$CONFIG_CHECK_STATE_FILE"
+  # 临时文件带 PID，避免两个检查进程同时写时互相覆盖；owner 字段用于
+  # 区分不同容器的基线，owner 切换时不拿旧状态做失败/恢复判断。
+  local tmp="${CONFIG_CHECK_STATE_FILE}.tmp.$$"
+  printf '%s %s owner=%s\n' "$1" "$(date +%s)" "$CONFIG_CHECK_OWNER_ID" > "$tmp" &&
+    mv -f "$tmp" "$CONFIG_CHECK_STATE_FILE"
 }
 
 load_bark_url() {
@@ -156,8 +175,9 @@ config_check_owner_ok() {
 }
 
 run_config_check() {
-  local output rc summary state
+  local output rc summary state old_state old_owner action
   rotate_config_log
+  refresh_config_state
   output="$(bash "$ROOT/scripts/check-live-monitor-config.sh" --quiet --periodic 2>&1)"
   rc=$?
   summary="$(printf '%s\n' "$output" | grep -E '^CONFIG CHECK \|' | tail -1 || true)"
@@ -169,15 +189,34 @@ run_config_check() {
   fi
   config_log "RESULT | $summary"
   if [ "$rc" -eq 0 ]; then state=pass; else state=fail; fi
-  if [ "$state" != "$CONFIG_CHECK_LAST_STATE" ]; then
-    if [ "$state" = fail ]; then
-      send_config_alert "霓虹心事监控配置自检失败" "$summary；日志 $CONFIG_CHECK_LOG"
-    elif [ "$CONFIG_CHECK_LAST_STATE" = fail ]; then
-      send_config_alert "霓虹心事监控配置自检恢复" "$summary；日志 $CONFIG_CHECK_LOG"
+  old_state="$CONFIG_CHECK_LAST_STATE"
+  old_owner="$CONFIG_CHECK_LAST_OWNER"
+  action="none"
+
+  # 状态机按“全局健康状态”判断：旧状态已经是 fail 时，换 owner 后继续
+  # fail 不重复告警；旧 owner 的 fail 也不能让新 owner 的 pass 误报恢复。
+  # owner 只用于确认“恢复”是否发生在同一容器内。
+  if [ "$state" = fail ]; then
+    if [ "$old_state" != "fail" ]; then
+      action="alert-fail"
     fi
+  elif [ "$old_owner" = "$CONFIG_CHECK_OWNER_ID" ] && [ "$old_state" = "fail" ]; then
+    action="alert-recover"
   fi
+
+  case "$action" in
+    alert-fail)
+      send_config_alert "霓虹心事监控配置自检失败" "$summary；日志 $CONFIG_CHECK_LOG"
+      ;;
+    alert-recover)
+      send_config_alert "霓虹心事监控配置自检恢复" "$summary；日志 $CONFIG_CHECK_LOG"
+      ;;
+  esac
+  config_log "STATE | owner=$CONFIG_CHECK_OWNER_ID | previous=${old_state:-none}@${old_owner:-unknown} | result=$state | action=$action"
   write_config_state "$state"
   CONFIG_CHECK_LAST_STATE="$state"
+  CONFIG_CHECK_LAST_OWNER="$CONFIG_CHECK_OWNER_ID"
+  return "$rc"
 }
 
 maybe_config_check() {
@@ -196,6 +235,12 @@ maybe_config_check() {
   fi
   run_config_check
 }
+
+# 手工只跑一次配置自查，不安装配置、不启停服务；返回自检退出码。
+if [ "$CONFIG_CHECK_ONLY" -eq 1 ]; then
+  run_config_check
+  exit $?
+fi
 
 # 兼容 root 与普通 user；supervisor 里以 user 运行，需要 sudo -n。
 SUDO=()

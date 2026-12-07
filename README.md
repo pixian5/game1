@@ -128,6 +128,7 @@ bash scripts/install-shell-hooks.sh --quiet # 安装/修复 ~/.bashrc + ~/.profi
 bash scripts/ensure-live-monitor.sh --quiet # 幂等自愈：配置丢了补回、服务停了拉起；shell/会话开局也调用
 # 守护模式每 MONITOR_CONFIG_CHECK_INTERVAL（默认 1800 秒）自查一次；默认只在租约 owner 容器执行，失败/恢复发 Bark
 npm run test:monitor-selfheal # 自愈演练：stop→拉起、删配置→补回、正常时不重启；并断言不抢租约/不覆盖 status/不新增空目录；会短暂停生产监控
+npm run test:monitor-config-state # 状态基线演练：owner 切换不误报恢复、连续 fail 不重复告警；状态写临时目录，不碰生产
 npm run test:monitor-shell-hooks # 验证 .bashrc/.profile 钩子安装、幂等、模板覆盖后补回；不碰生产
 npm run test:monitor-recovery # 恢复演练：本地假站 503×3→只告警一次→恢复→恢复通知；不碰正式站
 npm run test:monitor-version # 盯版演练：本地旧版 pending→切新版→version-watch→回 steady；不碰正式站
@@ -178,6 +179,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2026-12-08 07:14 监控状态抖动修复 PASS**：`config-check.state` 改为 `状态 时间戳 owner=<hostname>`，owner 切换时只重建基线，不再把旧 owner 的 `fail` 误判成新 owner 的“恢复”；全局旧状态已是 `fail` 时换 owner 继续 `fail` 不重复告警。旧两字段状态按 `unknown` owner 读取，首次 pass 不告警。新增 `--config-check` 手工单次自查、`MONITOR_CONFIG_CHECK_STATE_FILE`/`MONITOR_CONFIG_CHECK_LOG`/`MONITOR_CONFIG_CHECK_OWNER_ID` 测试隔离变量，状态临时文件带 PID。`npm run test:monitor-config-state` 7 个分支 PASS；生产旧状态副本迁移 `previous=pass@unknown | action=none`。重启 selfheal 加载新脚本，当前 selfheal PID 20376、monitor PID 2339，均 RUNNING；本容器 standby 按 owner-only `SKIP`。本轮不改产品源码，版本仍 `0.9.93`。报告见 [修复状态抖动](docs/20261208-0714-修复状态抖动-豆包.md)。
 
 **2026-12-08 07:00 监控配置定期自查 PASS**：`ensure-live-monitor.sh --daemon` 增加周期自查，默认每 `1800s` 跑一次 `check-live-monitor-config.sh --quiet --periodic`；默认只在租约 owner 容器执行，避免多容器重复告警。结果写 `.runtime/monitor/config-check.log`，失败/恢复各发一次 Bark；`--periodic` 允许盯版窗口的 30–300s 状态间隔，严格模式仍只认 300s。supervisor 模板已加 `MONITOR_CONFIG_CHECK_INTERVAL=1800`、`MONITOR_CONFIG_CHECK_OWNER_ONLY=1`。实跑：standby 记录 `SKIP`；强制 owner 后 `RESULT PASS checks 55`；缺失 supervisor 负例 `RESULT FAIL` + 失败告警尝试；恢复正常后 `RESULT PASS` + 恢复告警尝试；`--periodic` 对 30s 状态 PASS，严格模式 FAIL；60s 加速演练同一进程连续两轮 PASS（07:04:16、07:05:18）。自愈回归后 selfheal PID 2496、monitor PID 2339，均 RUNNING；本轮不改产品源码，版本仍 `0.9.93`。报告见 [监控配置定期自查](docs/20261208-0700-监控配置定期自查-豆包.md)。
 
