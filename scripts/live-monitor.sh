@@ -2,6 +2,8 @@
 # ===== 持续监控（LIVE MONITOR）=====
 # 每 N 秒对正式站做一次完整探活：首页/VERSION/入口主包/CSS + /api/health。
 # 连续 3 次失败发 Bark 告警；恢复后再发一次恢复通知。
+# 盯版：线上版本切换时自动进入 30 分钟高频盯守（30s×60），结束发汇总；
+#       本地 VERSION 已升、线上还没升时进入 pending 宽限，不误报故障。
 # 只读线上，不发布、不回滚、不写站点；日志/状态固定写 .runtime/monitor/。
 #
 # 用法：
@@ -16,6 +18,7 @@
 #   --state-dir <dir>  运行态目录，默认 .runtime/monitor/<version>-<时间>
 #   --once             只检查一次，用于自测
 #   --no-wake          连续失败时不调用 Instabox 唤醒器
+#   --no-version-watch 关闭版本切换后的 30 分钟高频盯版
 #   --help
 set -uo pipefail
 LC_ALL=C
@@ -28,6 +31,11 @@ VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || true)"
 INTERVAL=300
 ONCE=0
 WAKE=1
+# 盯版：线上版本切换后，临时改用更短间隔跑一段时间，再回到常驻间隔。
+VERSION_WATCH=1
+VERSION_WATCH_SECONDS="${MONITOR_VERSION_WATCH_SECONDS:-1800}"
+VERSION_WATCH_INTERVAL="${MONITOR_VERSION_WATCH_INTERVAL:-30}"
+PENDING_GRACE="${MONITOR_PENDING_GRACE:-900}"
 # 未显式 --version 时，每轮重读仓库 VERSION：新版本发布后不用重启监控。
 VERSION_PINNED=0
 STATE_DIR=""
@@ -36,7 +44,7 @@ WAKE_HELPER="$ROOT/.runtime/bin/instabox-wake.mjs"
 STARTED="$(date '+%F %T %z')"
 
 usage() {
-  sed -n '6,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '8,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 while [ $# -gt 0 ]; do
@@ -51,6 +59,7 @@ while [ $# -gt 0 ]; do
     --state-dir=*) STATE_DIR="${1#*=}"; shift ;;
     --once) ONCE=1; shift ;;
     --no-wake) WAKE=0; shift ;;
+    --no-version-watch) VERSION_WATCH=0; shift ;;
     --help|-h) usage; exit 0 ;;
     *) echo "未知参数：$1" >&2; usage >&2; exit 64 ;;
   esac
@@ -65,6 +74,18 @@ MIN_INTERVAL=30
 [ "${MONITOR_TEST_FAST:-0}" = "1" ] && MIN_INTERVAL=1
 if ! [[ "$INTERVAL" =~ ^[0-9]+$ ]] || [ "$INTERVAL" -lt "$MIN_INTERVAL" ]; then
   echo "--interval 必须是 >=${MIN_INTERVAL} 的整数秒" >&2
+  exit 64
+fi
+if ! [[ "$VERSION_WATCH_SECONDS" =~ ^[0-9]+$ ]] || [ "$VERSION_WATCH_SECONDS" -lt 1 ]; then
+  echo "MONITOR_VERSION_WATCH_SECONDS 必须是正整数" >&2
+  exit 64
+fi
+if ! [[ "$VERSION_WATCH_INTERVAL" =~ ^[0-9]+$ ]] || [ "$VERSION_WATCH_INTERVAL" -lt "$MIN_INTERVAL" ]; then
+  echo "MONITOR_VERSION_WATCH_INTERVAL 必须是 >=${MIN_INTERVAL} 的整数秒" >&2
+  exit 64
+fi
+if ! [[ "$PENDING_GRACE" =~ ^[0-9]+$ ]] || [ "$PENDING_GRACE" -lt 1 ]; then
+  echo "MONITOR_PENDING_GRACE 必须是正整数" >&2
   exit 64
 fi
 
@@ -104,6 +125,7 @@ log() { printf '%s | %s\n' "$(date '+%F %T %z')" "$*"; }
 CHECKS=0
 PASSES=0
 FAILS=0
+PENDING=0
 STREAK=0
 ALERT_ACTIVE=0
 LAST_RESULT=none
@@ -111,10 +133,68 @@ LAST_DETAIL=""
 STATE_LABEL="running"
 [ "$ONCE" -eq 1 ] && STATE_LABEL="once"
 
+# 盯版状态：expected=VERSION（仓库目标），live=线上 /VERSION。
+LIVE_VERSION=""
+LAST_LIVE_VERSION=""
+VERSION_STATE=unknown
+LAST_VERSION_STATE=""
+PENDING_SINCE=0
+VERSION_WATCH_UNTIL=0
+VERSION_WATCH_TOTAL=0
+VERSION_WATCH_PASS=0
+VERSION_WATCH_FAIL=0
+ACTIVE_INTERVAL="$INTERVAL"
+VERSIONS_LOG="$STATE_DIR/versions.log"
+
+mode_label() {
+  if [ "$ONCE" -eq 1 ]; then echo once
+  elif [ "$VERSION_WATCH_UNTIL" -gt 0 ]; then echo version-watch
+  else echo steady
+  fi
+}
+
 update_status() {
   local state="$STATE_LABEL"
-  printf '%s | pid %s | interval %ss | version %s | checks %s | pass %s | fail %s | streak %s | alert %s | last %s | started %s | updated %s\n' \
-    "$state" "$$" "$INTERVAL" "$VERSION" "$CHECKS" "$PASSES" "$FAILS" "$STREAK" "$ALERT_ACTIVE" "$LAST_RESULT" "$STARTED" "$(date '+%F %T %z')" > "$STATUS"
+  printf '%s | pid %s | interval %ss | version %s | live %s | vstate %s | mode %s | checks %s | pass %s | fail %s | pending %s | streak %s | alert %s | last %s | started %s | updated %s\n' \
+    "$state" "$$" "$ACTIVE_INTERVAL" "$VERSION" "${LIVE_VERSION:-unknown}" "$VERSION_STATE" "$(mode_label)" "$CHECKS" "$PASSES" "$FAILS" "$PENDING" "$STREAK" "$ALERT_ACTIVE" "$LAST_RESULT" "$STARTED" "$(date '+%F %T %z')" > "$STATUS"
+}
+
+version_event() {
+  printf '%s | expected %s | live %s | state %s | %s\n' \
+    "$(date '+%F %T %z')" "$VERSION" "${LIVE_VERSION:-unknown}" "$VERSION_STATE" "$*" >> "$VERSIONS_LOG"
+}
+
+start_version_watch() {
+  local from="$1" to="$2"
+  if [ "$VERSION_WATCH" -ne 1 ]; then
+    log "VERSION WATCH SKIP | $from -> $to | 已用 --no-version-watch 关闭"
+    return
+  fi
+  VERSION_WATCH_UNTIL=$(( $(date +%s) + VERSION_WATCH_SECONDS ))
+  VERSION_WATCH_TOTAL=0
+  VERSION_WATCH_PASS=0
+  VERSION_WATCH_FAIL=0
+  ACTIVE_INTERVAL="$VERSION_WATCH_INTERVAL"
+  if [ "$VERSION_WATCH_SECONDS" -ge 60 ]; then
+    DURATION_LABEL="$((VERSION_WATCH_SECONDS / 60)) 分钟"
+  else
+    DURATION_LABEL="${VERSION_WATCH_SECONDS} 秒"
+  fi
+  log "VERSION WATCH START | $from -> $to | interval ${VERSION_WATCH_INTERVAL}s | duration ${VERSION_WATCH_SECONDS}s"
+  version_event "VERSION WATCH START | $from -> $to"
+  send_alert "霓虹心事 ${to} 版本切换" "线上 ${from} → ${to}；开始 ${DURATION_LABEL}盯版（${VERSION_WATCH_INTERVAL}s 一次）；日志 ${LOG}"
+}
+
+end_version_watch() {
+  local reason="${1:-timeout}"
+  [ "$VERSION_WATCH_UNTIL" -gt 0 ] || return 0
+  log "VERSION WATCH END | reason $reason | version $VERSION | checks $VERSION_WATCH_TOTAL | pass $VERSION_WATCH_PASS | fail $VERSION_WATCH_FAIL"
+  version_event "VERSION WATCH END | reason $reason | checks $VERSION_WATCH_TOTAL | pass $VERSION_WATCH_PASS | fail $VERSION_WATCH_FAIL"
+  if [ "$VERSION_WATCH_TOTAL" -gt 0 ]; then
+    send_alert "霓虹心事 ${VERSION} 盯版结束" "checks ${VERSION_WATCH_TOTAL}；pass ${VERSION_WATCH_PASS}；fail ${VERSION_WATCH_FAIL}；原因 ${reason}"
+  fi
+  VERSION_WATCH_UNTIL=0
+  ACTIVE_INTERVAL="$INTERVAL"
 }
 
 send_alert() {
@@ -134,24 +214,43 @@ send_alert() {
 }
 
 cleanup() {
+  end_version_watch stop
   LAST_RESULT="stopped"
   STATE_LABEL="stopped"
   update_status
-  log "LIVE MONITOR STOP | checks $CHECKS | pass $PASSES | fail $FAILS"
+  log "LIVE MONITOR STOP | checks $CHECKS | pass $PASSES | fail $FAILS | pending $PENDING"
 }
 trap cleanup EXIT
 trap 'exit 0' INT TERM
 
-log "LIVE MONITOR START | base $BASE | version $VERSION | interval ${INTERVAL}s | once $ONCE | wake $WAKE"
+log "LIVE MONITOR START | base $BASE | version $VERSION | interval ${INTERVAL}s | once $ONCE | wake $WAKE | version-watch $VERSION_WATCH"
 update_status
 
+is_version() {
+  [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+}
+
+version_lt() {
+  [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$2" ]
+}
+
 while :; do
-  # 自动模式跟随本地 VERSION；发布新版本后下一轮自动改用新版本，避免误报。
+  # 到点先收盯版，避免 duration 被单次检查拖长。
+  if [ "$VERSION_WATCH_UNTIL" -gt 0 ] && [ "$(date +%s)" -ge "$VERSION_WATCH_UNTIL" ]; then
+    end_version_watch timeout
+    update_status
+  fi
+
+  # 自动模式跟随本地 VERSION；发布新版本后下一轮自动改用新版本。
   if [ "$VERSION_PINNED" -eq 0 ]; then
     FILE_VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || true)"
     if [ -n "$FILE_VERSION" ] && [ "$FILE_VERSION" != "$VERSION" ]; then
       log "VERSION RELOAD | $VERSION -> $FILE_VERSION"
+      version_event "EXPECTED RELOAD | $VERSION -> $FILE_VERSION"
       VERSION="$FILE_VERSION"
+      # 目标版本变了，待上线宽限从新一轮重新计时。
+      PENDING_SINCE=0
+      LAST_VERSION_STATE=""
       update_status
     fi
   fi
@@ -165,6 +264,43 @@ while :; do
   RESULT="$(printf '%s\n' "$OUT" | grep -oE 'result=(PASS|FAIL)' | tail -n 1 | cut -d= -f2)"
   DETAIL="$(printf '%s\n' "$OUT" | grep -E '^\[[0-9]{3}/[0-9]{3}\]' | tail -n 1)"
   [ -n "$DETAIL" ] || DETAIL="no-check-line rc=$RC"
+  LIVE_VERSION="$(printf '%s\n' "$OUT" | sed -n 's/.*version=\([^/ ]*\)\/.*/\1/p' | tail -n 1)"
+  case "$LIVE_VERSION" in ''|none|unknown) LIVE_VERSION=unknown ;; esac
+
+  # 三态：in-sync=线上等于目标；pending=线上落后（发布窗口）；drift=线上领先/错版。
+  VERSION_STATE=unknown
+  if is_version "$LIVE_VERSION"; then
+    if [ "$LIVE_VERSION" = "$VERSION" ]; then
+      VERSION_STATE=in-sync
+    elif version_lt "$LIVE_VERSION" "$VERSION"; then
+      VERSION_STATE=pending
+    else
+      VERSION_STATE=drift
+    fi
+  fi
+
+  if [ "$VERSION_STATE" = "pending" ]; then
+    [ "$PENDING_SINCE" -gt 0 ] || PENDING_SINCE="$(date +%s)"
+  else
+    PENDING_SINCE=0
+  fi
+
+  if [ "$VERSION_STATE" != "$LAST_VERSION_STATE" ]; then
+    log "VERSION STATE | ${LAST_VERSION_STATE:-init} -> $VERSION_STATE | expected $VERSION | live $LIVE_VERSION"
+    version_event "STATE CHANGE | ${LAST_VERSION_STATE:-init} -> $VERSION_STATE"
+    LAST_VERSION_STATE="$VERSION_STATE"
+  fi
+
+  # 线上版本切换成目标版本：进入 30 分钟高频盯版。
+  if [ "$VERSION_STATE" = "in-sync" ] && [ "$VERSION_WATCH_UNTIL" -eq 0 ] \
+    && is_version "$LAST_LIVE_VERSION" && [ "$LAST_LIVE_VERSION" != "$VERSION" ]; then
+    start_version_watch "$LAST_LIVE_VERSION" "$VERSION"
+  fi
+
+  # 盯版过程中发生回滚/错版，立即收尾；短暂网络失败（unknown）不中止盯版。
+  if [ "$VERSION_WATCH_UNTIL" -gt 0 ] && [ "$VERSION_STATE" != "in-sync" ] && [ "$VERSION_STATE" != "unknown" ]; then
+    end_version_watch "version-changed"
+  fi
 
   # 额外验 /api/health：页面能开不代表数据库/账号服务正常。
   HEALTH="$(exec 9>&-; curl -fsS --max-time 10 "${BASE}api/health" 2>/dev/null || true)"
@@ -176,12 +312,42 @@ while :; do
   HEALTH_LABEL="ok"
   [ "$HEALTH_OK" -eq 1 ] || HEALTH_LABEL="fail"
 
+  PAGE_DETAIL_OK=0
+  if printf '%s' "$DETAIL" | grep -q 'page=200' \
+    && printf '%s' "$DETAIL" | grep -q 'main=200' \
+    && printf '%s' "$DETAIL" | grep -q 'css=200'; then
+    PAGE_DETAIL_OK=1
+  fi
+
+  CHECK_KIND=FAIL
+  FAIL_REASON=""
   if [ "$RESULT" = "PASS" ] && [ "$RC" -eq 0 ] && [ "$HEALTH_OK" -eq 1 ]; then
+    CHECK_KIND=PASS
+  elif [ "$VERSION_STATE" = "pending" ] && [ "$PAGE_DETAIL_OK" -eq 1 ] && [ "$HEALTH_OK" -eq 1 ]; then
+    # 本地已升版、线上还是旧版：页面/主包/CSS/health 都正常时给发布宽限，不按故障告警。
+    if [ $(( $(date +%s) - PENDING_SINCE )) -lt "$PENDING_GRACE" ]; then
+      CHECK_KIND=PENDING
+    else
+      FAIL_REASON="新版本 ${VERSION} 超过 ${PENDING_GRACE}s 未上线，线上仍 ${LIVE_VERSION}"
+    fi
+  elif [ "$VERSION_STATE" = "drift" ]; then
+    FAIL_REASON="线上版本 ${LIVE_VERSION} 高于仓库目标 ${VERSION}"
+  fi
+
+  if [ "$CHECK_KIND" = "PASS" ]; then
     PASSES=$((PASSES + 1))
     STREAK=0
     LAST_RESULT=PASS
     if [ "$ALERT_ACTIVE" -eq 1 ]; then
       send_alert "霓虹心事 ${VERSION} 已恢复" "正式站连续检查恢复通过；${DETAIL}"
+      ALERT_ACTIVE=0
+    fi
+  elif [ "$CHECK_KIND" = "PENDING" ]; then
+    PENDING=$((PENDING + 1))
+    STREAK=0
+    LAST_RESULT=PENDING
+    if [ "$ALERT_ACTIVE" -eq 1 ]; then
+      send_alert "霓虹心事 ${VERSION} 已恢复（旧版在线）" "线上仍 ${LIVE_VERSION}，页面/health 正常，等待新版本上线；${DETAIL}"
       ALERT_ACTIVE=0
     fi
   else
@@ -196,19 +362,39 @@ while :; do
     fi
 
     if [ "$STREAK" -ge 3 ] && [ "$ALERT_ACTIVE" -eq 0 ]; then
-      send_alert "霓虹心事 ${VERSION} 连续 ${STREAK} 次失败" "正式站 ${BASE} 检查失败；${DETAIL}；health=${HEALTH_LABEL}；日志 ${LOG}"
+      ALERT_BODY="正式站 ${BASE} 检查失败；${DETAIL}；health=${HEALTH_LABEL}"
+      [ -n "$FAIL_REASON" ] && ALERT_BODY="${ALERT_BODY}；${FAIL_REASON}"
+      send_alert "霓虹心事 ${VERSION} 连续 ${STREAK} 次失败" "${ALERT_BODY}；日志 ${LOG}"
       ALERT_ACTIVE=1
     fi
   fi
 
+  # 盯版窗口内统计本次结果（PENDING 视为页面可用，但版本尚未切换）。
+  if [ "$VERSION_WATCH_UNTIL" -gt 0 ]; then
+    VERSION_WATCH_TOTAL=$((VERSION_WATCH_TOTAL + 1))
+    if [ "$CHECK_KIND" = "FAIL" ]; then
+      VERSION_WATCH_FAIL=$((VERSION_WATCH_FAIL + 1))
+    else
+      VERSION_WATCH_PASS=$((VERSION_WATCH_PASS + 1))
+    fi
+  fi
+
   LAST_DETAIL="$DETAIL"
-  log "CHECK | ${DETAIL} | health=${HEALTH_LABEL} | rc=$RC | streak=$STREAK | pass=$PASSES fail=$FAILS"
+  log "CHECK | ${DETAIL} | health=${HEALTH_LABEL} | live=${LIVE_VERSION} | vstate=${VERSION_STATE} | rc=$RC | streak=$STREAK | pass=$PASSES fail=$FAILS pending=$PENDING"
   update_status
 
+  # 这一轮跑完刚好到点，收盯版并回到常驻间隔。
+  if [ "$VERSION_WATCH_UNTIL" -gt 0 ] && [ "$(date +%s)" -ge "$VERSION_WATCH_UNTIL" ]; then
+    end_version_watch timeout
+    update_status
+  fi
+
+  LAST_LIVE_VERSION="$LIVE_VERSION"
+
   [ "$ONCE" -eq 1 ] && break
-  # 用后台 sleep + wait，SIGTERM 才能立刻打断，不必等满 300 秒。
+  # 用后台 sleep + wait，SIGTERM 才能立刻打断，不必等满常驻间隔。
   # 子进程关掉锁 fd 9，否则主进程退出后 sleep 仍持有 flock，阻塞下次启动。
-  ( exec 9>&-; sleep "$INTERVAL" ) &
+  ( exec 9>&-; sleep "$ACTIVE_INTERVAL" ) &
   SLEEP_PID=$!
   wait "$SLEEP_PID"
 done

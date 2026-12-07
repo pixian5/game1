@@ -124,6 +124,7 @@ scripts/post-release-watch.sh --base https://... --version 0.9.88 # 真发后 30
 .runtime/bin/release-watchdog.sh --version <v> --prev <旧版> --head <sha> # 长窗口看门狗：唤醒/等待/发布/验收/监控，日志与状态固定写 .runtime/releases/（不进仓库）
 bash scripts/install-live-monitor-autostart.sh # 监控自启：装到 AIO supervisord，随 VM 启动；已装
 npm run test:monitor-recovery # 恢复演练：本地假站 503×3→只告警一次→恢复→恢复通知；不碰正式站
+npm run test:monitor-version # 盯版演练：本地旧版 pending→切新版→version-watch→回 steady；不碰正式站
 sudo supervisorctl -c /opt/gem/supervisord.conf status neon-heart-live-monitor # 监控状态；stop/start/restart 同命令
 bash scripts/live-monitor.sh --once # 单次调试；常驻由 supervisor 托管，不要再手动 setsid
 # 自动发布：push main 且 VERSION 领先线上时，deploy-precheck 的 release job 末尾自动跑 release:deploy --go（同版本跳过，线上更高拒绝）
@@ -166,6 +167,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**v0.9.93 监控盯版 PASS（2026-12-07 20:45）**：`scripts/live-monitor.sh` 增加 `live/vstate/mode` 三态：本地已升版、线上仍旧版时进入 `pending` 宽限（默认 900s），不按故障告警；线上切到目标版本后自动进入 `version-watch`（30s×60=30 分钟），结束发 Bark 汇总；线上高于仓库目标判 `drift`。新增 `npm run test:monitor-version`，本地假站演练 `pending 0.9.93 → live 0.9.94 → version-watch → steady` PASS；恢复演练回归 PASS。生产 supervisor 已重启，PID `36746`，首检 `1/1 PASS | live 0.9.93 | vstate in-sync | mode steady`。本轮不改产品源码，正式站仍 `0.9.93`。报告见 [监控盯版](docs/20261207-2045-监控盯版-豆包.md)。
 
 **v0.9.93 正式上线 PASS（2026-12-07 18:24）**：正式站 `0.9.92 → 0.9.93`，发布链 6 步 exit 0；`RELEASE GATE OK | precheck 14/14 | verify 77/77 | diff 9/9`、`UPLOAD VERIFY 78/78`、正式站 `ONLINE SMOKE 5/5`、`fail 0`、`ROLLBACK not-needed`；发后 `release:accept 6/6`、慢速同源冒烟 `5/5`、30 分钟长监控 `60/60 PASS`（`max_ttfb 2148ms`、`failures 0`、`redline 0`）；`/VERSION=0.9.93`、health `database: ok`、入口 `bundle.b1ddce24.js`、SW `neon-heart-v0.9.93`。远程备份 `site-backup-before-v0.9.93-20261207182459.tgz`（4,226,777 B，包内 0.9.92），发后回滚 dry 命中该包、`touches-online n`。报告见 [RELEASE 0.9.93](docs/20261207-1824-RELEASE-0.9.93-正式站发布-豆包.md)。
 

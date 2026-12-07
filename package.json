@@ -113,7 +113,8 @@
     "perf:public-0960": "PERF_FIRST_THRESHOLD=2500 PERF_REVISIT_THRESHOLD=300 PERF_OUT=qa-shots/perf-public-0960 node tools/perf-public-0958.mjs",
     "perf:public-0961": "PERF_SKIP_REVISIT=1 PERF_FIRST_THRESHOLD=2500 PERF_SAMPLES=7 PERF_GAP_MS=10000 PERF_OUT=qa-shots/perf-public-0961 node tools/perf-public-0958.mjs",
     "release:backup:prune:test": "node tools/backup-prune.mjs --self-test",
-    "test:monitor-recovery": "bash scripts/test-live-monitor-recovery.sh"
+    "test:monitor-recovery": "bash scripts/test-live-monitor-recovery.sh",
+    "test:monitor-version": "bash scripts/test-live-monitor-version.sh"
   },
   "devDependencies": {
     "@playwright/test": "^1.52.0",

@@ -3,6 +3,7 @@
 
 - 站点端口/Bark 端口都由系统分配，启动后打印 `MOCK READY site=... bark=...`。
 - 存在 --fail-file 时，站点所有路径返回 503。
+- 传 --version-file 时每次请求重读版本号，用于演练“线上版本切换”；不传则固定 --version。
 - Bark 只把请求写入 --bark-log，不访问外网。
 """
 import argparse
@@ -17,8 +18,8 @@ from urllib.parse import parse_qs, urlparse
 class SiteHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     version = "0.9.93"
+    version_file = ""
     fail_file = ""
-    index = b""
 
     def log_message(self, fmt, *args):
         return
@@ -31,20 +32,42 @@ class SiteHandler(BaseHTTPRequestHandler):
         if not head:
             self.wfile.write(body)
 
+    def _current_version(self):
+        """每次请求重读版本文件；文件缺失/格式非法时回退到启动参数。"""
+        if self.version_file:
+            try:
+                value = open(self.version_file, encoding="utf-8").read().strip()
+                parts = value.split(".")
+                if len(parts) == 3 and all(part.isdigit() for part in parts):
+                    return value
+            except OSError:
+                pass
+        return self.version
+
+    def _index_body(self, version):
+        return (
+            "<!doctype html><html><head>"
+            f"<meta name=\"version\" content=\"v{version}\">"
+            "<link rel=\"stylesheet\" href=\"style.css\">"
+            "</head><body><div id=\"app\"></div>"
+            "<script src=\"bundle.deadbeef.js\"></script></body></html>"
+        ).encode()
+
     def _serve(self, head=False):
         path = urlparse(self.path).path
         if self.fail_file and os.path.exists(self.fail_file):
             self._send(503, b"mock outage", head=head)
             return
+        version = self._current_version()
         if path in ("/", "/index.html"):
-            self._send(200, self.index, "text/html; charset=utf-8", head)
+            self._send(200, self._index_body(version), "text/html; charset=utf-8", head)
         elif path == "/VERSION":
-            self._send(200, (self.version + "\n").encode(), head=head)
+            self._send(200, (version + "\n").encode(), head=head)
         elif path == "/api/health":
             body = json.dumps({
                 "ok": True,
                 "service": "mock",
-                "version": self.version,
+                "version": version,
                 "database": "ok",
             }).encode()
             self._send(200, body, "application/json", head)
@@ -95,19 +118,12 @@ def main():
     parser.add_argument("--fail-file", required=True)
     parser.add_argument("--bark-log", required=True)
     parser.add_argument("--version", default="0.9.93")
+    parser.add_argument("--version-file", default="")
     args = parser.parse_args()
 
-    index = (
-        "<!doctype html><html><head>"
-        f"<meta name=\"version\" content=\"v{args.version}\">"
-        "<link rel=\"stylesheet\" href=\"style.css\">"
-        "</head><body><div id=\"app\"></div>"
-        "<script src=\"bundle.deadbeef.js\"></script></body></html>"
-    ).encode()
-
     SiteHandler.version = args.version
+    SiteHandler.version_file = args.version_file
     SiteHandler.fail_file = args.fail_file
-    SiteHandler.index = index
     BarkHandler.bark_log = args.bark_log
 
     site = ThreadingHTTPServer(("127.0.0.1", 0), SiteHandler)
