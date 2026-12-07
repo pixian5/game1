@@ -15,6 +15,12 @@ fail() {
   exit 1
 }
 
+# 并发规模可调；默认「十抢」并连续跑 10 轮，避免只测到一次幸运时序。
+CONCURRENT="${LEASE_TEST_CONCURRENT:-10}"
+CONCURRENT_ROUNDS="${LEASE_TEST_ROUNDS:-10}"
+[[ "$CONCURRENT" =~ ^[0-9]+$ ]] && [ "$CONCURRENT" -ge 2 ] || CONCURRENT=10
+[[ "$CONCURRENT_ROUNDS" =~ ^[0-9]+$ ]] && [ "$CONCURRENT_ROUNDS" -ge 1 ] || CONCURRENT_ROUNDS=10
+
 LEASE_RUNTIME="$TMP/monitor"
 LEASE_DIR="$LEASE_RUNTIME/live-monitor.lease"
 LEASE_LOG="$LEASE_RUNTIME/lease.log"
@@ -48,30 +54,42 @@ lease_is_owner || fail "owner-c takeover 后不是 owner"
 LEASE_OWNER_ID=owner-b
 lease_is_owner && fail "旧 owner-b 仍认为自己是 owner"
 
-# 并发 claim：只有一个进程能成功。
-CONC="$TMP/concurrent"
-mkdir -p "$CONC"
-WINNERS="$TMP/winners"
-: > "$WINNERS"
-for i in 1 2 3 4 5; do
-  (
-    LEASE_RUNTIME="$CONC"
-    LEASE_DIR="$CONC/live-monitor.lease"
-    LEASE_LOG="$CONC/lease.log"
-    LEASE_TTL=30
-    LEASE_OWNER_ID="owner-$i"
-    # shellcheck disable=SC1090
-    . "$LIB"
-    lease_init
-    if lease_claim; then
-      echo "$i" >> "$WINNERS"
-    fi
-  ) &
+# 并发 claim：默认 10 个 claimant × 10 轮，每个 claimant 同时抢同一租约。
+for round in $(seq 1 "$CONCURRENT_ROUNDS"); do
+  CONC="$TMP/concurrent-$round"
+  mkdir -p "$CONC"
+  GATE="$CONC/gate"
+  WINNERS="$CONC/winners"
+  : > "$WINNERS"
+  for i in $(seq 1 "$CONCURRENT"); do
+    (
+      # 等父进程放行，尽量让全部 claimant 同时进入 claim。
+      while [ ! -e "$GATE" ]; do sleep 0.01; done
+      LEASE_RUNTIME="$CONC"
+      LEASE_DIR="$CONC/live-monitor.lease"
+      LEASE_LOG="$CONC/lease.log"
+      LEASE_TTL=30
+      LEASE_OWNER_ID="owner-$round-$i"
+      # shellcheck disable=SC1090
+      . "$LIB"
+      lease_init
+      if lease_claim; then
+        echo "$i" >> "$WINNERS"
+      fi
+    ) &
+  done
+  # 给子进程一点启动时间，再同时放行；最多 50ms，不改变断言强度。
+  sleep 0.05
+  touch "$GATE"
+  wait
+  count="$(wc -l < "$WINNERS" | tr -d ' ')"
+  [ "$count" -eq 1 ] || fail "第 $round 轮并发 claim 成功数不是 1：$(cat "$WINNERS")"
+  winner="$(cat "$WINNERS")"
+  [ "$(cat "$CONC/live-monitor.lease/owner" 2>/dev/null || true)" = "owner-$round-$winner" ] || fail "第 $round 轮 owner 文件不一致"
+  acquires="$(grep -c 'LEASE ACQUIRE' "$CONC/lease.log" 2>/dev/null || true)"
+  [ "$acquires" -eq 1 ] || fail "第 $round 轮 LEASE ACQUIRE 不是 1：$acquires"
+  echo "CONCURRENT ROUND $round | winner $winner | acquires $acquires"
 done
-wait
-[ "$(wc -l < "$WINNERS" | tr -d ' ')" -eq 1 ] || fail "并发 claim 成功数不是 1：$(cat "$WINNERS")"
-winner="$(cat "$WINNERS")"
-[ "$(cat "$CONC/live-monitor.lease/owner")" = "owner-$winner" ] || fail "并发 owner 文件不一致"
 
 # heartbeat 刷新：owner-d 启动心跳后，epoch 应向前走。
 LEASE_RUNTIME="$TMP/heartbeat"
@@ -93,4 +111,4 @@ wait "$HB_PID" 2>/dev/null || true
 [ "$new_hb" -gt "$old_hb" ] || fail "heartbeat 未刷新：$old_hb -> $new_hb"
 lease_release
 
-echo "LEASE TEST | PASS | fresh-reject | release-reclaim | stale-takeover | concurrent-winner $winner | heartbeat-refresh $old_hb->$new_hb"
+echo "LEASE TEST | PASS | fresh-reject | release-reclaim | stale-takeover | concurrent-winner 1/${CONCURRENT} | concurrent-rounds ${CONCURRENT_ROUNDS} | heartbeat-refresh $old_hb->$new_hb"

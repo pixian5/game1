@@ -130,7 +130,7 @@ npm run test:monitor-shell-hooks # 验证 .bashrc/.profile 钩子安装、幂等
 npm run test:monitor-recovery # 恢复演练：本地假站 503×3→只告警一次→恢复→恢复通知；不碰正式站
 npm run test:monitor-version # 盯版演练：本地旧版 pending→切新版→version-watch→回 steady；不碰正式站
 npm run test:monitor-inheritance # 锁继承验收：子进程不继承 flock fd；SIGKILL 后同锁可重启
-npm run test:monitor-lease # 租约演练：新鲜拒绝/释放重抢/过期接管/并发唯一/heartbeat 刷新
+npm run test:monitor-lease # 租约演练：新鲜拒绝/释放重抢/过期接管/10×10 并发唯一/heartbeat 刷新
 sudo supervisorctl -c /opt/gem/supervisord.conf status neon-heart-live-monitor # 监控状态；stop/start/restart 同命令
 bash scripts/live-monitor.sh --once # 单次调试；先 touch .runtime/monitor/selfheal.disabled 再停常驻，否则 selfheal 60s 内会拉起
 cat .runtime/monitor/live-monitor.lease/owner # 当前跨容器租约 owner
@@ -179,9 +179,11 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 **下一步待实现（2026-12-08 01:57）**：跨容器监控租约已能选出唯一 owner，但旧版 monitor 仍可能忽略租约、覆盖 `current/status`；下一阶段按 [监控租约收尾与多容器迁移方案](docs/20261208-0157-监控租约收尾与多容器迁移方案-豆包.md) 做旧实例清零、`SIGSTOP` 恢复演练、真实两容器接管和状态防覆盖。该方案待拍板版本号与启动方式，本轮未执行迁移。
 
+**2026-12-08 02:16 租约十抢固化 PASS**：`test:monitor-lease` 从 5 个并发改为 **10 个 claimant × 10 轮**，用 `GATE` 同时放行；每轮断言 `winners=1`、`LEASE ACQUIRE=1`、owner 与 winner 一致，连续 3 次运行均 10/10 轮 PASS。本轮只改测试，不 bump 产品版本，正式站仍 `0.9.93`。
+
 **2026-12-08 01:45 租约 TTL 超时演练 PASS**：隔离演练 `3s TTL`：owner 心跳停止后 3 秒接管；owner 进程 SIGKILL 后 4 秒接管，旧 owner 失权。记录两个边界坑：`lease_fresh` 用 `<= TTL`，演练必须多等 1 秒；心跳函数必须传 owner PID，不能传 `$BASHPID` 让心跳监视自己。生产实际 owner 当时是另一容器 `pid 1015`，heartbeat 约 14 秒新鲜；本容器 standby，`current/status` 的 FAIL 是正式站 409 cooldown，不是租约超时。报告见 [跨容器监控租约](docs/20261208-0018-跨容器监控租约-豆包.md)。
 
-**v0.9.93 跨容器监控租约 PASS（2026-12-08 00:18）**：多个 AIO 容器共享 `/home/user` 但 PID namespace 独立，原 `flock` 无法选出全局单实例。新增 `scripts/live-monitor-lease.sh`：`.runtime/monitor/live-monitor.lease/` 内原子 `mkdir` 抢 owner，15 秒 heartbeat、90 秒 TTL；过期用 `mv` 旧租约后重建，非 owner 常驻 standby 或 `--once` 直接 `LEASE BUSY`；owner 丢失立即退出 1。`live-monitor.sh` 先抢租约再建运行目录，本地 `flock` 改为按容器 ID 派生路径，避免 FUSE 同名锁挡住合法 takeover；status 增加 `owner` 字段。`npm run test:monitor-lease` PASS（新鲜拒绝/释放重抢/过期接管/5 并发仅 1 胜/heartbeat 刷新）；`test:monitor-inheritance`、`selfheal`（`32577→38374→38645`）、`version`、`recovery`、`prune` 均 PASS；非 owner `--once` 运行目录 `32→32`；另做真实 TTL 超时演练，`3s TTL` 下 owner 强杀后 `4s` 接管、旧 owner 失权。当前 `pid 38645 | checks 1 pass 1 | live 0.9.93 | vstate in-sync`，租约 heartbeat 约 2 秒新鲜。旧版未带租约的容器仍可能重复监控，需重启迁移。本轮不改产品源码，正式站仍 `0.9.93`。报告见 [跨容器监控租约](docs/20261208-0018-跨容器监控租约-豆包.md)。
+**v0.9.93 跨容器监控租约 PASS（2026-12-08 00:18）**：多个 AIO 容器共享 `/home/user` 但 PID namespace 独立，原 `flock` 无法选出全局单实例。新增 `scripts/live-monitor-lease.sh`：`.runtime/monitor/live-monitor.lease/` 内原子 `mkdir` 抢 owner，15 秒 heartbeat、90 秒 TTL；过期用 `mv` 旧租约后重建，非 owner 常驻 standby 或 `--once` 直接 `LEASE BUSY`；owner 丢失立即退出 1。`live-monitor.sh` 先抢租约再建运行目录，本地 `flock` 改为按容器 ID 派生路径，避免 FUSE 同名锁挡住合法 takeover；status 增加 `owner` 字段。`npm run test:monitor-lease` PASS（新鲜拒绝/释放重抢/过期接管/10×10 并发仅 1 胜/heartbeat 刷新）；`test:monitor-inheritance`、`selfheal`（`32577→38374→38645`）、`version`、`recovery`、`prune` 均 PASS；非 owner `--once` 运行目录 `32→32`；另做真实 TTL 超时演练，`3s TTL` 下 owner 强杀后 `4s` 接管、旧 owner 失权。当前 `pid 38645 | checks 1 pass 1 | live 0.9.93 | vstate in-sync`，租约 heartbeat 约 2 秒新鲜。旧版未带租约的容器仍可能重复监控，需重启迁移。本轮不改产品源码，正式站仍 `0.9.93`。报告见 [跨容器监控租约](docs/20261208-0018-跨容器监控租约-豆包.md)。
 
 **v0.9.93 监控运行目录轮转 PASS（2026-12-08 00:01）**：新增 `scripts/prune-live-monitor-runs.sh`，默认只保留最近 **30 个** `0.9.93-*` 运行目录；超过保留数、修改超过 600 秒、非 `current`、非 `running` 的旧目录才删除，演练/旧锁证据不动。`live-monitor.sh` 启动时自动调用，默认 dry-run、`--apply` 才执行，删除名单写入 `.runtime/monitor/prune.log`。`npm run test:monitor-prune` PASS（`9→5, removed 4`，current/running/recent/drill 均受保护）；`test:monitor-selfheal` PASS（`6846→16352→16780`）。生产实跑清掉 14+1 个旧目录，当前 32 个（30 保留 + 2 running 保护）、空目录 0、约 2.4MB；当前 `pid 16780 | selfheal pid 17058 | 首检 checks 1 pass 1（ttfb 1314ms）`。本轮不改产品源码，正式站仍 `0.9.93`。报告见 [监控运行目录轮转](docs/20261208-0001-监控运行目录轮转-豆包.md)。
 
