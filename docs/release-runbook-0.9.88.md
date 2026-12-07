@@ -2,6 +2,8 @@
 
 > **0.9.89 实发校准（2026-12-07 11:10）**：本 Runbook 的步骤与总行已在 `0.9.87 → 0.9.89` 真发中走通，证据见 [RELEASE 0.9.89](20261207-1110-RELEASE-0.9.89-正式站发布-豆包.md)。实际版本号按当次 `VERSION` 替换；0.9.89 的 `release:ready` 仍是 `backup ok | rollback-dry ok`，但它验的是 0.9.62 救命包，不等于发布链自动回滚到上一版 0.9.87，别把这两个口径混用。
 >
+> **0.9.93 计数与回滚强制**：precheck 从 13 项增至 14 项（新增 `release:force:test`），真发必须看到 `PRECHECK 14/14 OK` 与 `precheck 14/14`。站点 health 已坏时用 `npm run release:rollback -- --target <版本> --go --force` 跳过回滚前 health 200 预检；恢复后仍验 `/VERSION`，健康超时只告警。
+
 > **0.9.91 计数与回滚校准**：precheck 从 11 项增至 13 项（新增 `release:rollback:test`、`release:previous-rollback:test`）；`release:ready` 从 5 步变 6 步，输出拆为 `legacy-backup / legacy-rollback`（0.9.62 救命包）与 `previous-rollback`（线上当前版本本地快照，真实恢复预检）。真发必须看到 `PRECHECK 13/13 OK` 与 `precheck 13/13`。`previous-rollback` 不冒充远程备份；发布链自动回滚仍用上传前新建的远程包。
 
 > **0.9.90 计数校准**：precheck 从 10 项增至 11 项（新增 `release:auto-rollback:test`）。下文 `precheck 10/10` 是 0.9.90 之前的历史输出；0.9.90 当时要求 `PRECHECK 11/11 OK` 与 `precheck 11/11`。0.9.91 起以本文顶部 13 项为准。

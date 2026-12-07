@@ -113,7 +113,7 @@ npm run release:snapshot -- --dir /tmp/game1-snapshot # 输出到指定目录，
 npm run release:verify -- release/snapshot-<VERSION>.zip # 解压快照并按 sha256.txt 逐文件校验
 npm run release:verify -- --dir /tmp/game1-snapshot # 从指定目录读 zip 与 sha256.txt
 npm run check:release-diff # 0.9.62→0.9.86 需上线 9 条：文件 + 关键标记断言
-npm run release:gate     # 发布前门禁（纯本地）：快照 → precheck 13 项（无 smoke，含自动回滚、回滚入口、上一版预检）→ 快照校验 → 差异 9 条
+npm run release:gate     # 发布前门禁（纯本地）：快照 → precheck 14 项（无 smoke，含自动回滚、回滚入口、强制回滚、上一版预检）→ 快照校验 → 差异 9 条
 npm run release:accept -- --base <url> # 发布后验收：线上 smoke 6 项；默认预览 base
 npm run release:ready    # 发布就绪终检：gate + dry-run/verdict + legacy 0.9.62 备份/回滚 + 上一版快照恢复预检 + 线上版本；不发布
 npm run release:ready -- --ci # CI dry：不取线上；legacy 备份走清单 dry，上一版预检跳过
@@ -128,11 +128,12 @@ npm run release:deploy -- --go     # 真实发布：失败自动从远程备份�
 npm run release:impact -- --dry-run # 旧版发布影响面预演：文件清单/字节/from→to/Go-No-Go；不写线上
 npm run release:rollback             # 正式站回滚 dry：只读扫备份，列前5/落点，不写线上
 npm run release:rollback -- --go     # 正式站真回滚到 0.9.62：选远程备份 → tar 恢复 → 重启 → 验 VERSION
+npm run release:rollback -- --target 0.9.91 --go --force # 应急：health 不 200 也跳过回滚前预检，恢复后仍验 VERSION
 npm run release:deploy -- --rollback 0.9.62 # 兼容旧入口，只打印回滚计划
 ./scripts/rollback-online.sh --target 0.9.85 # gh-pages 预览回滚；正式站走 release:rollback
-npm run release:report   # 跑 precheck 13 项 + 快照 SHA + 差异 9 条，生成 release/report-<VERSION>.md
+npm run release:report   # 跑 precheck 14 项 + 快照 SHA + 差异 9 条，生成 release/report-<VERSION>.md
 npm run smoke -- --base https://pixian5.github.io/game1/ # 部署后冒烟：首页/VERSION/health/SW/CSS/JS 6 项
-npm run deploy:precheck -- --smoke --base <url> # 可选：precheck 13 项后追加第 14 项冒烟（默认不加）
+npm run deploy:precheck -- --smoke --base <url> # 可选：precheck 14 项后追加第 15 项冒烟（默认不加）
 npm run check:cache-integrity # SW 预缓存清单逐条存在性（读 dist/sw.js，缺项 exit 1）
 npm run check:deploy-files # 部署文件齐全 + index 不被强缓存（缺项 exit 1）
 npm run check:first-screen  # 首屏 core ≤500KB、关键请求 ≤2（CSS 内联 + head preload；含 --selftest 负例）
@@ -160,6 +161,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**v0.9.93 回滚强制入口 PASS（2026-12-07 18:06，未发布）**：`release:rollback -- --target <版本> --go --force` 现在会跳过回滚前 `/api/health` 200 预检，解决“站点已坏、一键回滚却被预检拒绝”的缺口。`--force`/`--skip-health` 只允许和 `--rollback <版本> --apply` 一起用；恢复后仍走备份选择、入口暂存、tar 恢复、重启与 `/VERSION` 校验，健康超时只告警不误报失败。新增 `release:force:test` 接入 precheck 13→14 项，`RELEASE FORCE TEST | result pass`、`PRECHECK 14/14 OK`、`RELEASE GATE OK | version 0.9.93 | files 77 | precheck 14/14 | verify 77/77 | diff 9/9`。本轮未发布，正式站仍 `0.9.92`；报告见 [回滚强制入口](docs/20261207-1806-回滚强制入口-豆包.md)。
 
 **v0.9.92 正式上线 PASS（2026-12-07 16:57）**：正式站 `0.9.91 → 0.9.92`，发布链 `steps 6` exit 0；`RELEASE GATE OK | precheck 13/13 | verify 77/77 | diff 9/9`、`UPLOAD VERIFY 78/78`、正式站 `ONLINE SMOKE 5/5`、`fail 0`、`ROLLBACK not-needed`；发后 `release:accept 6/6`、同源冒烟 `5/5`；`/VERSION=0.9.92`、health `database: ok`、入口 `bundle.630408c0.js`、SW `neon-heart-v0.9.92`。远程发布前备份 `site-backup-before-v0.9.92-20261207165747.tgz`（4,089,944 B），发后 `release:rollback --target 0.9.91 --dry` 命中该包、`touches-online n`。**30 分钟监控完整 60/60 汇总丢失**（监控脚本与日志随 `/tmp` 清理消失），可见 `2/60 PASS`，收尾补跑 `6/6 PASS`，不能声称 60/60。报告见 [RELEASE 0.9.92](docs/20261207-1657-RELEASE-0.9.92-正式站发布-豆包.md)，预案见 [RELEASE PLAN 0.9.92](docs/20261207-1628-RELEASE-PLAN-0.9.92-豆包.md)。
 
@@ -803,7 +806,7 @@ v0.9.10：账号服务「一个畸形请求即崩溃」缺陷修复。v0.9.9：�
 ## 版本管理
 
 - `VERSION` 是唯一版本源；每次修改 **+0.0.1**（每一位满十进一）
-- **发布前门禁**：`npm run release:gate`（纯本地：快照 → precheck 13 项无 smoke，含自动回滚、回滚入口、上一版预检 → 快照逐文件校验 → 发布差异 9 条；失败即 exit 1，CI 不进入发布）。
+- **发布前门禁**：`npm run release:gate`（纯本地：快照 → precheck 14 项无 smoke，含自动回滚、回滚入口、强制回滚、上一版预检 → 快照逐文件校验 → 发布差异 9 条；失败即 exit 1，CI 不进入发布）。
 - **发布后验收**：`npm run release:accept -- --base https://正式域名/`（线上 smoke 6 项）。
 - **发布就绪终检**：`npm run release:ready`（gate + dry-run/verdict + 备份 + 回滚 dry + 线上版本；只读，不发布）。CI 用 `npm run release:ready -- --ci`（不取线上；备份走清单 dry），PR 与 main push 的 `ready` job 会跑。旧 gate+accept 兼容入口为 `node tools/release-ready.mjs --phase all`。命令本身不改版本、不上传、不部署。
 - 版本号：`python3 tools/bump_version.py` 一键同步 `VERSION / package.json /

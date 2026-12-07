@@ -57,6 +57,7 @@ function parseArgs(argv) {
   let rollback = '';
   let apply = false;
   let dry = false;
+  let force = false;
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -65,6 +66,10 @@ function parseArgs(argv) {
     } else if (arg === '--dry' || arg === '--dry-run') {
       dry = true;
       go = false;
+    } else if (arg === '--force' || arg === '--skip-health') {
+      // 应急回滚：跳过“回滚前 /api/health 必须 200”的预检。
+      // 只允许和 --rollback <版本> --apply 一起用，防止误用在发布链上。
+      force = true;
     } else if (arg === '--base' || arg === '--online') {
       if (!argv[i + 1]) throw new Error(`${arg} 缺少 URL`);
       base = argv[i + 1];
@@ -86,7 +91,8 @@ function parseArgs(argv) {
     } else if (arg === '--help' || arg === '-h') {
       console.log('用法：npm run release:deploy [-- --go] [-- --base <url>] [-- --preview <url>]');
       console.log('默认 dry-run；--go 才写线上。失败自动回滚。');
-      console.log('回滚：npm run release:rollback -- [--target <版本>] [--go]');
+      console.log('回滚：npm run release:rollback -- [--target <版本>] [--go] [--force]');
+      console.log('--force：应急回滚时跳过“回滚前 health 必须 200”的预检，只和 --rollback <版本> --apply 一起用。');
       process.exit(0);
     } else {
       throw new Error(`未知参数：${arg}`);
@@ -96,7 +102,8 @@ function parseArgs(argv) {
   if (apply && !rollback) throw new Error('--apply 只能和 --rollback <版本> 一起使用');
   if (apply && dry) throw new Error('--dry 不能和 --apply 同时使用');
   if (go && dry) throw new Error('--go 不能和 --dry 同时使用');
-  return { base: normalizeBase(base), preview: normalizeBase(preview), go, rollback, apply, dry };
+  if (force && !(rollback && apply)) throw new Error('--force/--skip-health 只能和 --rollback <版本> --apply 一起使用');
+  return { base: normalizeBase(base), preview: normalizeBase(preview), go, rollback, apply, dry, force };
 }
 
 function clean(text) {
@@ -431,16 +438,29 @@ async function rollbackDry(target, base) {
   return scan.pick.name;
 }
 
-async function rollbackApply(target, base) {
-  console.log(`ROLLBACK START | target ${target} | base ${base}`);
-  const sb = await connectSandbox();
-  const remote = makeRemote(sb);
-  const preflight = await remote(`curl -sS -o /dev/null -w '%{http_code}' ${sh(new URL('api/health', base).href)} || true`);
-  if (!/\b200\b/.test(preflight.output)) throw new Error(`回滚前探活不是 200（${preflight.output || preflight.code}）`);
-  const backup = await findRollbackBackup(target, remote);
-  const served = await rollbackGo(backup, '', remote, base);
+async function rollbackApply(target, base, opts = {}) {
+  // force=true：应急回滚，跳过“回滚前 health 必须 200”的预检。
+  // 适用场景：发布把应用弄坏到 /api/health 404/500，但备份和 /VERSION 仍可操作。
+  // 注意：恢复后仍会由 rollbackGo 重启服务并等待健康/版本，不是“跳过所有校验”。
+  const force = Boolean(opts.force);
+  const connect = opts.connectSandbox || connectSandbox;
+  const makeRemoteFn = opts.makeRemote || makeRemote;
+  const findBackup = opts.findRollbackBackup || findRollbackBackup;
+  const go = opts.rollbackGo || rollbackGo;
+
+  console.log(`ROLLBACK START | target ${target} | base ${base} | force ${force ? 'y' : 'n'}`);
+  const sb = await connect();
+  const remote = makeRemoteFn(sb);
+  if (force) {
+    console.log('ROLLBACK FORCE | 跳过回滚前 health 200 预检（操作者显式覆盖）');
+  } else {
+    const preflight = await remote(`curl -sS -o /dev/null -w '%{http_code}' ${sh(new URL('api/health', base).href)} || true`);
+    if (!/\b200\b/.test(preflight.output)) throw new Error(`回滚前探活不是 200（${preflight.output || preflight.code}）`);
+  }
+  const backup = await findBackup(target, remote);
+  const served = await go(backup, '', remote, base, { force });
   if (served !== target) throw new Error(`回滚后 /VERSION=${served}，期望 ${target}`);
-  console.log(`ROLLBACK SWITCH OK | served ${served} | backup ${backup}`);
+  console.log(`ROLLBACK SWITCH OK | served ${served} | backup ${backup}${force ? ' | forced y' : ''}`);
   return served;
 }
 
@@ -451,7 +471,7 @@ function rollbackRestoreCommand(backup, stage, remoteRoot = REMOTE) {
   return `cd ${sh(remoteRoot)} && set -e; TS=$(date +%Y%m%d-%H%M%S); STASH=".rollback-old-$TS"; tar -tzf ${sh(backup)} >/dev/null; mkdir -p "$STASH"; moved=0; for f in index.html sw.js style.css bundle*.js; do if [ -e "$f" ]; then mv -- "$f" "$STASH/"; moved=$((moved+1)); fi; done; echo "ROLLBACK STASH | $STASH | moved $moved"; if tar xzf ${sh(backup)}; then count=$(find . -maxdepth 1 -type f -name 'bundle*.js' | wc -l | tr -d ' '); entry=$(find . -maxdepth 1 -type f -name 'bundle*.js' | head -n 1 | sed 's#^[.]/##'); if [ "$count" -eq 1 ] && { [ "$entry" = "bundle.js" ] || grep -qF "$entry" index.html; }; then echo "ROLLBACK ENTRY | $entry unique y"; ${stage ? `rm -rf ${sh(stage)}; ` : ''}XDG_RUNTIME_DIR=/run/user/1000 systemctl --user restart neon-heart.service; else for f in "$STASH"/*; do if [ -e "$f" ]; then mv -- "$f" .; fi; done; echo "ROLLBACK ENTRY | bundle entry invalid (count=$count entry=$entry); restored old" >&2; exit 1; fi; else for f in "$STASH"/*; do if [ -e "$f" ]; then mv -- "$f" .; fi; done; echo "ROLLBACK TAR | failed; restored old" >&2; exit 1; fi`;
 }
 
-async function rollbackGo(backup, stage, remote, base) {
+async function rollbackGo(backup, stage, remote, base, opts = {}) {
   if (!backup) throw new Error('没有可用的远程备份，无法回滚');
   console.log(`ROLLBACK | 从 ${backup} 恢复`);
   // 先把入口文件移入证据目录，避免 0.9.87 的 bundle.<hash>.js 残留；
@@ -460,11 +480,21 @@ async function rollbackGo(backup, stage, remote, base) {
   const restore = await remote(restoreCmd);
   if (restore.output) console.log(restore.output);
   if (restore.code !== 0) throw new Error(`回滚恢复/重启失败：${restore.output}`);
-  await waitHealth(remote, base);
+  const wait = opts.waitHealth || waitHealth;
+  let health = 'ok';
+  try {
+    // --force 是应急路径：恢复后仍尽量等健康，但健康超时不再把“已经恢复”误报成失败；
+    // 真正的成功与否由下面的 /VERSION 断言决定。
+    await wait(remote, base, opts.force ? 15000 : 45000);
+  } catch (error) {
+    if (!opts.force) throw error;
+    health = 'warn';
+    console.log(`ROLLBACK HEALTH WARN | ${error.message || error} | force y | 继续验 /VERSION`);
+  }
   const versionUrl = new URL('VERSION', base);
   versionUrl.searchParams.set('ts', String(Date.now()));
   const served = await remote(`curl -sS -m 5 ${sh(versionUrl.href)}`);
-  console.log(`ROLLBACK OK | served ${served.output.trim()} | backup ${backup}`);
+  console.log(`ROLLBACK OK | served ${served.output.trim()} | backup ${backup} | health ${health}`);
   return served.output.trim();
 }
 
@@ -495,7 +525,7 @@ async function main() {
 
   if (options.rollback && options.apply) {
     try {
-      await rollbackApply(options.rollback, options.base);
+      await rollbackApply(options.rollback, options.base, { force: options.force });
     } catch (error) {
       die(`回滚失败：${error.message || error}`, 3);
     }
@@ -592,4 +622,4 @@ async function main() {
 const IS_MAIN = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (IS_MAIN) main().catch(error => die(error.stack || error.message || String(error)));
 
-export { rollbackRestoreCommand, uploadGo };
+export { rollbackRestoreCommand, uploadGo, rollbackApply, rollbackGo };
