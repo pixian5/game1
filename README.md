@@ -123,6 +123,7 @@ scripts/post-release-watch.sh --dry-run --base https://pixian5.github.io/game1/ 
 scripts/post-release-watch.sh --base https://... --version 0.9.88 # 真发后 30 分钟监控：每 30s×60；连续 3 次失败打印回滚建议并 exit 2
 .runtime/bin/release-watchdog.sh --version <v> --prev <旧版> --head <sha> # 长窗口看门狗：唤醒/等待/发布/验收/监控，日志与状态固定写 .runtime/releases/（不进仓库）
 bash scripts/install-live-monitor-autostart.sh # 监控自启：装 monitor + selfheal 两份配置到 AIO supervisord
+npm run check:monitor-config # 监控配置自检：模板/部署/钩子/权限/阈值/运行态 55 项；只读，不启停
 bash scripts/install-shell-hooks.sh --quiet # 安装/修复 ~/.bashrc + ~/.profile 登录自愈钩子（AIO 模板可能覆盖 .bashrc）
 bash scripts/ensure-live-monitor.sh --quiet # 幂等自愈：配置丢了补回、服务停了拉起；shell/会话开局也调用
 npm run test:monitor-selfheal # 自愈演练：stop→拉起、删配置→补回、正常时不重启；并断言不抢租约/不覆盖 status/不新增空目录；会短暂停生产监控
@@ -176,6 +177,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2026-12-08 06:31 监控配置自检 PASS**：新增 `scripts/check-live-monitor-config.sh` 与 `npm run check:monitor-config`，只读检查仓库模板、`/opt/gem/supervisord/` 部署一致性、两个 supervisor 服务、`.bashrc`/`.profile` 钩子、`monitor.env` 权限、关键阈值和 `current/status`+租约运行态，共 55 项。当前容器原本缺两份配置、两个服务不存在（`checks 48 | fail 4`），执行 `ensure-live-monitor.sh --once` 后复跑 `checks 55 | fail 0`；临时目录追加注释的漂移负例能被抓到并退出 1。本容器现为 standby（monitor PID 1030、selfheal PID 1031），`current/status` owner 仍属另一容器、未被覆盖。本轮只加自检和文档，不改产品源码，版本仍 `0.9.93`。报告见 [监控配置自检](docs/20261208-0631-监控配置自检-豆包.md)。
 
 **下一步待实现（2026-12-08 01:57）**：跨容器监控租约已能选出唯一 owner，但旧版 monitor 仍可能忽略租约、覆盖 `current/status`；下一阶段按 [监控租约收尾与多容器迁移方案](docs/20261208-0157-监控租约收尾与多容器迁移方案-豆包.md) 做旧实例清零、`SIGSTOP` 恢复演练、真实两容器接管和状态防覆盖。该方案待拍板版本号与启动方式，本轮未执行迁移。
 

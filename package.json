@@ -9,6 +9,7 @@
     "test:browser": "playwright test --grep-invert \"账号与云存档\"",
     "validate:story": "node validate_story.js",
     "check:version": "node check_version.js",
+    "check:monitor-config": "bash scripts/check-live-monitor-config.sh",
     "check:sw-version": "node tools/check-sw-version.mjs",
     "check:csp-hash": "node tools/check-csp-hash.mjs",
     "check:i18n-syntax": "node tools/check_i18n_syntax.mjs",
