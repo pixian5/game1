@@ -37,7 +37,11 @@ SLEEP_PID=""
 
 cleanup() {
   [ -n "$MON_PID" ] && kill -TERM "$MON_PID" 2>/dev/null || true
-  [ -n "$SLEEP_PID" ] && kill -TERM "$SLEEP_PID" 2>/dev/null || true
+  if [ -n "$SLEEP_PID" ]; then
+    kill -TERM "$SLEEP_PID" 2>/dev/null || true
+    sleep 0.2
+    kill -KILL "$SLEEP_PID" 2>/dev/null || true
+  fi
   [ -n "$MOCK_PID" ] && kill -TERM "$MOCK_PID" 2>/dev/null || true
   wait 2>/dev/null || true
 }
@@ -164,4 +168,11 @@ RC=$?
 [ "$RC" -eq 0 ] || fail "强杀后同锁重启失败（rc=$RC）：$(tail -3 "$RESTART_LOG")"
 grep -q 'ALREADY RUNNING' "$RESTART_LOG" && fail "强杀后同锁重启被残留子进程占锁：$(cat "$RESTART_LOG")"
 
-echo "INHERITANCE CHECK | PASS | monitor lock fd only in parent | descendants clean | restart after SIGKILL rc=0 | leftover-child $SLEEP_PID | evidence $DRILL"
+# 断言完成后清掉演练用的 sleep，避免每次测试都留下 5 分钟残留。
+if [ -n "$SLEEP_PID" ] && kill -0 "$SLEEP_PID" 2>/dev/null; then
+  kill -TERM "$SLEEP_PID" 2>/dev/null || true
+  sleep 0.2
+  kill -KILL "$SLEEP_PID" 2>/dev/null || true
+fi
+
+echo "INHERITANCE CHECK | PASS | monitor lock fd only in parent | descendants clean | restart after SIGKILL rc=0 | leftover-child $SLEEP_PID (cleaned) | evidence $DRILL"
