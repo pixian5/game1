@@ -80,7 +80,8 @@ STATE_DIR="$(cd "$STATE_DIR" && pwd)"
 LOG="$STATE_DIR/live-monitor.log"
 PID_FILE="$STATE_DIR/monitor.pid"
 STATUS="$STATE_DIR/status"
-LOCK="$ROOT/.runtime/monitor/live-monitor.lock"
+# 测试可用 MONITOR_LOCK 指向独立锁，避免和常驻监控抢同一把锁。
+LOCK="${MONITOR_LOCK:-$ROOT/.runtime/monitor/live-monitor.lock}"
 
 # 单实例：同一台机器只允许一个持续监控。
 exec 9>"$LOCK"
