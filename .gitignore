@@ -30,6 +30,9 @@ test-results/
 .eslintcache
 *.tsbuildinfo
 
+# 长窗口脚本的本地运行目录（看门狗/PID/日志/状态，不进仓库）
+.runtime/
+
 # 依赖（如有）
 node_modules/
 __pycache__/
