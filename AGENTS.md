@@ -27,6 +27,7 @@ bash /home/user/code/game1/scripts/ensure-live-monitor.sh --quiet
 ## 持续监控速查
 
 - 自愈入口：`bash scripts/ensure-live-monitor.sh`（`--quiet` 少打屏，`--daemon` 给 supervisor 用）
+- 监控重建：`bash scripts/rebuild-monitor.sh`（重置后备份旧配置→装模板→补钩子→force ensure→55 项自检；`--dry-run` 只打印，`--keep-pause` 保留自愈暂停标记）
 - 自愈守护：`deploy/supervisor/neon-heart-monitor-selfheal.conf`，supervisor 托管，每 60 秒检查一次
 - 生产监控：`neon-heart-live-monitor`，配置 `/opt/gem/supervisord/neon-heart-live-monitor.conf`
 - 暂停自愈：`touch .runtime/monitor/selfheal.disabled`（恢复时删除该文件）

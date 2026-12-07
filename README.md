@@ -123,6 +123,7 @@ scripts/post-release-watch.sh --dry-run --base https://pixian5.github.io/game1/ 
 scripts/post-release-watch.sh --base https://... --version 0.9.88 # 真发后 30 分钟监控：每 30s×60；连续 3 次失败打印回滚建议并 exit 2
 .runtime/bin/release-watchdog.sh --version <v> --prev <旧版> --head <sha> # 长窗口看门狗：唤醒/等待/发布/验收/监控，日志与状态固定写 .runtime/releases/（不进仓库）
 bash scripts/install-live-monitor-autostart.sh # 监控自启：装 monitor + selfheal 两份配置到 AIO supervisord
+bash scripts/rebuild-monitor.sh # 重置后重建：备份旧配置→装模板→补钩子→force ensure→55 项自检；--dry-run 只打印
 npm run check:monitor-config # 监控配置自检：模板/部署/钩子/权限/阈值/运行态 55 项；只读，不启停；守护每 1800s 自动跑 --periodic
 bash scripts/install-shell-hooks.sh --quiet # 安装/修复 ~/.bashrc + ~/.profile 登录自愈钩子（AIO 模板可能覆盖 .bashrc）
 bash scripts/ensure-live-monitor.sh --quiet # 幂等自愈：配置丢了补回、服务停了拉起；shell/会话开局也调用
@@ -181,6 +182,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 ## 当前开发进度
 
 **2026-12-08 07:14 监控状态抖动修复 PASS**：`config-check.state` 改为 `状态 时间戳 owner=<hostname>`，owner 切换时只重建基线，不再把旧 owner 的 `fail` 误判成新 owner 的“恢复”；全局旧状态已是 `fail` 时换 owner 继续 `fail` 不重复告警。旧两字段状态按 `unknown` owner 读取，首次 pass 不告警。新增 `--config-check` 手工单次自查、`MONITOR_CONFIG_CHECK_STATE_FILE`/`MONITOR_CONFIG_CHECK_LOG`/`MONITOR_CONFIG_CHECK_OWNER_ID`/`MONITOR_CONFIG_CHECK_LOCK` 测试隔离变量，状态临时文件带 PID，`config-check.lock` 用 `flock` 串行化读状态/自检/告警/写状态。`npm run test:monitor-config-state` 7 个状态分支 + 状态锁竞争 PASS；生产旧状态副本迁移 `previous=pass@unknown | action=none`。重启 selfheal 加载新脚本，当前 selfheal PID 26693、monitor PID 2339，均 RUNNING；本容器 standby 按 owner-only `SKIP`。本轮不改产品源码，版本仍 `0.9.93`。报告见 [修复状态抖动](docs/20261208-0714-修复状态抖动-豆包.md)。
+
+**2026-12-08 07:38 监控重建脚本 PASS**：新增 `scripts/rebuild-monitor.sh` / `npm run monitor:rebuild`，重置后一条命令完成“备份旧配置→无条件装 monitor+selfheal 模板→补 shell 钩子→`ensure --force`→服务 RUNNING→55 项自检”。默认把 `selfheal.disabled` 归档到本次备份目录并恢复自愈，`--keep-pause` 可保留；不删 `.runtime` 状态/租约/锁，不重建 supervisor 主配置和备份 watchdog。实跑 `MONITOR REBUILD | PASS`，monitor pid 2339、selfheal pid 26693 未重启，`CONFIG CHECK | PASS | checks 55 | fail 0`；`--dry-run` PASS 且不写文件。本轮不改产品源码，版本仍 `0.9.93`。报告见 [监控重建脚本](docs/20261208-0738-监控重建脚本-豆包.md)。
 
 **2026-12-08 07:00 监控配置定期自查 PASS**：`ensure-live-monitor.sh --daemon` 增加周期自查，默认每 `1800s` 跑一次 `check-live-monitor-config.sh --quiet --periodic`；默认只在租约 owner 容器执行，避免多容器重复告警。结果写 `.runtime/monitor/config-check.log`，失败/恢复各发一次 Bark；`--periodic` 允许盯版窗口的 30–300s 状态间隔，严格模式仍只认 300s。supervisor 模板已加 `MONITOR_CONFIG_CHECK_INTERVAL=1800`、`MONITOR_CONFIG_CHECK_OWNER_ONLY=1`。实跑：standby 记录 `SKIP`；强制 owner 后 `RESULT PASS checks 55`；缺失 supervisor 负例 `RESULT FAIL` + 失败告警尝试；恢复正常后 `RESULT PASS` + 恢复告警尝试；`--periodic` 对 30s 状态 PASS，严格模式 FAIL；60s 加速演练同一进程连续两轮 PASS（07:04:16、07:05:18）。自愈回归后 selfheal PID 2496、monitor PID 2339，均 RUNNING；本轮不改产品源码，版本仍 `0.9.93`。报告见 [监控配置定期自查](docs/20261208-0700-监控配置定期自查-豆包.md)。
 
