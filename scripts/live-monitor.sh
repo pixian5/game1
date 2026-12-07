@@ -95,15 +95,45 @@ if [ -z "$BARK_URL" ] && [ -f "$ROOT/.runtime/monitor.env" ]; then
   . "$ROOT/.runtime/monitor.env"
 fi
 
-# 先抢锁，再创建运行目录；否则每次被锁拒绝的启动都会留下一个空 state 目录。
-# 测试可用 MONITOR_LOCK 指向独立锁，避免和常驻监控抢同一把锁。
-LOCK="${MONITOR_LOCK:-$ROOT/.runtime/monitor/live-monitor.lock}"
+# 跨容器租约：多个 AIO 容器共享 /home/user，但 PID namespace 独立，flock 看不见对方。
+# 先拿租约，拿到后才允许建运行目录；非 owner 常驻等待，不产生 state 目录。
+LEASE_RUNTIME="${MONITOR_LEASE_RUNTIME:-$ROOT/.runtime/monitor}"
+LEASE_TTL="${MONITOR_LEASE_TTL:-90}"
+LEASE_HEARTBEAT_INTERVAL="${MONITOR_LEASE_HEARTBEAT:-15}"
+LEASE_WAIT_INTERVAL="${MONITOR_LEASE_WAIT:-15}"
+LEASE_LIB="$ROOT/scripts/live-monitor-lease.sh"
+if [ ! -f "$LEASE_LIB" ]; then
+  echo "缺少租约库：$LEASE_LIB" >&2
+  exit 64
+fi
+# shellcheck disable=SC1091
+. "$LEASE_LIB"
+lease_init
+
+if ! lease_claim; then
+  if [ "$ONCE" -eq 1 ]; then
+    lease_log "LEASE BUSY | once | owner $(lease_owner)"
+    exit 0
+  fi
+  lease_wait_for_claim
+fi
+
+LEASE_HEARTBEAT_PID=""
+( lease_heartbeat_loop "$$" ) 9>&- >/dev/null 2>&1 &
+LEASE_HEARTBEAT_PID=$!
+trap 'lease_cleanup' EXIT INT TERM
+
+# 本地锁只防同容器重入；跨容器由上面的租约负责。
+# 不能用共享 live-monitor.lock：FUSE flock 跨容器可见，会挡住合法 takeover。
+# 测试仍可用 MONITOR_LOCK 指向独立锁。
+LOCK="${MONITOR_LOCK:-$ROOT/.runtime/monitor/live-monitor.$(lease_safe_id "${LEASE_CONTAINER_ID}").lock}"
 mkdir -p "$(dirname "$LOCK")"
 
-# 单实例：同一台机器只允许一个持续监控。
+# 同容器单实例：同一台机器只允许一个持续监控。
 exec 9>"$LOCK"
 if ! flock -n 9; then
   echo "ALREADY RUNNING | lock $LOCK" >&2
+  lease_cleanup
   exit 0
 fi
 
@@ -168,8 +198,8 @@ mode_label() {
 
 update_status() {
   local state="$STATE_LABEL"
-  printf '%s | pid %s | interval %ss | version %s | live %s | vstate %s | mode %s | checks %s | pass %s | fail %s | pending %s | streak %s | alert %s | last %s | started %s | updated %s\n' \
-    "$state" "$$" "$ACTIVE_INTERVAL" "$VERSION" "${LIVE_VERSION:-unknown}" "$VERSION_STATE" "$(mode_label)" "$CHECKS" "$PASSES" "$FAILS" "$PENDING" "$STREAK" "$ALERT_ACTIVE" "$LAST_RESULT" "$STARTED" "$(date '+%F %T %z')" > "$STATUS"
+  printf '%s | pid %s | interval %ss | version %s | live %s | vstate %s | mode %s | checks %s | pass %s | fail %s | pending %s | streak %s | alert %s | last %s | started %s | updated %s | owner %s\n' \
+    "$state" "$$" "$ACTIVE_INTERVAL" "$VERSION" "${LIVE_VERSION:-unknown}" "$VERSION_STATE" "$(mode_label)" "$CHECKS" "$PASSES" "$FAILS" "$PENDING" "$STREAK" "$ALERT_ACTIVE" "$LAST_RESULT" "$STARTED" "$(date '+%F %T %z')" "$LEASE_OWNER_ID" > "$STATUS"
 }
 
 version_event() {
@@ -232,6 +262,7 @@ cleanup() {
   STATE_LABEL="stopped"
   update_status
   log "LIVE MONITOR STOP | checks $CHECKS | pass $PASSES | fail $FAILS | pending $PENDING"
+  lease_cleanup
 }
 trap cleanup EXIT
 trap 'exit 0' INT TERM
@@ -248,6 +279,12 @@ version_lt() {
 }
 
 while :; do
+  # 租约丢失（别的容器 takeover）后立即退出，避免两个实例同时检查。
+  if ! lease_is_owner; then
+    log "LEASE LOST | owner ${LEASE_OWNER_ID} | current $(lease_owner) | stop"
+    exit 1
+  fi
+
   # 到点先收盯版，避免 duration 被单次检查拖长。
   if [ "$VERSION_WATCH_UNTIL" -gt 0 ] && [ "$(date +%s)" -ge "$VERSION_WATCH_UNTIL" ]; then
     end_version_watch timeout

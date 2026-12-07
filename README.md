@@ -130,8 +130,12 @@ npm run test:monitor-shell-hooks # 验证 .bashrc/.profile 钩子安装、幂等
 npm run test:monitor-recovery # 恢复演练：本地假站 503×3→只告警一次→恢复→恢复通知；不碰正式站
 npm run test:monitor-version # 盯版演练：本地旧版 pending→切新版→version-watch→回 steady；不碰正式站
 npm run test:monitor-inheritance # 锁继承验收：子进程不继承 flock fd；SIGKILL 后同锁可重启
+npm run test:monitor-lease # 租约演练：新鲜拒绝/释放重抢/过期接管/并发唯一/heartbeat 刷新
 sudo supervisorctl -c /opt/gem/supervisord.conf status neon-heart-live-monitor # 监控状态；stop/start/restart 同命令
 bash scripts/live-monitor.sh --once # 单次调试；先 touch .runtime/monitor/selfheal.disabled 再停常驻，否则 selfheal 60s 内会拉起
+cat .runtime/monitor/live-monitor.lease/owner # 当前跨容器租约 owner
+cat .runtime/monitor/live-monitor.lease/heartbeat # epoch + owner
+tail -20 .runtime/monitor/lease.log # 抢租约/等待/接管/释放事件
 # 自动发布：push main 且 VERSION 领先线上时，deploy-precheck 的 release job 末尾自动跑 release:deploy --go（同版本跳过，线上更高拒绝）
 .runtime/bin/instabox-wake.mjs # 只唤醒正式箱并读远端 VERSION，不发布；冷却期返回 3
 npm run release:deploy             # 一键发布链 dry-run：drift → gate → accept → upload 计划 → UI 冒烟 → rollback armed
@@ -172,6 +176,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**v0.9.93 跨容器监控租约 PASS（2026-12-08 00:18）**：多个 AIO 容器共享 `/home/user` 但 PID namespace 独立，原 `flock` 无法选出全局单实例。新增 `scripts/live-monitor-lease.sh`：`.runtime/monitor/live-monitor.lease/` 内原子 `mkdir` 抢 owner，15 秒 heartbeat、90 秒 TTL；过期用 `mv` 旧租约后重建，非 owner 常驻 standby 或 `--once` 直接 `LEASE BUSY`；owner 丢失立即退出 1。`live-monitor.sh` 先抢租约再建运行目录，本地 `flock` 改为按容器 ID 派生路径，避免 FUSE 同名锁挡住合法 takeover；status 增加 `owner` 字段。`npm run test:monitor-lease` PASS（新鲜拒绝/释放重抢/过期接管/5 并发仅 1 胜/heartbeat 刷新）；`test:monitor-inheritance`、`selfheal`（`32577→38374→38645`）、`version`、`recovery`、`prune` 均 PASS；非 owner `--once` 运行目录 `32→32`。当前 `pid 38645 | checks 1 pass 1 | live 0.9.93 | vstate in-sync`，租约 heartbeat 约 2 秒新鲜。旧版未带租约的容器仍可能重复监控，需重启迁移。本轮不改产品源码，正式站仍 `0.9.93`。报告见 [跨容器监控租约](docs/20261208-0018-跨容器监控租约-豆包.md)。
 
 **v0.9.93 监控运行目录轮转 PASS（2026-12-08 00:01）**：新增 `scripts/prune-live-monitor-runs.sh`，默认只保留最近 **30 个** `0.9.93-*` 运行目录；超过保留数、修改超过 600 秒、非 `current`、非 `running` 的旧目录才删除，演练/旧锁证据不动。`live-monitor.sh` 启动时自动调用，默认 dry-run、`--apply` 才执行，删除名单写入 `.runtime/monitor/prune.log`。`npm run test:monitor-prune` PASS（`9→5, removed 4`，current/running/recent/drill 均受保护）；`test:monitor-selfheal` PASS（`6846→16352→16780`）。生产实跑清掉 14+1 个旧目录，当前 32 个（30 保留 + 2 running 保护）、空目录 0、约 2.4MB；当前 `pid 16780 | selfheal pid 17058 | 首检 checks 1 pass 1（ttfb 1314ms）`。本轮不改产品源码，正式站仍 `0.9.93`。报告见 [监控运行目录轮转](docs/20261208-0001-监控运行目录轮转-豆包.md)。
 

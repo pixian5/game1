@@ -27,7 +27,7 @@ RESTART_LOG="$DRILL/restart.out"
 VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
 
 mkdir -p "$REPO/scripts" "$STATE" "$RESTART_STATE" "$DRILL"
-cp "$ROOT/scripts/live-monitor.sh" "$ROOT/scripts/post-release-watch.sh" "$REPO/scripts/"
+cp "$ROOT/scripts/live-monitor.sh" "$ROOT/scripts/live-monitor-lease.sh" "$ROOT/scripts/post-release-watch.sh" "$REPO/scripts/"
 cp "$ROOT/VERSION" "$REPO/VERSION"
 : > "$BARK_LOG"
 
@@ -119,7 +119,8 @@ MON_LOCK_FDS="$(lock_fds "$MON_PID" || true)"
 # 等到 sleep 子进程出现（interval 30，窗口足够）。
 for ((i=0; i<100; i++)); do
   for pid in $(descendants "$MON_PID"); do
-    [ "$(ps -o comm= -p "$pid" 2>/dev/null || true)" = "sleep" ] && SLEEP_PID="$pid" && break
+    # 只抓主循环的 `sleep 30`，不要把租约库的 `sleep 1` 心跳当成主循环子进程。
+    [ "$(ps -o comm= -p "$pid" 2>/dev/null || true)" = "sleep" ]       && [ "$(ps -o args= -p "$pid" 2>/dev/null || true)" = "sleep 30" ]       && SLEEP_PID="$pid" && break
   done
   [ -n "$SLEEP_PID" ] && break
   sleep 0.1
@@ -154,9 +155,12 @@ else
   fail "sleep 子进程未存活，无法验证强杀后的锁释放"
 fi
 
+# 强杀后原租约仍是新鲜的；重启使用独立租约目录，专门验证本地锁已释放，
+# 避免被 LEASE BUSY 提前退出而假通过。
 BARK_URL="http://127.0.0.1:${BARK_PORT}/bark" \
 MONITOR_TEST_FAST=1 \
 MONITOR_LOCK="$LOCK" \
+MONITOR_LEASE_RUNTIME="$DRILL/restart-lease" \
   bash "$REPO/scripts/live-monitor.sh" \
     --base "http://127.0.0.1:${SITE_PORT}/" \
     --version "$VERSION" \

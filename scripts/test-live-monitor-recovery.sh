@@ -21,7 +21,7 @@ MOCK_LOG="$DRILL/mock.log"
 VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
 
 mkdir -p "$REPO/scripts" "$REPO/.runtime/monitor" "$DRILL"
-cp "$ROOT/scripts/live-monitor.sh" "$ROOT/scripts/post-release-watch.sh" "$REPO/scripts/"
+cp "$ROOT/scripts/live-monitor.sh" "$ROOT/scripts/live-monitor-lease.sh" "$ROOT/scripts/post-release-watch.sh" "$REPO/scripts/"
 cp "$ROOT/VERSION" "$REPO/VERSION"
 : > "$BARK_LOG"
 touch "$FAIL_FLAG"

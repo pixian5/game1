@@ -25,7 +25,7 @@ OLD_VERSION="0.9.93"
 NEW_VERSION="0.9.94"
 
 mkdir -p "$REPO/scripts" "$REPO/.runtime/monitor" "$DRILL"
-cp "$ROOT/scripts/live-monitor.sh" "$ROOT/scripts/post-release-watch.sh" "$REPO/scripts/"
+cp "$ROOT/scripts/live-monitor.sh" "$ROOT/scripts/live-monitor-lease.sh" "$ROOT/scripts/post-release-watch.sh" "$REPO/scripts/"
 printf '%s\n' "$NEW_VERSION" > "$REPO/VERSION"
 printf '%s\n' "$OLD_VERSION" > "$VERSION_FILE"
 : > "$BARK_LOG"
