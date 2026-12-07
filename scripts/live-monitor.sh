@@ -60,8 +60,11 @@ if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "版本号非法：$VERSION" >&2
   exit 64
 fi
-if ! [[ "$INTERVAL" =~ ^[0-9]+$ ]] || [ "$INTERVAL" -lt 30 ]; then
-  echo "--interval 必须是 >=30 的整数秒" >&2
+MIN_INTERVAL=30
+# 恢复演练用 1 秒间隔；生产默认仍强制 >=30 秒。
+[ "${MONITOR_TEST_FAST:-0}" = "1" ] && MIN_INTERVAL=1
+if ! [[ "$INTERVAL" =~ ^[0-9]+$ ]] || [ "$INTERVAL" -lt "$MIN_INTERVAL" ]; then
+  echo "--interval 必须是 >=${MIN_INTERVAL} 的整数秒" >&2
   exit 64
 fi
 

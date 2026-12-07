@@ -123,6 +123,7 @@ scripts/post-release-watch.sh --dry-run --base https://pixian5.github.io/game1/ 
 scripts/post-release-watch.sh --base https://... --version 0.9.88 # 真发后 30 分钟监控：每 30s×60；连续 3 次失败打印回滚建议并 exit 2
 .runtime/bin/release-watchdog.sh --version <v> --prev <旧版> --head <sha> # 长窗口看门狗：唤醒/等待/发布/验收/监控，日志与状态固定写 .runtime/releases/（不进仓库）
 bash scripts/install-live-monitor-autostart.sh # 监控自启：装到 AIO supervisord，随 VM 启动；已装
+npm run test:monitor-recovery # 恢复演练：本地假站 503×3→只告警一次→恢复→恢复通知；不碰正式站
 sudo supervisorctl -c /opt/gem/supervisord.conf status neon-heart-live-monitor # 监控状态；stop/start/restart 同命令
 bash scripts/live-monitor.sh --once # 单次调试；常驻由 supervisor 托管，不要再手动 setsid
 # 自动发布：push main 且 VERSION 领先线上时，deploy-precheck 的 release job 末尾自动跑 release:deploy --go（同版本跳过，线上更高拒绝）
