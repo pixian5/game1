@@ -179,7 +179,7 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 **下一步待实现（2026-12-08 01:57）**：跨容器监控租约已能选出唯一 owner，但旧版 monitor 仍可能忽略租约、覆盖 `current/status`；下一阶段按 [监控租约收尾与多容器迁移方案](docs/20261208-0157-监控租约收尾与多容器迁移方案-豆包.md) 做旧实例清零、`SIGSTOP` 恢复演练、真实两容器接管和状态防覆盖。该方案待拍板版本号与启动方式，本轮未执行迁移。
 
-**2026-12-08 04:07 自愈断言 PASS**：`test:monitor-selfheal` 增加恢复后完整性断言：进程唯一、配置恢复后的 PID 不漂移、暂停标记按原状恢复、`status` owner 与租约 owner 一致；当前容器为 standby 时，再断言 owner 不变、status 不被覆盖、运行目录/空目录不增长、新监控只记录 `LEASE WAIT`。实跑 `1580→2597→2688`，断言 `procs 1/1 | dirs 32->32 | owner-keep | status-keep | lease-wait`。
+**2026-12-08 04:07 自愈断言 PASS**：`test:monitor-selfheal` 增加恢复后完整性断言：进程唯一、配置恢复后的 PID 不漂移、暂停标记按原状恢复、`status` owner 与租约 owner 一致；当前容器为 standby 时，再断言 owner 不变、status 不被覆盖、运行目录/空目录不增长、新监控只记录 `LEASE WAIT`。实跑 `1580→2597→2688`，断言 `procs 1/1 | dirs 32->32 | owner-keep | status-keep | lease-wait`。报告见 [自愈演练完整性断言](docs/20261208-0412-自愈演练完整性断言-豆包.md)。
 
 **2026-12-08 02:16 租约十抢固化 PASS**：`test:monitor-lease` 从 5 个并发改为 **10 个 claimant × 10 轮**，用 `GATE` 同时放行；每轮断言 `winners=1`、`LEASE ACQUIRE=1`、owner 与 winner 一致，连续 3 次运行均 10/10 轮 PASS；已并入 `verify:offline` 总闸，每次推送自动跑。本轮只改测试，不 bump 产品版本，正式站仍 `0.9.93`。
 
