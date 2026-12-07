@@ -125,6 +125,7 @@ scripts/post-release-watch.sh --base https://... --version 0.9.88 # 真发后 30
 bash scripts/install-live-monitor-autostart.sh # 监控自启：装到 AIO supervisord，随 VM 启动；已装
 npm run test:monitor-recovery # 恢复演练：本地假站 503×3→只告警一次→恢复→恢复通知；不碰正式站
 npm run test:monitor-version # 盯版演练：本地旧版 pending→切新版→version-watch→回 steady；不碰正式站
+npm run test:monitor-inheritance # 锁继承验收：子进程不继承 flock fd；SIGKILL 后同锁可重启
 sudo supervisorctl -c /opt/gem/supervisord.conf status neon-heart-live-monitor # 监控状态；stop/start/restart 同命令
 bash scripts/live-monitor.sh --once # 单次调试；常驻由 supervisor 托管，不要再手动 setsid
 # 自动发布：push main 且 VERSION 领先线上时，deploy-precheck 的 release job 末尾自动跑 release:deploy --go（同版本跳过，线上更高拒绝）
@@ -167,6 +168,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**v0.9.93 监控锁继承 PASS（2026-12-07 21:05）**：新增 `npm run test:monitor-inheritance`，隔离演练断言主进程独占 `flock` 锁 fd，`sleep`/检查子进程不继承；`SIGKILL` 主进程后残留 `sleep` 仍在，但同锁 `--once` 立即成功、无 `ALREADY RUNNING`。实测进程树为 `live-monitor.sh → bash 子壳 → sleep`，必须递归找孙进程，不能只看 `pgrep -P`。期间发现环境重置导致 `/opt/gem/supervisord/neon-heart-live-monitor.conf` 丢失、生产监控在 `21:01:12` 停止；已重跑安装脚本恢复，PID `4594`，首检 `PASS`。本轮不改产品源码，正式站仍 `0.9.93`。报告见 [监控锁继承验收](docs/20261207-2105-监控锁继承验收-豆包.md)。
 
 **v0.9.93 监控盯版 PASS（2026-12-07 20:45）**：`scripts/live-monitor.sh` 增加 `live/vstate/mode` 三态：本地已升版、线上仍旧版时进入 `pending` 宽限（默认 900s），不按故障告警；线上切到目标版本后自动进入 `version-watch`（30s×60=30 分钟），结束发 Bark 汇总；线上高于仓库目标判 `drift`。新增 `npm run test:monitor-version`，本地假站演练 `pending 0.9.93 → live 0.9.94 → version-watch → steady` PASS；恢复演练回归 PASS。生产 supervisor 已重启，PID `36746`，首检 `1/1 PASS | live 0.9.93 | vstate in-sync | mode steady`。本轮不改产品源码，正式站仍 `0.9.93`。报告见 [监控盯版](docs/20261207-2045-监控盯版-豆包.md)。
 
