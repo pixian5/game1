@@ -17,4 +17,7 @@ SELF_SRC="$ROOT/deploy/supervisor/neon-heart-monitor-selfheal.conf"
   exit 1
 }
 
+# 先安装持久 shell 钩子；失败不阻断 supervisor 配置安装。
+bash "$ROOT/scripts/install-shell-hooks.sh" --quiet || true
+
 exec bash "$ROOT/scripts/ensure-live-monitor.sh" "$@"

@@ -123,8 +123,10 @@ scripts/post-release-watch.sh --dry-run --base https://pixian5.github.io/game1/ 
 scripts/post-release-watch.sh --base https://... --version 0.9.88 # 真发后 30 分钟监控：每 30s×60；连续 3 次失败打印回滚建议并 exit 2
 .runtime/bin/release-watchdog.sh --version <v> --prev <旧版> --head <sha> # 长窗口看门狗：唤醒/等待/发布/验收/监控，日志与状态固定写 .runtime/releases/（不进仓库）
 bash scripts/install-live-monitor-autostart.sh # 监控自启：装 monitor + selfheal 两份配置到 AIO supervisord
+bash scripts/install-shell-hooks.sh --quiet # 安装/修复 ~/.bashrc + ~/.profile 登录自愈钩子（AIO 模板可能覆盖 .bashrc）
 bash scripts/ensure-live-monitor.sh --quiet # 幂等自愈：配置丢了补回、服务停了拉起；shell/会话开局也调用
 npm run test:monitor-selfheal # 自愈演练：stop→拉起、删配置→补回、正常时不重启；会短暂停生产监控
+npm run test:monitor-shell-hooks # 验证 .bashrc/.profile 钩子安装、幂等、模板覆盖后补回；不碰生产
 npm run test:monitor-recovery # 恢复演练：本地假站 503×3→只告警一次→恢复→恢复通知；不碰正式站
 npm run test:monitor-version # 盯版演练：本地旧版 pending→切新版→version-watch→回 steady；不碰正式站
 npm run test:monitor-inheritance # 锁继承验收：子进程不继承 flock fd；SIGKILL 后同锁可重启
@@ -171,7 +173,7 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
-**v0.9.93 监控自愈 PASS（2026-12-07 22:24）**：`/opt/gem` 重置会丢 supervisor 配置，单次手工重装不够。新增 `scripts/ensure-live-monitor.sh`，幂等补回 `neon-heart-live-monitor.conf` + `neon-heart-monitor-selfheal.conf` 并拉起服务；新增 `neon-heart-monitor-selfheal` 常驻守护（每 60 秒），`~/.bashrc` 与 `AGENTS.md` 会话开局负责第一次恢复。`~/.bashrc` 钩子改为 `timeout 20` 后台执行，避免 supervisor 卡住时拖死每个 shell；supervisor 偶发假 `BACKOFF` 时按真实 `live-monitor.sh` 进程判断，不再重复 start；FUSE 僵尸锁用 `reset_stale_monitor_lock` 自动换锁。最新演练 PASS：`initial 15921 → after-stop 19099 → after-config-loss 19188 → idempotent 19188`。当前 `RUNNING pid 19188 | selfheal pid 19372 | checks 3 pass 3（截至 22:34:53，ttfb 1271ms） | live 0.9.93`。本轮不改产品源码，正式站仍 `0.9.93`。报告见 [监控自愈](docs/20261207-2143-监控自愈-豆包.md)。
+**v0.9.93 监控自愈 PASS（2026-12-07 22:48）**：`/opt/gem` 重置会丢 supervisor 配置，单次手工重装不够。新增 `scripts/ensure-live-monitor.sh`，幂等补回 `neon-heart-live-monitor.conf` + `neon-heart-monitor-selfheal.conf` 并拉起服务；新增 `neon-heart-monitor-selfheal` 常驻守护（每 60 秒），`~/.bashrc`、`~/.profile` 与 `AGENTS.md` 会话开局负责第一次恢复。新增 `scripts/install-shell-hooks.sh` 维护 `.bashrc` + `.profile` 持久钩子：AIO `/opt/gem/bashrc` 模板覆盖 `.bashrc` 后，login shell 会补回钩子再后台 `nohup timeout 20` 自愈，不阻塞登录。supervisor 偶发假 `BACKOFF` 时按真实 `live-monitor.sh` 进程判断；FUSE 僵尸锁用 `reset_stale_monitor_lock` 自动换锁；`ensure` 先等 supervisord 最多 8 秒，避免登录钩子早于平台服务。最新演练 PASS：`initial 26882 → after-stop 28187 → after-config-loss 28278 → idempotent 28278`；`npm run test:monitor-shell-hooks` PASS。当前 `RUNNING pid 28278 | selfheal pid 28432 | 首检 1/1 PASS（22:48:04，ttfb 1278ms） | live 0.9.93`。本轮不改产品源码，正式站仍 `0.9.93`。报告见 [监控自愈](docs/20261207-2143-监控自愈-豆包.md)。
 
 **v0.9.93 监控锁继承 PASS（2026-12-07 21:05）**：新增 `npm run test:monitor-inheritance`，隔离演练断言主进程独占 `flock` 锁 fd，`sleep`/检查子进程不继承；`SIGKILL` 主进程后残留 `sleep` 仍在，但同锁 `--once` 立即成功、无 `ALREADY RUNNING`。实测进程树为 `live-monitor.sh → bash 子壳 → sleep`，必须递归找孙进程，不能只看 `pgrep -P`。期间发现环境重置导致 `/opt/gem/supervisord/neon-heart-live-monitor.conf` 丢失、生产监控在 `21:01:12` 停止；已重跑安装脚本恢复，PID `4594`，首检 `PASS`。本轮不改产品源码，正式站仍 `0.9.93`。报告见 [监控锁继承验收](docs/20261207-2105-监控锁继承验收-豆包.md)。
 

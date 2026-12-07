@@ -6,6 +6,7 @@
 #
 # 触发点（平台没有可持久化的开机钩子）：
 #   - ~/.bashrc（人工开 shell）
+#   - ~/.profile（login shell 兜底，补回 .bashrc 钩子）
 #   - AGENTS.md 会话开局命令（agent 会话）
 #   - 自身 --daemon 循环（supervisor 托管，每 60 秒一轮）
 #
@@ -259,11 +260,26 @@ ensure_service() {
   return 1
 }
 
+# 登录钩子可能比 supervisord 先起来；短暂等待，避免第一次 ensure 白跑。
+wait_for_supervisor() {
+  local i=0
+  while [ "$i" -lt 8 ]; do
+    if [ -f "$SUPERVISORD_CONF" ] && "${SUDO[@]}" supervisorctl -c "$SUPERVISORD_CONF" pid >/dev/null 2>&1; then
+      return 0
+    fi
+    i=$((i + 1))
+    sleep 1
+  done
+  return 1
+}
+
 ensure_once() {
   if [ -e "$PAUSE" ] && [ "$FORCE" -eq 0 ]; then
     return 0
   fi
-  [ -f "$SUPERVISORD_CONF" ] || return 0
+  if ! wait_for_supervisor; then
+    return 0
+  fi
 
   if ! acquire_lock; then
     return 0
