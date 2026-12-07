@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.92**（源码/本地构建已到 v0.9.92；正式 Instabox 与 GitHub Pages 仍为 v0.9.91；本轮只改备份清理工具与版本，尚未发布；版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.92**（源码/本地构建与 GitHub Pages 预览已到 v0.9.92；正式 Instabox 仍为 v0.9.91；本轮只改备份清理工具与版本，正式站尚未发布；版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -18,7 +18,7 @@
 | 入口 | 地址 | 说明 |
 |---|---|---|
 | Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上 **v0.9.91**（2026-12-07 12:48 发布；`/VERSION` 200、与 `/api/health` 一致、database ok）；SW `neon-heart-v0.9.91`；服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`） |
-| GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；当前预览 **v0.9.91**，入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
+| GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；当前预览 **v0.9.92**，入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
 | 抱脸 Space | https://xbzsb-neon-heart.static.hf.space/index.html | 纯静态，**v0.9.0**，令牌失效待重签 |
 | 自有服务器 `uw` / `ue.sbbz.tech` | — | **2026-11-28 已由用户删除**，不再作为部署或备份目标 |
 
@@ -159,7 +159,7 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
-**v0.9.92 备份清理多保留点 PASS（2026-12-07 14:05）**：`release:backup:prune` 修复“当前版本还没有全量包时把 0.9.62 放进候选并 ABORT”的问题；改为 current / previous / required 0.9.62 / explicit / unsure 多保留点，`--soft` 去掉 51/46/4 硬编码，按实际 inventory 搬到带时间戳的 `backup-trash-YYYYMMDD-HHMMSS/`。当前 2 份实跑 dry：`keep 2 | candidates 0`；`--soft` 无候选时 `nothing-to-do` 且 0.9.62 恢复演练通过。**0.9.92 未发布，正式站仍 0.9.91**；报告见 [PRUNE MULTI-KEEP](docs/20261207-1405-PRUNE-MULTI-KEEP-0.9.92-豆包.md)。
+**v0.9.92 备份清理多保留点 PASS（2026-12-07 14:05）**：`release:backup:prune` 修复“当前版本还没有全量包时把 0.9.62 放进候选并 ABORT”的问题；改为 current / previous / required 0.9.62 / explicit / unsure 多保留点，`--soft` 去掉 51/46/4 硬编码，按实际 inventory 搬到带时间戳的 `backup-trash-YYYYMMDD-HHMMSS/`。当前 2 份实跑 dry：`keep 2 | candidates 0`；`--soft` 无候选时 `nothing-to-do` 且 0.9.62 恢复演练通过。**正式站未发布，仍 0.9.91；GitHub Pages 已自动跟随 main 到 0.9.92，`ONLINE SMOKE 5/5`**；报告见 [PRUNE MULTI-KEEP](docs/20261207-1405-PRUNE-MULTI-KEEP-0.9.92-豆包.md)。
 
 **v0.9.91 备份清理 PASS（2026-12-07 13:51，历史）**：正式站活跃备份从 `8 份 / 27,955,776 B` 清到 `2 份 / 7,283,634 B`——干净 `0.9.62` 救命包 + 干净 `0.9.89` 上一版回滚包；6 份旧备份移入 `backup-trash-20261207/`（7 份 / 24,621,165 B），**没有 rm**。旧 `0.9.89` 备份含 `.backup/id_ed25519`、`.backup-notify` 等敏感文件，已重打为 108 条目、3,949,023 B 的无密钥包；`release:rollback --target 0.9.89` dry 命中新包，`touches-online n`，线上仍 `0.9.91`。报告见 [BACKUP CLEAN](docs/20261207-1351-BACKUP-CLEAN-0.9.91-豆包.md)。
 

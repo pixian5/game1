@@ -6,7 +6,7 @@
 - 新逻辑改为多保留点：**current（target 全量，如有）+ previous（低于 target 的最高全量）+ required 0.9.62 + explicit（`--keep-version`）+ unsure（嵌套 full 带私钥，默认保留）**；其余才是候选。
 - 当前正式站 2 份备份实跑 dry：`keep 2 | candidates 0`，正确保留 0.9.62 与 0.9.89，不再 abort。
 - `--soft` 已去掉旧 51/46/4 份硬编码，按实际 inventory 搬到新的 `backup-trash-YYYYMMDD-HHMMSS/`；当前 0 候选时输出 `nothing-to-do`，并完成 0.9.62 恢复演练。
-- 本轮只改工具、测试与文档，**未发布、未重启、未删任何备份**；线上仍 `0.9.91`，本地源码版本 `0.9.92`。
+- 本轮只改工具、测试与文档，**正式站未发布、未重启、未删任何备份**；正式 Instabox 仍 `0.9.91`；GitHub Pages 已自动跟随 main 到 `0.9.92`，本地源码版本 `0.9.92`。
 
 ## 复现
 
@@ -76,11 +76,13 @@ SOFT PRUNE | nothing-to-do | active 2 | bytes 7283634 | keep 2 | restore-drill y
 ```text
 npm run check:sw-version  → SW 缓存版本一致：neon-heart-v0.9.92 = package.json 0.9.92
 npm run lint              → exit 0
+bash scripts/online-smoke.sh --base https://pixian5.github.io/game1/ --slow
+                           → ONLINE SMOKE | ver 0.9.92 | steps 5/5 | sw-switch n | fail 0
 ```
 
 ## 边界
 
 - 没有执行 `--go`，没有永久删除任何备份；`backup-trash-20261206/`、`backup-trash-20261207/`、archive、manifest 均未动。
-- 没有发布 0.9.92，正式站与预览仍是 0.9.91。
+- 没有发布 0.9.92 到正式站；GitHub Pages 已自动跟随 main 到 0.9.92，`ONLINE SMOKE | ver 0.9.92 | steps 5/5 | sw-switch n | fail 0`；正式站仍 0.9.91。
 - `--soft` 的真实搬运路径本次因 0 候选未触发；逻辑用 `--self-test` 覆盖了多保留点选择，当前 0 候选走的是 no-op + 恢复演练。
 - 仍建议：`backup-trash-20261207/` 里的原私钥包在确认不需要后永久删除，并轮换该备份密钥。
