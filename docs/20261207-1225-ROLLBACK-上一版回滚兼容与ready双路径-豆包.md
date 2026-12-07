@@ -1,8 +1,10 @@
+> **后续（2026-12-07 12:48，v0.9.91）**：正式站已从 `0.9.89` 发到 `0.9.91`；发后只读 dry-run 已命中包内 `0.9.89` 的远程备份 `site-backup-before-v0.9.91-20261207124817.tgz`。本文“未发布 / 远程没有包内 0.9.89 的备份”为写稿时状态。详见 [RELEASE 0.9.91](20261207-1248-RELEASE-0.9.91-正式站发布-豆包.md)。
+
 # ROLLBACK：上一版回滚兼容 hashed bundle 与 release:ready 双路径（v0.9.91）
 
 - 时间：2026-12-07 12:24（北京时间）
 - 版本：`0.9.90 → 0.9.91`（本地已构建，未发布）
-- 线上：正式站与 GitHub Pages 预览仍 `0.9.89`
+- 线上：正式站与 GitHub Pages 预览仍 `0.9.89`（写稿时；12:48 已发 `0.9.91`）
 - 范围：`tools/release-chain.mjs`、`tools/release-final.mjs`、新增 `tools/previous-rollback-check.mjs`、`tools/ghost-fix-negative-test.mjs`、`tools/deploy-precheck.mjs`、`package.json`
 
 ## 结论
@@ -143,8 +145,8 @@ RELEASE READY | gate ok | verdict low | dryrun ok | legacy-backup ok | legacy-ro
 
 ## 边界与未做
 
-- **0.9.91 未发布**：没有执行 `release:accept`、`release:deploy -- --go`。正式站与预览仍 `0.9.89`。
-- `previous-rollback` 用的是本地快照，不是 Instabox 远程备份。发布前远程没有“包内 0.9.89”的备份：远程最新 `site-backup-before-v0.9.89-20261207110529.tgz` 包内是 0.9.87；0.9.89 的远程备份要等下次上传 0.9.91 时才会创建。真正自动回滚仍使用那份新备份，本轮没有伪造它存在。
-- `npm run release:rollback` 默认目标仍是 0.9.62 救命包；要退上一版需显式 `--target <版本>`。0.9.91 发布后，远程会新增包内 0.9.89 的备份，届时可直接 `--target 0.9.89`。
+- **0.9.91 未发布（写稿时）**：当时没有执行 `release:accept`、`release:deploy -- --go`。后续 12:48 已正式发布 `0.9.91`。
+- `previous-rollback` 用的是本地快照，不是 Instabox 远程备份。发布前远程没有“包内 0.9.89”的备份：远程最新 `site-backup-before-v0.9.89-20261207110529.tgz` 包内是 0.9.87；0.9.89 的远程备份要等下次上传 0.9.91 时才会创建；12:48 真发后已创建 `site-backup-before-v0.9.91-20261207124817.tgz`（3,950,843 B，包内 `0.9.89`）。真正自动回滚使用那份新备份，本轮没有伪造它存在。
+- `npm run release:rollback` 默认目标仍是 0.9.62 救命包；要退上一版需显式 `--target <版本>`。0.9.91 发布后，远程已有包内 0.9.89 的备份，可直接 `--target 0.9.89`。
 - 本轮没有连接 Instabox 执行真实回滚，避免在 0.9.91 发布前改动线上版本；真实恢复链路由 shell 级用例和真实快照验证。
 - `release/snapshot-*.zip` 与 `release/report-*.md` 在 `.gitignore` 的 `release/` 下，不入库。
