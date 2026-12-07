@@ -121,6 +121,8 @@ npm run release:drift    # 版本漂移看板：package.json / git tag / gh-page
 scripts/online-smoke.sh --slow # 线上同源 5 步冒烟：首页/开始/存档写入/刷新读档/退出；只读线上 + 本机存档
 scripts/post-release-watch.sh --dry-run --base https://pixian5.github.io/game1/ # 发后监控判定演练：6 次短窗口，不跑 30 分钟
 scripts/post-release-watch.sh --base https://... --version 0.9.88 # 真发后 30 分钟监控：每 30s×60；连续 3 次失败打印回滚建议并 exit 2
+.runtime/bin/release-watchdog.sh --version <v> --prev <旧版> --head <sha> # 长窗口看门狗：唤醒/等待/发布/验收/监控，日志与状态固定写 .runtime/releases/（不进仓库）
+.runtime/bin/instabox-wake.mjs # 只唤醒正式箱并读远端 VERSION，不发布；冷却期返回 3
 npm run release:deploy             # 一键发布链 dry-run：drift → gate → accept → upload 计划 → UI 冒烟 → rollback armed
 npm run release:deploy -- --go     # 真实发布：失败自动从远程备份回滚；默认不写线上
 npm run release:impact -- --dry-run # 旧版发布影响面预演：文件清单/字节/from→to/Go-No-Go；不写线上
@@ -160,6 +162,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 ## 当前开发进度
 
 **v0.9.92 正式上线 PASS（2026-12-07 16:57）**：正式站 `0.9.91 → 0.9.92`，发布链 `steps 6` exit 0；`RELEASE GATE OK | precheck 13/13 | verify 77/77 | diff 9/9`、`UPLOAD VERIFY 78/78`、正式站 `ONLINE SMOKE 5/5`、`fail 0`、`ROLLBACK not-needed`；发后 `release:accept 6/6`、同源冒烟 `5/5`；`/VERSION=0.9.92`、health `database: ok`、入口 `bundle.630408c0.js`、SW `neon-heart-v0.9.92`。远程发布前备份 `site-backup-before-v0.9.92-20261207165747.tgz`（4,089,944 B），发后 `release:rollback --target 0.9.91 --dry` 命中该包、`touches-online n`。**30 分钟监控完整 60/60 汇总丢失**（监控脚本与日志随 `/tmp` 清理消失），可见 `2/60 PASS`，收尾补跑 `6/6 PASS`，不能声称 60/60。报告见 [RELEASE 0.9.92](docs/20261207-1657-RELEASE-0.9.92-正式站发布-豆包.md)，预案见 [RELEASE PLAN 0.9.92](docs/20261207-1628-RELEASE-PLAN-0.9.92-豆包.md)。
+
+**长窗口脚本持久化 PASS（2026-12-07 17:52）**：v2 看门狗与 30 分钟监控日志两次随 `/tmp` 清理消失；已把 `release-watchdog.sh`、`instabox-wake.mjs` 搬到 `game1/.runtime/bin/`，日志/PID/状态固定写 `.runtime/releases/<version>-<时间>/`，`.runtime/` 已加入 `.gitignore`。实测 `node .runtime/bin/instabox-wake.mjs` 返回 `WAKE OK | remote-version 0.9.92`；看门狗 `--dry-run` 对线上 `0.9.92` 输出 `ALREADY TARGET`，HEAD 不匹配负例 exit 1。本轮不改产品源码，版本仍 `0.9.92`；说明见 [长窗口脚本持久化](docs/20261207-1755-长窗口脚本持久化-豆包.md)。
 
 **v0.9.92 备份清理多保留点 PASS（2026-12-07 14:05）**：`release:backup:prune` 修复“当前版本还没有全量包时把 0.9.62 放进候选并 ABORT”的问题；改为 current / previous / required 0.9.62 / explicit / unsure 多保留点，`--soft` 去掉 51/46/4 硬编码，按实际 inventory 搬到带时间戳的 `backup-trash-YYYYMMDD-HHMMSS/`。当前 2 份实跑 dry：`keep 2 | candidates 0`；`--soft` 无候选时 `nothing-to-do` 且 0.9.62 恢复演练通过。**该轮发布前正式站 0.9.91；GitHub Pages 已自动跟随 main 到 0.9.92，`ONLINE SMOKE 5/5`；16:57 正式站已发 0.9.92**；报告见 [PRUNE MULTI-KEEP](docs/20261207-1405-PRUNE-MULTI-KEEP-0.9.92-豆包.md)。
 
