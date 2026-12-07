@@ -14,6 +14,10 @@
 #   bash scripts/ensure-live-monitor.sh            # 单次检查/修复
 #   bash scripts/ensure-live-monitor.sh --daemon   # 常驻循环，给 supervisor 用
 #   bash scripts/ensure-live-monitor.sh --quiet    # 少打屏
+#
+# 常驻模式每 MONITOR_CONFIG_CHECK_INTERVAL 秒（默认 1800）跑一次
+# check-live-monitor-config.sh --periodic；默认只在租约 owner 容器执行，
+# 失败/恢复各发一次 Bark，结果写 .runtime/monitor/config-check.log。
 set -uo pipefail
 LC_ALL=C
 
@@ -37,6 +41,24 @@ case "$INTERVAL" in
   ''|*[!0-9]*) INTERVAL=60 ;;
 esac
 [ "$INTERVAL" -ge 5 ] || INTERVAL=5
+
+# 周期配置自查：默认 30 分钟；最短 60 秒，避免忙循环。
+CONFIG_CHECK_INTERVAL="${MONITOR_CONFIG_CHECK_INTERVAL:-1800}"
+case "$CONFIG_CHECK_INTERVAL" in
+  ''|*[!0-9]*) CONFIG_CHECK_INTERVAL=1800 ;;
+esac
+[ "$CONFIG_CHECK_INTERVAL" -ge 60 ] || CONFIG_CHECK_INTERVAL=60
+CONFIG_CHECK_OWNER_ONLY="${MONITOR_CONFIG_CHECK_OWNER_ONLY:-1}"
+case "$CONFIG_CHECK_OWNER_ONLY" in
+  0|1) ;;
+  *) CONFIG_CHECK_OWNER_ONLY=1 ;;
+esac
+CONFIG_CHECK_LOG="$RUNTIME_DIR/config-check.log"
+CONFIG_CHECK_STATE_FILE="$RUNTIME_DIR/config-check.state"
+CONFIG_CHECK_LAST_RUN=0
+CONFIG_CHECK_LAST_STATE=""
+LEASE_OWNER_FILE="$RUNTIME_DIR/live-monitor.lease/owner"
+BARK_URL="${BARK_URL:-}"
 
 MODE="once"
 QUIET=0
@@ -62,6 +84,7 @@ for arg in "$@"; do
 done
 
 mkdir -p "$RUNTIME_DIR"
+CONFIG_CHECK_LAST_STATE="$(awk 'NR==1{print $1}' "$CONFIG_CHECK_STATE_FILE" 2>/dev/null || true)"
 
 log() {
   local line
@@ -75,6 +98,103 @@ rotate_log() {
   [ -f "$LOG" ] || return 0
   [ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt 204800 ] || return 0
   mv -f "$LOG" "$LOG.1"
+}
+
+config_log() {
+  local line
+  line="$(date '+%F %T %z') | [$$] | $*"
+  printf '%s\n' "$line" >> "$CONFIG_CHECK_LOG"
+}
+
+rotate_config_log() {
+  [ -f "$CONFIG_CHECK_LOG" ] || return 0
+  [ "$(stat -c %s "$CONFIG_CHECK_LOG" 2>/dev/null || echo 0)" -gt 204800 ] || return 0
+  mv -f "$CONFIG_CHECK_LOG" "$CONFIG_CHECK_LOG.1"
+}
+
+write_config_state() {
+  printf '%s %s\n' "$1" "$(date +%s)" > "${CONFIG_CHECK_STATE_FILE}.tmp" &&
+    mv -f "${CONFIG_CHECK_STATE_FILE}.tmp" "$CONFIG_CHECK_STATE_FILE"
+}
+
+load_bark_url() {
+  # monitor.env 是本机 600 权限的运维配置，只从中读取 BARK_URL。
+  if [ -z "${BARK_URL:-}" ] && [ -f "$ROOT/.runtime/monitor.env" ]; then
+    # shellcheck disable=SC1091
+    . "$ROOT/.runtime/monitor.env"
+  fi
+}
+
+send_config_alert() {
+  local title="$1" body="$2"
+  load_bark_url
+  if [ -n "${BARK_URL:-}" ]; then
+    if curl -fsS --max-time 10 -G "$BARK_URL" 9>&- \
+      --data-urlencode "title=$title" \
+      --data-urlencode "body=$body" \
+      --data-urlencode "group=neon-heart" >/dev/null 2>&1; then
+      config_log "ALERT SENT | $title"
+    else
+      config_log "ALERT FAIL | $title | Bark 请求失败"
+    fi
+  else
+    config_log "ALERT | $title | $body | BARK_URL 未配置，只写日志"
+  fi
+}
+
+config_check_owner_ok() {
+  # 默认只在租约 owner 容器执行，避免多容器重复告警；没有租约时先在本地检查。
+  [ "$CONFIG_CHECK_OWNER_ONLY" -eq 1 ] || return 0
+  [ -f "$LEASE_OWNER_FILE" ] || return 0
+  local owner
+  owner="$(cat "$LEASE_OWNER_FILE" 2>/dev/null || true)"
+  [ -n "$owner" ] || return 0
+  case "$owner" in
+    *"$(hostname)"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+run_config_check() {
+  local output rc summary state
+  rotate_config_log
+  output="$(bash "$ROOT/scripts/check-live-monitor-config.sh" --quiet --periodic 2>&1)"
+  rc=$?
+  summary="$(printf '%s\n' "$output" | grep -E '^CONFIG CHECK \|' | tail -1 || true)"
+  [ -n "$summary" ] || summary="CONFIG CHECK | FAIL | 无汇总输出 | rc $rc"
+  if [ "$rc" -ne 0 ]; then
+    printf '%s\n' "$output" | while IFS= read -r line; do
+      [ -n "$line" ] && config_log "DETAIL | $line"
+    done
+  fi
+  config_log "RESULT | $summary"
+  if [ "$rc" -eq 0 ]; then state=pass; else state=fail; fi
+  if [ "$state" != "$CONFIG_CHECK_LAST_STATE" ]; then
+    if [ "$state" = fail ]; then
+      send_config_alert "霓虹心事监控配置自检失败" "$summary；日志 $CONFIG_CHECK_LOG"
+    elif [ "$CONFIG_CHECK_LAST_STATE" = fail ]; then
+      send_config_alert "霓虹心事监控配置自检恢复" "$summary；日志 $CONFIG_CHECK_LOG"
+    fi
+  fi
+  write_config_state "$state"
+  CONFIG_CHECK_LAST_STATE="$state"
+}
+
+maybe_config_check() {
+  [ "$MODE" = "daemon" ] || return 0
+  local now
+  now="$(date +%s)"
+  [ $((now - CONFIG_CHECK_LAST_RUN)) -ge "$CONFIG_CHECK_INTERVAL" ] || return 0
+  CONFIG_CHECK_LAST_RUN="$now"
+  if [ -e "$PAUSE" ]; then
+    config_log "SKIP | 自愈暂停标记存在：$PAUSE"
+    return 0
+  fi
+  if ! config_check_owner_ok; then
+    config_log "SKIP | 本容器不是租约 owner，周期自查只在 owner 执行"
+    return 0
+  fi
+  run_config_check
 }
 
 # 兼容 root 与普通 user；supervisor 里以 user 运行，需要 sudo -n。
@@ -315,7 +435,7 @@ ensure_once() {
 rotate_log
 # 一次性 shell 钩子加 --quiet 时不写起止日志，避免每次开 shell 都刷屏；守护和手工调试照常记录。
 if [ "$MODE" = "daemon" ] || [ "$QUIET" -eq 0 ]; then
-  log "SELFHEAL START | mode $MODE | interval ${INTERVAL}s | pid $$"
+  log "SELFHEAL START | mode $MODE | interval ${INTERVAL}s | config-check ${CONFIG_CHECK_INTERVAL}s | owner-only ${CONFIG_CHECK_OWNER_ONLY} | pid $$"
 fi
 
 if [ "$MODE" = "once" ]; then
@@ -334,5 +454,6 @@ fi
 # daemon：supervisor 托管；即使 /opt/gem 暂时没起来也不退出，等下一轮重试。
 while true; do
   ensure_once || true
+  maybe_config_check || true
   sleep "$INTERVAL"
 done

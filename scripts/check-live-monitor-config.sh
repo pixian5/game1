@@ -7,6 +7,7 @@
 #   bash scripts/check-live-monitor-config.sh
 #   bash scripts/check-live-monitor-config.sh --quiet
 #   bash scripts/check-live-monitor-config.sh --allow-no-supervisor  # 非 AIO 环境跳过 supervisor 检查
+#   bash scripts/check-live-monitor-config.sh --periodic  # 周期自查：允许盯版窗口的 30–300s 状态间隔
 #
 # 退出码：0=PASS，1=FAIL。
 set -uo pipefail
@@ -23,17 +24,19 @@ MON_SERVICE="neon-heart-live-monitor"
 SELF_SERVICE="neon-heart-monitor-selfheal"
 RUNTIME_DIR="$ROOT/.runtime/monitor"
 ENV_FILE="$ROOT/.runtime/monitor.env"
-STATUS_FILE="$RUNTIME_DIR/current/status"
+STATUS_FILE="${MONITOR_STATUS_FILE:-$RUNTIME_DIR/current/status}"
 LEASE_DIR="$RUNTIME_DIR/live-monitor.lease"
 LEASE_OWNER_FILE="$LEASE_DIR/owner"
 LEASE_HEARTBEAT_FILE="$LEASE_DIR/heartbeat"
 
 QUIET=0
 ALLOW_NO_SUPERVISOR=0
+PERIODIC=0
 for arg in "$@"; do
   case "$arg" in
     --quiet) QUIET=1 ;;
     --allow-no-supervisor) ALLOW_NO_SUPERVISOR=1 ;;
+    --periodic) PERIODIC=1 ;;
     -h|--help)
       sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
@@ -243,7 +246,13 @@ else
   [ "$STATE" = "running" ] && pass "status 状态 running" || fail "status 状态不是 running: ${STATE:-unknown}"
 
   STATUS_INTERVAL="$(grep -oE 'interval [0-9]+s' "$STATUS_FILE" | head -1 | grep -oE '[0-9]+' || true)"
-  [ "$STATUS_INTERVAL" = "300" ] && pass "status 间隔 300s" || fail "status 间隔异常: ${STATUS_INTERVAL:-unknown}s"
+  if [ "$STATUS_INTERVAL" = "300" ]; then
+    pass "status 间隔 300s"
+  elif [ "$PERIODIC" -eq 1 ] && [[ "$STATUS_INTERVAL" =~ ^[0-9]+$ ]] && [ "$STATUS_INTERVAL" -ge 30 ] && [ "$STATUS_INTERVAL" -le 300 ]; then
+    pass "status 间隔 ${STATUS_INTERVAL}s（周期自查允许盯版窗口）"
+  else
+    fail "status 间隔异常: ${STATUS_INTERVAL:-unknown}s"
+  fi
 
   STATUS_OWNER="$(awk -F'owner ' 'NF>1{print $2}' "$STATUS_FILE" | tail -1)"
   LEASE_OWNER="$(cat "$LEASE_OWNER_FILE" 2>/dev/null || true)"

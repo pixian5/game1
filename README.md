@@ -123,9 +123,10 @@ scripts/post-release-watch.sh --dry-run --base https://pixian5.github.io/game1/ 
 scripts/post-release-watch.sh --base https://... --version 0.9.88 # 真发后 30 分钟监控：每 30s×60；连续 3 次失败打印回滚建议并 exit 2
 .runtime/bin/release-watchdog.sh --version <v> --prev <旧版> --head <sha> # 长窗口看门狗：唤醒/等待/发布/验收/监控，日志与状态固定写 .runtime/releases/（不进仓库）
 bash scripts/install-live-monitor-autostart.sh # 监控自启：装 monitor + selfheal 两份配置到 AIO supervisord
-npm run check:monitor-config # 监控配置自检：模板/部署/钩子/权限/阈值/运行态 55 项；只读，不启停
+npm run check:monitor-config # 监控配置自检：模板/部署/钩子/权限/阈值/运行态 55 项；只读，不启停；守护每 1800s 自动跑 --periodic
 bash scripts/install-shell-hooks.sh --quiet # 安装/修复 ~/.bashrc + ~/.profile 登录自愈钩子（AIO 模板可能覆盖 .bashrc）
 bash scripts/ensure-live-monitor.sh --quiet # 幂等自愈：配置丢了补回、服务停了拉起；shell/会话开局也调用
+# 守护模式每 MONITOR_CONFIG_CHECK_INTERVAL（默认 1800 秒）自查一次；默认只在租约 owner 容器执行，失败/恢复发 Bark
 npm run test:monitor-selfheal # 自愈演练：stop→拉起、删配置→补回、正常时不重启；并断言不抢租约/不覆盖 status/不新增空目录；会短暂停生产监控
 npm run test:monitor-shell-hooks # 验证 .bashrc/.profile 钩子安装、幂等、模板覆盖后补回；不碰生产
 npm run test:monitor-recovery # 恢复演练：本地假站 503×3→只告警一次→恢复→恢复通知；不碰正式站
@@ -177,6 +178,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2026-12-08 07:00 监控配置定期自查 PASS**：`ensure-live-monitor.sh --daemon` 增加周期自查，默认每 `1800s` 跑一次 `check-live-monitor-config.sh --quiet --periodic`；默认只在租约 owner 容器执行，避免多容器重复告警。结果写 `.runtime/monitor/config-check.log`，失败/恢复各发一次 Bark；`--periodic` 允许盯版窗口的 30–300s 状态间隔，严格模式仍只认 300s。supervisor 模板已加 `MONITOR_CONFIG_CHECK_INTERVAL=1800`、`MONITOR_CONFIG_CHECK_OWNER_ONLY=1`。实跑：standby 记录 `SKIP`；强制 owner 后 `RESULT PASS checks 55`；缺失 supervisor 负例 `RESULT FAIL` + 失败告警尝试；恢复正常后 `RESULT PASS` + 恢复告警尝试；`--periodic` 对 30s 状态 PASS，严格模式 FAIL。自愈回归后 selfheal PID 2496、monitor PID 2339，均 RUNNING；本轮不改产品源码，版本仍 `0.9.93`。报告见 [监控配置定期自查](docs/20261208-0700-监控配置定期自查-豆包.md)。
 
 **2026-12-08 06:40 发布闸门接入配置自检 PASS**：`deploy-precheck` 新增第 1 步 `monitor-config`，把 55 项监控配置自检接进 `release:gate` / `release:deploy` / `build-release`。有 `/opt/gem/supervisord.conf` 时 `PRECHECK 15/15 OK`，配置缺失或漂移直接 FAIL；GitHub Actions 无 supervisor 时 `14/15 (1 SKIP)`，不误红。`release-chain` 的 `gate()` 设置 `MONITOR_CONFIG_REQUIRED=1`，生产发布不允许跳过。实跑 `npm run deploy:precheck` 与 `npm run release:gate` 均为 15/15；强制缺失负例 `PRECHECK 14/15 FAIL`、退出码 1；`RELEASE GATE OK | version 0.9.93 | files 77 | precheck 15/15 | verify 77/77 | diff 9/9`。本轮只改发布工具/文档，不改产品源码，版本仍 `0.9.93`。报告见 [发布闸门接入配置自检](docs/20261208-0640-发布闸门接入配置自检-豆包.md)。
 
