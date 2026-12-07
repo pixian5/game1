@@ -60,6 +60,18 @@ SDK 可安装：npm view @insforge/instabox-sdk@0.5.3 → 0.5.3
 GitHub Secrets：INSTABOX_API_KEY 已存在
 ```
 
+GitHub Actions 真跑（提交 `284e0bd`，run `47810986956`）：
+
+```text
+deploy-precheck | completed success
+release job | completed success
+step 21 自动发布正式站（VERSION 领先线上时） | completed success
+AUTO DEPLOY | local 0.9.93 | online 0.9.93
+AUTO DEPLOY SKIP | 线上已经是 0.9.93
+```
+
+这条真实 run 证明 GitHub runner 能直连 Instabox `/VERSION`，且同版本守卫生效，没有重复发布。
+
 失败路径实测时用 dummy key 跑到 upload，SDK 在写线上前拒绝，`RELEASE CHAIN ABORT | malformed API key`，退出码 1；正式站未被写入。
 
 ## 5. 边界
