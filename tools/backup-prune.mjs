@@ -1,21 +1,29 @@
 #!/usr/bin/env node
 /* ===== 站点备份清理（release:backup:prune） =====
  * 默认 dry：只读扫描 Instabox 备份，列出将删的候选、总字节、引用检查与保留守卫。
- * 只有 --go 才真删；本轮默认不执行 --go。
+ * 只有 --go 才真删；--soft 只搬进 trash，不 rm。
  *
- * 判定：
- *   - 保留：能恢复当前线上版本的 root 全量（VERSION=target + full + 平铺 + server/index + privacy + sitemap）。
- *   - 候选：除保留外的全部备份（含旧全量、thin、坏包）。
- *   - 引用拦截：scripts/tools/package 里出现候选文件名，或 docs 里出现命令式引用，直接拦。
+ * 多保留点（v0.9.92 起）：
+ *   - current：能恢复 target 的 root 全量；target 默认线上版本，发版后第一份备份可能还没生成。
+ *   - previous：低于 target 的最高版本 root 全量，作为上一版回滚点。
+ *   - required：0.9.62 救命全量，硬保护，任何情况下都不能进候选。
+ *   - explicit：--keep-version 额外指定要留的版本，可重复。
+ *   - unsure：嵌套 full 且带旧私钥的包默认原地保留，除非显式 --no-keep-unsure。
+ *   - 候选：除以上保留点外的全部备份（旧全量、thin、坏包）。
+ *
+ * 引用拦截：scripts/tools/.github/package.json 出现候选文件名直接拦；docs 只有出现
+ * rm/mv/unlink/truncate/shred 这类破坏性命令才拦，普通历史日志不再误伤。
  *
  * 用法：
- *   npm run release:backup:prune                  # dry
- *   npm run release:backup:prune -- --go          # 真删（本轮不跑）
- *   npm run release:backup:prune -- --target 0.9.62
+ *   npm run release:backup:prune                         # dry
+ *   npm run release:backup:prune -- --soft               # 搬到 backup-trash-YYYYMMDD-HHMMSS
+ *   npm run release:backup:prune -- --soft --trash my-trash
+ *   npm run release:backup:prune -- --go                 # 真删（危险，默认不跑）
+ *   npm run release:backup:prune -- --keep-version 0.9.87
+ *   npm run release:backup:prune -- --self-test
  */
 import fs from 'node:fs';
 import os from 'node:os';
-import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -29,8 +37,6 @@ const REQUIRED_KEEP = 'site-backup-before-v0.9.87-20261206153909.tgz';
 const REQUIRED_ARCHIVE = 'backup-archive-20261206.tar';
 const REQUIRED_MANIFEST = 'backup-archive-20261206.sha256';
 const REQUIRED_FILES = [REQUIRED_KEEP, REQUIRED_ARCHIVE, REQUIRED_MANIFEST];
-const TRASH_DIR = `${DATA}/backup-trash-20261206`;
-const SOFT_EXPECT = { candidates: 50, moved: 46, freed: 40992696, left: 5, total: 16849407 };
 
 // 不确定项：嵌套 full 且带旧 .backup/id_ed25519 私钥。按结构识别，避免在 tools/ 里硬编码文件名触发引用拦截。
 function isUnsure(row) {
@@ -41,35 +47,71 @@ function sh(value) {
   return `'${String(value).replace(/'/g, `'\\''`)}'`;
 }
 
+function parseVersion(value) {
+  return String(value).split('.').map(part => Number(part));
+}
+
+function compareVersion(a, b) {
+  const left = parseVersion(a);
+  const right = parseVersion(b);
+  for (let i = 0; i < 3; i += 1) {
+    if (left[i] !== right[i]) return left[i] - right[i];
+  }
+  return 0;
+}
+
 function parseArgs(argv) {
   let go = false;
   let target = '';
   let selfTest = false;
   let soft = false;
+  let keepUnsure = true;
+  let trash = '';
+  const keepVersions = [];
+  const validVersion = value => /^\d+\.\d+\.\d+$/.test(value);
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--go') go = true;
     else if (arg === '--dry-run') go = false;
     else if (arg === '--self-test') selfTest = true;
     else if (arg === '--soft') soft = true;
+    else if (arg === '--no-keep-unsure') keepUnsure = false;
     else if (arg === '--target') {
       target = argv[i + 1] || '';
       i += 1;
     } else if (arg.startsWith('--target=')) {
       target = arg.slice('--target='.length);
+    } else if (arg === '--keep-version') {
+      const value = argv[i + 1] || '';
+      if (!validVersion(value)) throw new Error(`--keep-version 版本非法：${value || 'empty'}`);
+      keepVersions.push(value);
+      i += 1;
+    } else if (arg.startsWith('--keep-version=')) {
+      const value = arg.slice('--keep-version='.length);
+      if (!validVersion(value)) throw new Error(`--keep-version 版本非法：${value || 'empty'}`);
+      keepVersions.push(value);
+    } else if (arg === '--trash') {
+      trash = argv[i + 1] || '';
+      i += 1;
+    } else if (arg.startsWith('--trash=')) {
+      trash = arg.slice('--trash='.length);
     } else if (arg === '--help' || arg === '-h') {
-      console.log('用法：npm run release:backup:prune [-- --target <版本>] [--go] [--soft] [--self-test]');
-      console.log('默认 dry：只读扫描并列候选；--go 才真删，引用拦截或保留守卫不过会拒绝。');
-      console.log('--soft：把 46 份可删备份 mv 到 backup-trash-20261206，不删；与 --go 互斥。');
-      console.log('--self-test：用假目录验证 3 个必留文件断言与 0.9.62 待删拦截，不连箱子。');
+      console.log('用法：npm run release:backup:prune [-- --target <版本>] [--soft|--go] [--keep-version <版本>] [--no-keep-unsure] [--trash <目录名>] [--self-test]');
+      console.log('默认 dry：只读扫描并列候选；--soft 搬到 trash；--go 才真删。');
+      console.log('默认保留：target 当前全量（如有）+ 上一版全量 + 0.9.62 救命包 + 嵌套带私钥 unsure。');
+      console.log('--keep-version 可重复，用于额外保留指定版本；--trash 只配 --soft，目录名只能是单段。');
       process.exit(0);
     } else {
       throw new Error(`未知参数：${arg}`);
     }
   }
-  if (target && !/^\d+\.\d+\.\d+$/.test(target)) throw new Error(`--target 版本非法：${target}`);
+  if (target && !validVersion(target)) throw new Error(`--target 版本非法：${target}`);
   if (soft && go) throw new Error('--soft 与 --go 不能同时使用');
-  return { go, target, selfTest, soft };
+  if (trash && !soft) throw new Error('--trash 只能与 --soft 一起使用');
+  if (trash && (!/^[A-Za-z0-9._-]+$/.test(trash) || trash === '.' || trash === '..')) {
+    throw new Error(`--trash 目录名非法：${trash}`);
+  }
+  return { go, target, selfTest, soft, keepUnsure, keepVersions, trash };
 }
 
 function resolveApiKey() {
@@ -100,7 +142,7 @@ function makeRemote(sb) {
     try {
       const result = await sb.commands.run(command, { timeoutMs });
       const code = result?.exitCode ?? result?.status ?? 1;
-      const output = `${result?.stdout || ''}${result?.stderr ? `\n${result.stderr}` : ''}`.trim();
+      const output = `${result?.stdout || ''}${result.stderr ? `\n${result.stderr}` : ''}`.trim();
       return { code, output };
     } catch (error) {
       // SDK 在非零退出时抛 CommandExitError；把 stdout/stderr 带回来，便于 dry 诊断。
@@ -154,6 +196,79 @@ function classify(row) {
   return bad ? 'bad' : full ? 'full' : thin ? 'thin' : 'mid';
 }
 
+function isRootFull(row) {
+  return Boolean(
+    row &&
+    row.cls === 'full' &&
+    row.nested === 0 &&
+    row.index > 0 &&
+    row.privacy > 0 &&
+    row.sitemap > 0 &&
+    /^\d+\.\d+\.\d+$/.test(row.version),
+  );
+}
+
+function bestRow(rows) {
+  if (!rows.length) return null;
+  return rows.slice().sort((a, b) => {
+    const versionDiff = compareVersion(b.version, a.version);
+    if (versionDiff !== 0) return versionDiff;
+    // 同版本优先干净包，再优先 gzip/tar 可读，最后按时间新到旧。
+    if ((a.secret > 0) !== (b.secret > 0)) return a.secret > 0 ? 1 : -1;
+    const aReadable = a.gz === 'ok' && a.tarok === 'ok';
+    const bReadable = b.gz === 'ok' && b.tarok === 'ok';
+    if (aReadable !== bReadable) return aReadable ? -1 : 1;
+    const timeDiff = b.mtime.localeCompare(a.mtime);
+    if (timeDiff !== 0) return timeDiff;
+    return a.name.localeCompare(b.name);
+  })[0];
+}
+
+/* 多保留点选择：纯函数，便于 --self-test 在不连箱子的情况下覆盖关键分支。 */
+function selectKeep(rows, { target, keepVersions = [], keepUnsure = true }) {
+  const reasons = new Map();
+  const add = (row, reason) => {
+    if (!row) return;
+    const previous = reasons.get(row.name) || [];
+    reasons.set(row.name, [...previous, reason]);
+  };
+  const rootFull = rows.filter(isRootFull);
+
+  const current = bestRow(rootFull.filter(row => row.version === target));
+  add(current, 'current');
+
+  const lower = rootFull.filter(row => compareVersion(row.version, target) < 0);
+  const previous = bestRow(lower);
+  if (previous) add(previous, `previous:${previous.version}`);
+
+  const required = rows.find(row => row.name === REQUIRED_KEEP) || null;
+  add(required, 'required:0.9.62');
+
+  const missingExplicit = [];
+  for (const version of keepVersions) {
+    const row = bestRow(rootFull.filter(item => item.version === version));
+    if (row) add(row, `explicit:${version}`);
+    else missingExplicit.push(version);
+  }
+
+  if (keepUnsure) {
+    for (const row of rows.filter(isUnsure)) add(row, 'unsure');
+  }
+
+  const keep = [...reasons.keys()]
+    .map(name => rows.find(row => row.name === name))
+    .filter(Boolean);
+
+  return {
+    keep,
+    reasons,
+    current,
+    previousVersion: previous?.version || '',
+    required,
+    missingExplicit,
+  };
+}
+
 function listTextFiles(dir, out = []) {
   if (!fs.existsSync(dir)) return out;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -164,9 +279,9 @@ function listTextFiles(dir, out = []) {
   return out;
 }
 
-function looksLikeCommand(line) {
+function looksDestructive(line) {
   const text = line.trim().replace(/^[-*]\s+/, '').replace(/^`+/, '');
-  return /^(?:\$ )?(?:cd|tar|cp|mv|rm|stat|ls|scp|rsync|curl|wget|node|bash|sh|\.\/|BACKUP=|ROLLBACK_CMD=|backup=)/i.test(text);
+  return /^(?:\$ )?(?:rm|mv|unlink|truncate|shred)\b/i.test(text);
 }
 
 function checkReferences(candidateNames) {
@@ -190,14 +305,14 @@ function checkReferences(candidateNames) {
       const hits = names.filter(name => line.includes(name));
       for (const name of hits) {
         const item = { file: rel, line: i + 1, name, text: line.trim().slice(0, 220) };
-        if (isScript || (isDoc && looksLikeCommand(line))) blocking.push(item);
+        // 可执行代码里出现候选文件名一律拦；docs 只有破坏性命令才拦，避免历史日志误伤。
+        if (isScript || (isDoc && looksDestructive(line))) blocking.push(item);
         else docInfo.push(item);
       }
     }
   }
   return { blocking, docInfo, files: files.length };
 }
-
 
 function checkLocalRequiredFiles(dir, names = REQUIRED_FILES) {
   const missing = [];
@@ -212,9 +327,26 @@ function checkLocalRequiredFiles(dir, names = REQUIRED_FILES) {
   return { ok: missing.length === 0, missing };
 }
 
-function keepGuardDecision({ candidates, requiredKeep = REQUIRED_KEEP, keepSha = '' }) {
-  const hits = candidates.filter(row => row.name === requiredKeep || (keepSha && row.sha === keepSha));
-  return { ok: hits.length === 0, hits };
+function requiredKeepOk(row) {
+  return Boolean(
+    row &&
+    row.name === REQUIRED_KEEP &&
+    row.cls === 'full' &&
+    row.version === '0.9.62' &&
+    row.nested === 0 &&
+    row.index > 0 &&
+    row.privacy > 0 &&
+    row.sitemap > 0 &&
+    row.gz === 'ok' &&
+    row.tarok === 'ok' &&
+    row.sha,
+  );
+}
+
+function keepGuardDecision({ candidates, keep }) {
+  const keepNames = new Set(keep.map(row => row.name));
+  const keepShas = new Set(keep.map(row => row.sha).filter(Boolean));
+  return candidates.filter(row => keepNames.has(row.name) || (row.sha && keepShas.has(row.sha)));
 }
 
 function assertRequiredFiles(remote) {
@@ -222,48 +354,97 @@ function assertRequiredFiles(remote) {
   return remote(`cd ${sh(DATA)} || exit 1; for f in ${files}; do test -s "$f" || { echo "MISSING|$f"; exit 3; }; done; echo "KEEP GUARD FILES OK"`);
 }
 
-function fileSha(file) {
-  return createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+async function assertKeepReadable(remote, keep) {
+  const checks = await Promise.all(keep.map(async row => {
+    const check = await remote(`test -f ${sh(row.file)} && { tar -xOf ${sh(row.file)} ./VERSION 2>/dev/null || tar -xOf ${sh(row.file)} VERSION 2>/dev/null; } | tr -d '\\r\\n'`);
+    return { row, ok: check.code === 0 && check.output.trim() === row.version };
+  }));
+  const bad = checks.filter(item => !item.ok);
+  return { ok: bad.length === 0, bad };
+}
+
+function fakeRow(name, version, extra = {}) {
+  return {
+    file: `/data/neon-heart/data/${name}`,
+    name,
+    version,
+    mtime: '2026-12-07 00:00:00',
+    size: 100,
+    entries: 90,
+    gz: 'ok',
+    tarok: 'ok',
+    server: 1,
+    index: 1,
+    assets: 1,
+    privacy: 1,
+    sitemap: 1,
+    nested: 0,
+    secret: 0,
+    sha: `sha-${name}`,
+    cls: 'full',
+    ...extra,
+  };
 }
 
 function runSelfTest() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prune-keep-guard-'));
+  const checks = [];
   try {
     for (const name of REQUIRED_FILES) fs.writeFileSync(path.join(dir, name), 'x');
-    fs.writeFileSync(path.join(dir, 'copy-of-062.tgz'), 'x');
     const present = checkLocalRequiredFiles(dir);
-    const keepSha = fileSha(path.join(dir, REQUIRED_KEEP));
-    const copySha = fileSha(path.join(dir, 'copy-of-062.tgz'));
-
-    // 场景 1：缺 0.9.62 全量，必须拒绝。
     fs.rmSync(path.join(dir, REQUIRED_KEEP));
     const missing = checkLocalRequiredFiles(dir);
     fs.writeFileSync(path.join(dir, REQUIRED_KEEP), 'x');
+    checks.push(present.ok && !missing.ok);
 
-    // 场景 2：待删列表出现 0.9.62 文件名，或换名但 SHA 相同，都必须 abort。
-    const nameHits = keepGuardDecision({
-      candidates: [{ name: REQUIRED_KEEP, sha: 'other-sha' }],
-      keepSha,
-    }).hits;
-    const shaHits = keepGuardDecision({
-      candidates: [{ name: 'copy-of-062.tgz', sha: copySha }],
-      keepSha,
-    }).hits;
-    // 结构识别自测：4 份嵌套 full 带 secret 应留，其余 46 份应搬。
-    const fakeRows = [
-      ...Array.from({ length: 4 }, (_, i) => ({ name: `u${i}.tgz`, cls: 'full', nested: 1, secret: 1 })),
-      ...Array.from({ length: 46 }, (_, i) => ({ name: `c${i}.tgz`, cls: 'thin', nested: 0, secret: 0 })),
-    ];
-    const softPass = fakeRows.filter(isUnsure).length === 4 && fakeRows.filter(row => !isUnsure(row)).length === 46;
-    const pass = present.ok && !missing.ok && nameHits.length === 1 && shaHits.length === 1 && softPass;
-    console.log(`KEEP GUARD | required 3 | assert ${present.ok ? 'y' : 'n'} | abort-on-062 ${nameHits.length === 1 && shaHits.length === 1 ? 'y' : 'n'} | selftest ${pass ? '2/2' : '1/2'}`);
-    if (!pass) {
-      console.error(`SELFTEST DETAIL | present ${present.ok ? 'y' : 'n'} | missing ${missing.ok ? 'y' : 'n'} | nameHits ${nameHits.length} | shaHits ${shaHits.length} | softPass ${softPass ? 'y' : 'n'}`);
-      process.exitCode = 2;
-    }
+    const required = fakeRow(REQUIRED_KEEP, '0.9.62', { sha: 'sha-required' });
+    const previous = fakeRow('previous-0.9.89.tgz', '0.9.89', { sha: 'sha-previous' });
+    const old = fakeRow('old-0.9.87.tgz', '0.9.87', { sha: 'sha-old' });
+    const thin = fakeRow('thin-0.9.5.tgz', '0.9.5', { cls: 'thin', entries: 10, sha: 'sha-thin' });
+    const current = fakeRow('current-0.9.91.tgz', '0.9.91', { sha: 'sha-current' });
+
+    const noCurrent = [required, previous, old, thin];
+    const planA = selectKeep(noCurrent, { target: '0.9.91' });
+    const namesA = planA.keep.map(row => row.name).sort();
+    const candidatesA = noCurrent.filter(row => !planA.keep.some(keep => keep.name === row.name));
+    checks.push(
+      namesA.length === 2 &&
+      namesA.includes(required.name) &&
+      namesA.includes(previous.name) &&
+      candidatesA.length === 2 &&
+      candidatesA.some(row => row.name === old.name) &&
+      candidatesA.some(row => row.name === thin.name),
+    );
+
+    const withCurrent = [required, previous, old, thin, current];
+    const planB = selectKeep(withCurrent, { target: '0.9.91' });
+    checks.push(
+      planB.keep.some(row => row.name === current.name) &&
+      planB.keep.some(row => row.name === previous.name) &&
+      planB.keep.some(row => row.name === required.name),
+    );
+
+    const planC = selectKeep(noCurrent, { target: '0.9.91', keepVersions: ['0.9.87'] });
+    checks.push(planC.keep.some(row => row.name === old.name) && planC.missingExplicit.length === 0);
+
+    const dupSha = fakeRow('copy-of-previous.tgz', '0.9.89', { sha: 'sha-previous' });
+    const guardHits = keepGuardDecision({ candidates: [dupSha], keep: [required, previous] });
+    checks.push(guardHits.length === 1 && requiredKeepOk(required) && !requiredKeepOk({ ...required, version: '0.9.61' }));
+
+    const unsure = fakeRow('unsure-nested.tgz', '0.9.24', { nested: 1, secret: 1, sha: 'sha-unsure' });
+    const planD = selectKeep([required, previous, unsure], { target: '0.9.91' });
+    const planE = selectKeep([required, previous, unsure], { target: '0.9.91', keepUnsure: false });
+    checks.push(
+      planD.keep.some(row => row.name === unsure.name) &&
+      !planE.keep.some(row => row.name === unsure.name),
+    );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+
+  const passed = checks.filter(Boolean).length;
+  console.log(`SELFTEST | cases ${passed}/${checks.length} | no-current-keeps-previous ${checks[1] ? 'y' : 'n'} | current-keeps-current ${checks[2] ? 'y' : 'n'} | explicit-keep ${checks[3] ? 'y' : 'n'} | guard ${checks[4] ? 'y' : 'n'} | unsure ${checks[5] ? 'y' : 'n'}`);
+  if (passed !== checks.length) process.exitCode = 2;
 }
 
 function main() {
@@ -284,6 +465,90 @@ function main() {
   });
 }
 
+function stampCST() {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+    hour12: false,
+  }).formatToParts(new Date());
+  const get = type => parts.find(part => part.type === type)?.value || '';
+  return `${get('year')}${get('month')}${get('day')}-${get('hour')}${get('minute')}${get('second')}`;
+}
+
+function resolveTrashDir(options) {
+  return options.trash ? `${DATA}/${options.trash}` : `${DATA}/backup-trash-${stampCST()}`;
+}
+
+function sumBytes(rows) {
+  return rows.reduce((sum, row) => sum + row.size, 0);
+}
+
+async function runSoft(remote, { rows, keep, candidates, bytesFree, requiredKeepRow, options }) {
+  const trashDir = resolveTrashDir(options);
+  const activeBytesBefore = sumBytes(rows);
+  const keepBytes = sumBytes(keep);
+  const exists = await remote(`test ! -e ${sh(trashDir)}`);
+  if (exists.code !== 0) throw new Error(`SOFT PRUNE 拒绝：trash 目录已存在 ${trashDir}`);
+
+  const restoreDrill = async () => {
+    const made = await remote('mktemp -d /tmp/restore-check-XXXXXX');
+    if (made.code !== 0) return { ok: false, version: '', server: '' };
+    const dir = made.output.trim();
+    const drill = await remote(`set -u
+tar -xzf ${sh(requiredKeepRow.file)} -C ${sh(dir)}
+printf 'VERSION|'; cat ${sh(dir)}/VERSION 2>/dev/null | tr -d '\\r\\n'; printf '\\n'
+printf 'SERVER|'; test -s ${sh(dir)}/server/index.mjs && echo ok || echo bad`);
+    const version = (drill.output.match(/^VERSION\|(.+)$/m) || [])[1]?.trim() || '';
+    const server = (drill.output.match(/^SERVER\|(.+)$/m) || [])[1]?.trim() || '';
+    await remote(`rm -rf ${sh(dir)}`);
+    return { ok: drill.code === 0 && version === '0.9.62' && server === 'ok', version, server };
+  };
+
+  if (candidates.length === 0) {
+    const drill = await restoreDrill();
+    console.log(`SOFT PRUNE | nothing-to-do | active ${rows.length} | bytes ${activeBytesBefore} | keep ${keep.length} | restore-drill ${drill.ok ? 'y' : 'n'} (${drill.version || '?'}/${drill.server || '?'})`);
+    if (!drill.ok) throw new Error('软清理无事可做，但 0.9.62 恢复演练失败');
+    return;
+  }
+
+  console.log(`SOFT PLAN | move ${candidates.length} | keep ${keep.length} | freed ${bytesFree} | trash ${trashDir}`);
+  const mk = await remote(`mkdir ${sh(trashDir)}`);
+  if (mk.code !== 0) throw new Error(`创建 trash 失败：${mk.output}`);
+
+  // 分批 mv，避免一次命令参数过长；任何一批失败都立即报告已移动部分。
+  const chunkSize = 40;
+  for (let i = 0; i < candidates.length; i += chunkSize) {
+    const chunk = candidates.slice(i, i + chunkSize);
+    const mv = await remote(`mv -- ${chunk.map(row => sh(row.file)).join(' ')} ${sh(trashDir)}/`);
+    if (mv.code !== 0) throw new Error(`软搬运失败（第 ${i + 1} 批，可能有部分文件已移动）：${mv.output}`);
+  }
+
+  const after = await remote(`cd ${sh(DATA)}
+printf 'ACTIVE_COUNT|%s\\n' "$(ls -1 site-backup-before-v*.tgz 2>/dev/null | wc -l)"
+printf 'ACTIVE_BYTES|%s\\n' "$(stat -c %s site-backup-before-v*.tgz 2>/dev/null | awk '{s+=$1} END{print s+0}')"
+printf 'TRASH_COUNT|%s\\n' "$(ls -1 ${sh(trashDir)}/site-backup-before-v*.tgz 2>/dev/null | wc -l)"
+printf 'TRASH_BYTES|%s\\n' "$(stat -c %s ${sh(trashDir)}/site-backup-before-v*.tgz 2>/dev/null | awk '{s+=$1} END{print s+0}')"`);
+  if (after.code !== 0) throw new Error(`软搬运后核对失败：${after.output}`);
+  const readNum = key => Number((after.output.match(new RegExp(`^${key}\\|(\\d+)$`, 'm')) || [])[1] || 0);
+  const activeCount = readNum('ACTIVE_COUNT');
+  const activeBytes = readNum('ACTIVE_BYTES');
+  const trashCount = readNum('TRASH_COUNT');
+  const trashBytes = readNum('TRASH_BYTES');
+  const drill = await restoreDrill();
+
+  console.log(`SOFT PRUNE | moved ${candidates.length} | freed ${bytesFree} | active ${activeCount}/${activeBytes} | trash ${trashCount}/${trashBytes} | restore-drill ${drill.ok ? 'y' : 'n'} | dir ${trashDir}`);
+  if (
+    activeCount !== keep.length ||
+    activeBytes !== keepBytes ||
+    trashCount !== candidates.length ||
+    trashBytes !== bytesFree ||
+    !drill.ok
+  ) {
+    throw new Error(`SOFT PRUNE 校验失败：active ${activeCount}/${activeBytes}，期望 ${keep.length}/${keepBytes}；trash ${trashCount}/${trashBytes}，期望 ${candidates.length}/${bytesFree}；drill ${drill.ok ? 'y' : 'n'}`);
+  }
+}
+
 async function run(options) {
   const sb = await connectSandbox();
   const remote = makeRemote(sb);
@@ -291,7 +556,7 @@ async function run(options) {
   // 前置断言：3 个必留文件必须都存在且非空；缺一个就直接拒绝，不进入扫描/删除。
   const requiredFiles = await assertRequiredFiles(remote);
   if (requiredFiles.code !== 0) {
-    console.log('KEEP GUARD | required 3 | assert n | abort-on-062 n | selftest n/a');
+    console.log('KEEP GUARD | required 3 | assert n | abort-on-keep n | selftest n/a');
     throw new Error(`KEEP GUARD 未通过：${requiredFiles.output}`);
   }
 
@@ -314,48 +579,50 @@ async function run(options) {
     .map(row => ({ ...row, cls: classify(row) }));
   rows.sort((a, b) => b.mtime.localeCompare(a.mtime));
 
-  // 保留守卫：所有能恢复当前线上版本的 root 全量都留；绝不按文件名硬编码。
-  const keep = rows.filter(row => row.cls === 'full' && row.version === target && row.nested === 0 && row.index > 0 && row.privacy > 0 && row.sitemap > 0);
+  const plan = selectKeep(rows, {
+    target,
+    keepVersions: options.keepVersions,
+    keepUnsure: options.keepUnsure,
+  });
+  if (plan.missingExplicit.length > 0) {
+    throw new Error(`指定保留版本没有 root 全量：${plan.missingExplicit.join(', ')}`);
+  }
+  const keep = plan.keep;
   const keepNames = new Set(keep.map(row => row.name));
   const candidates = rows.filter(row => !keepNames.has(row.name));
   const overlap = candidates.filter(row => keepNames.has(row.name)).length;
-  // 保留包再做一次远程可读校验：文件存在且包内 VERSION 等于目标，避免“扫到了但已损坏”。
-  const keepReadable = keep.length > 0 && (await Promise.all(keep.map(async row => {
-    const check = await remote(`test -f ${sh(row.file)} && { tar -xOf ${sh(row.file)} ./VERSION 2>/dev/null || tar -xOf ${sh(row.file)} VERSION 2>/dev/null; } | tr -d '\\r\\n'`);
-    return check.code === 0 && check.output.trim() === target;
-  }))).every(Boolean);
+  const abortHits = keepGuardDecision({ candidates, keep });
+  const requiredKeep = plan.required;
+  const assertOk = requiredFiles.code === 0 && requiredKeepOk(requiredKeep);
+  const keepReadable = await assertKeepReadable(remote, keep);
+  const bytesFree = sumBytes(candidates);
 
-  // 硬保护：0.9.62 全量必须在，且待删列表不能出现它的文件名或同 SHA 的副本。
-  const requiredKeepRow = rows.find(row => row.name === REQUIRED_KEEP);
-  const requiredKeepSha = requiredKeepRow?.sha || '';
-  const requiredKeepOk = Boolean(
-    requiredKeepRow &&
-    requiredKeepRow.cls === 'full' &&
-    requiredKeepRow.version === '0.9.62' &&
-    requiredKeepRow.nested === 0 &&
-    requiredKeepRow.index > 0 &&
-    requiredKeepRow.privacy > 0 &&
-    requiredKeepRow.sitemap > 0 &&
-    requiredKeepSha,
-  );
-  const abortHits = keepGuardDecision({ candidates, requiredKeep: REQUIRED_KEEP, keepSha: requiredKeepSha }).hits;
-  const assertOk = requiredFiles.code === 0 && requiredKeepOk;
-  console.log(`KEEP GUARD | required 3 | assert ${assertOk ? 'y' : 'n'} | abort-on-062 ${abortHits.length === 0 ? 'y' : 'n'} | selftest n/a`);
-  if (!assertOk) throw new Error(`KEEP GUARD 未通过：3 个必留文件不全或 0.9.62 全量不可用 | files ${requiredFiles.code} | row ${requiredKeepRow ? `${requiredKeepRow.name}|v${requiredKeepRow.version}|${requiredKeepRow.cls}|nested${requiredKeepRow.nested}|idx${requiredKeepRow.index}|priv${requiredKeepRow.privacy}|site${requiredKeepRow.sitemap}|sha${requiredKeepSha.slice(0, 12)}` : 'none'}`);
-  if (abortHits.length > 0) throw new Error(`ABORT：待删列表含 0.9.62 全量（${abortHits.map(h => h.name).join(', ')}）`);
+  console.log(`KEEP GUARD | required 3 | assert ${assertOk ? 'y' : 'n'} | abort-on-keep ${abortHits.length === 0 ? 'y' : 'n'} | selftest n/a`);
+  if (!assertOk) {
+    throw new Error(`KEEP GUARD 未通过：3 个必留文件不全或 0.9.62 全量不可用 | files ${requiredFiles.code} | row ${requiredKeep ? `${requiredKeep.name}|v${requiredKeep.version}|${requiredKeep.cls}|nested${requiredKeep.nested}|idx${requiredKeep.index}|priv${requiredKeep.privacy}|site${requiredKeep.sitemap}|gz${requiredKeep.gz}|tar${requiredKeep.tarok}|sha${requiredKeep.sha?.slice(0, 12)}` : 'none'}`);
+  }
+  if (abortHits.length > 0) {
+    throw new Error(`ABORT：待删列表含保留包（${abortHits.map(hit => hit.name).join(', ')}）`);
+  }
 
-  const keepGuard = assertOk && abortHits.length === 0 && keep.length > 0 && overlap === 0 && keepReadable;
-  const bytesFree = candidates.reduce((sum, row) => sum + row.size, 0);
-
+  const keepGuard = assertOk && abortHits.length === 0 && keep.length > 0 && overlap === 0 && keepReadable.ok;
   console.log(`PRUNE SCAN | backups ${rows.length} | online ${online || '?'} | target ${target} | keep ${keep.length} | candidates ${candidates.length}`);
+  console.log(`PRUNE PLAN | current ${plan.current ? plan.current.version : 'none'} | previous ${plan.previousVersion || 'none'} | required 0.9.62 | explicit ${options.keepVersions.join(',') || 'none'} | unsure ${options.keepUnsure ? 'keep' : 'candidate'}`);
+  if (!plan.current) {
+    console.log(`PRUNE KEEP | current ${target} | none | note current-version-has-no-full-backup`);
+  }
   for (const row of keep) {
-    console.log(`PRUNE KEEP | ${row.name} | version ${row.version} | entries ${row.entries} | bytes ${row.size} | protected y`);
+    const reasons = (plan.reasons.get(row.name) || []).join(',');
+    console.log(`PRUNE KEEP | ${row.name} | version ${row.version} | entries ${row.entries} | bytes ${row.size} | reason ${reasons}`);
   }
   for (let i = 0; i < candidates.length; i += 1) {
     const row = candidates[i];
     console.log(`PRUNE CANDIDATE | ${i + 1} | ${row.name} | version ${row.version} | time ${row.mtime} | bytes ${row.size} | class ${row.cls} | secret ${row.secret > 0 ? 'y' : 'n'}`);
   }
-  console.log(`PRUNE GUARD | keep ${keep.length} | keep-excluded ${overlap === 0 ? 'y' : 'n'} | overlap ${overlap} | keep-readable ${keepReadable ? 'y' : 'n'}`);
+  console.log(`PRUNE GUARD | keep ${keep.length} | keep-excluded ${overlap === 0 ? 'y' : 'n'} | overlap ${overlap} | keep-readable ${keepReadable.ok ? 'y' : 'n'}`);
+  if (!keepReadable.ok) {
+    console.log(`PRUNE KEEP BAD | ${keepReadable.bad.map(item => `${item.row.name}@${item.row.version}`).join(', ')}`);
+  }
 
   const refs = checkReferences(candidates.map(row => row.name));
   for (const item of refs.blocking) {
@@ -369,83 +636,30 @@ async function run(options) {
   console.log(`PRUNE TOTAL | candidates ${candidates.length} | bytes ${bytesFree} | free-mb ${(bytesFree / 1e6).toFixed(1)}`);
   console.log(`PRUNE DRY | candidates ${candidates.length} | refs-block ${refs.blocking.length} | keep-guard ${keepGuard ? 'y' : 'n'} | bytes-free ${bytesFree}`);
 
+  if (!keepGuard) throw new Error('保留守卫未通过，拒绝清理');
+  if (refs.blocking.length > 0) throw new Error(`引用检查拦截 ${refs.blocking.length} 处，拒绝清理`);
+
   if (options.soft) {
-    // 软清理：只把 46 份“可删”搬到 trash，4 份 unsure 原地不动；全程不 rm。
-    const unsure = candidates.filter(isUnsure);
-    const softRows = candidates.filter(row => !isUnsure(row));
-    const softNames = new Set(softRows.map(row => row.name));
-    const leftRows = rows.filter(row => !softNames.has(row.name));
-    const softBytes = softRows.reduce((sum, row) => sum + row.size, 0);
-    const leftBytes = leftRows.reduce((sum, row) => sum + row.size, 0);
-    const totalBytes = rows.reduce((sum, row) => sum + row.size, 0);
-
-    if (
-      rows.length !== 51 ||
-      candidates.length !== SOFT_EXPECT.candidates ||
-      unsure.length !== 4 ||
-      softRows.length !== SOFT_EXPECT.moved ||
-      softBytes !== SOFT_EXPECT.freed ||
-      leftRows.length !== SOFT_EXPECT.left ||
-      leftBytes !== SOFT_EXPECT.total ||
-      totalBytes !== 57842103
-    ) {
-      throw new Error(`SOFT PRUNE 预检失败：rows ${rows.length} | candidates ${candidates.length} | unsure ${unsure.length} | move ${softRows.length}/${softBytes} | left ${leftRows.length}/${leftBytes} | total ${totalBytes}`);
-    }
-
-    // trash 和恢复演练目录都必须是新目录，避免把两次运行混在一起。
-    const trashFree = await remote(`test ! -e ${sh(TRASH_DIR)}`);
-    if (trashFree.code !== 0) throw new Error(`SOFT PRUNE 拒绝：trash 目录已存在 ${TRASH_DIR}`);
-    const drillFree = await remote('test ! -e /tmp/restore-check');
-    if (drillFree.code !== 0) throw new Error('SOFT PRUNE 拒绝：/tmp/restore-check 已存在');
-
-    console.log(`SOFT PLAN | move ${softRows.length} | unsure ${unsure.length} | left ${leftRows.length} | freed ${softBytes} | trash ${TRASH_DIR}`);
-    const mk = await remote(`mkdir ${sh(TRASH_DIR)}`);
-    if (mk.code !== 0) throw new Error(`创建 trash 失败：${mk.output}`);
-    const mv = await remote(`mv -- ${softRows.map(row => sh(row.file)).join(' ')} ${sh(TRASH_DIR)}/`);
-    if (mv.code !== 0) throw new Error(`软搬运失败（可能有部分文件已移动）：${mv.output}`);
-
-    const after = await remote(`cd ${sh(DATA)}
-echo "LEFT|$(ls -1 site-backup-before-v*.tgz 2>/dev/null | wc -l)"
-echo "LEFT_BYTES|$(stat -c %s site-backup-before-v*.tgz 2>/dev/null | awk '{s+=$1} END{print s+0}')"
-echo "TRASH|$(ls -1 ${sh(TRASH_DIR)}/site-backup-before-v*.tgz 2>/dev/null | wc -l)"
-echo "TRASH_BYTES|$(stat -c %s ${sh(TRASH_DIR)}/site-backup-before-v*.tgz 2>/dev/null | awk '{s+=$1} END{print s+0}')"`);
-    if (after.code !== 0) throw new Error(`软搬运后核对失败：${after.output}`);
-    const readNum = key => Number((after.output.match(new RegExp(`^${key}\\|(\\d+)$`, 'm')) || [])[1] || 0);
-    const left = readNum('LEFT');
-    const trash = readNum('TRASH');
-    const leftBytesAfter = readNum('LEFT_BYTES');
-    const trashBytes = readNum('TRASH_BYTES');
-
-    const drill = await remote(`set -u
-mkdir /tmp/restore-check
-tar -xzf ${sh(keep[0].file)} -C /tmp/restore-check
-printf 'VERSION|'; cat /tmp/restore-check/VERSION | tr -d '\r\n'; printf '\n'
-printf 'ENTRIES|'; tar -tzf ${sh(keep[0].file)} | wc -l`);
-    const version = (drill.output.match(/^VERSION\|(.+)$/m) || [])[1]?.trim() || '';
-    const entries = Number((drill.output.match(/^ENTRIES\|(\d+)$/m) || [])[1] || 0);
-    const restoreDrill = drill.code === 0 && version === '0.9.62' && entries === 94;
-
-    console.log(`SOFT PRUNE | moved ${softRows.length} | freed ${softBytes} | left ${left} | trash ${trash} | restore-drill ${restoreDrill ? 'y' : 'n'} | total ${leftBytesAfter}`);
-    if (left !== SOFT_EXPECT.left || trash !== SOFT_EXPECT.moved || leftBytesAfter !== SOFT_EXPECT.total || trashBytes !== SOFT_EXPECT.freed || !restoreDrill) {
-      throw new Error(`SOFT PRUNE 校验失败：left ${left}/${leftBytesAfter} | trash ${trash}/${trashBytes} | drill ${restoreDrill ? 'y' : 'n'} (${version}/${entries})`);
-    }
+    await runSoft(remote, { rows, keep, candidates, bytesFree, requiredKeepRow: requiredKeep, options });
     return;
   }
 
   if (!options.go) return;
-  if (!keepGuard) throw new Error('保留守卫未通过，拒绝删除');
-  if (refs.blocking.length > 0) throw new Error(`引用检查拦截 ${refs.blocking.length} 处，拒绝删除`);
   if (candidates.length === 0) {
-    console.log('PRUNE APPLY | deleted 0 | remain 1 | nothing-to-do');
+    console.log(`PRUNE APPLY | deleted 0 | remain ${rows.length} | keep ${keep.length} | nothing-to-do`);
     return;
   }
 
   // 真删：只删候选绝对路径；保留项从 keep 集合取出，候选与保留有交集时已在上面拒绝。
   const rm = await remote(`rm -f -- ${candidates.map(row => sh(row.file)).join(' ')}`);
   if (rm.code !== 0) throw new Error(`删除失败：${rm.output}`);
-  const after = await remote(`cd ${sh(DATA)} && ls -1 site-backup-before-v*.tgz 2>/dev/null | wc -l && test -f ${sh(keep[0].file)} && tar -xOf ${sh(keep[0].file)} ./VERSION 2>/dev/null || tar -xOf ${sh(keep[0].file)} VERSION 2>/dev/null`);
-  const remain = Number((after.output.match(/^(\d+)/m) || [])[1] || 0);
-  console.log(`PRUNE APPLY | deleted ${candidates.length} | remain ${remain} | keep ${keep[0].name} | bytes-free ${bytesFree}`);
+  const after = await remote(`cd ${sh(DATA)} && printf 'REMAIN|%s\\n' "$(ls -1 site-backup-before-v*.tgz 2>/dev/null | wc -l)"`);
+  const remain = Number((after.output.match(/^REMAIN\|(\d+)$/m) || [])[1] || 0);
+  const readable = await assertKeepReadable(remote, keep);
+  if (remain !== keep.length || !readable.ok) {
+    throw new Error(`删除后校验失败：remain ${remain}，期望 ${keep.length}；keep-readable ${readable.ok ? 'y' : 'n'}`);
+  }
+  console.log(`PRUNE APPLY | deleted ${candidates.length} | remain ${remain} | keep ${keep.length} | bytes-free ${bytesFree}`);
 }
 
 main();
