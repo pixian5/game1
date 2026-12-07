@@ -6,7 +6,8 @@
 #   3. 同 owner fail -> pass：发恢复；
 #   4. 新 owner 首次 fail：仍发失败（真实故障不能吞）；
 #   5. 同 owner pass -> fail：发失败；连续 fail：不重复；
-#   6. 旧两字段状态没有 owner：不误发恢复。
+#   6. 旧两字段状态没有 owner：不误发恢复；
+#   7. 状态锁被占用时跳过，释放后恢复。
 #
 # 只读真实监控配置；状态和日志写临时目录；Bark 指向本地无效端口，
 # 不向真实渠道发测试消息。用法：npm run test:monitor-config-state
@@ -23,6 +24,7 @@ fi
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/monitor-config-state.XXXXXX")"
 STATE="$TMP/state"
 LOG="$TMP/log"
+LOCK="$TMP/lock"
 trap 'rm -rf "$TMP"' EXIT
 
 fail() {
@@ -36,6 +38,7 @@ run_check() {
   : > "$LOG"
   MONITOR_CONFIG_CHECK_STATE_FILE="$STATE" \
   MONITOR_CONFIG_CHECK_LOG="$LOG" \
+  MONITOR_CONFIG_CHECK_LOCK="$LOCK" \
   MONITOR_CONFIG_CHECK_OWNER_ID="$owner" \
   MONITOR_SUPERVISORD_CONF="$conf" \
   BARK_URL="http://127.0.0.1:9" \
@@ -112,4 +115,24 @@ expect_no_alert
 grep -q 'previous=fail@unknown' "$LOG" || fail "旧格式应识别为 unknown owner"
 expect_state pass
 
-echo "CONFIG STATE DRILL | PASS | owner-switch no-recovery | same-owner recovery | new-owner fail | no duplicate | legacy state | evidence $TMP"
+# 7. 状态锁被占用时跳过，不改状态、不发告警；释放后恢复执行。
+if command -v flock >/dev/null 2>&1; then
+  printf 'pass 1 owner=test-a\n' > "$STATE"
+  flock "$LOCK" -c 'sleep 3' &
+  holder=$!
+  sleep 0.3
+  run_check test-a pass
+  [ "$?" -eq 0 ] || fail "状态锁占用时退出码应为 0"
+  grep -q 'SKIP | 状态锁被占用' "$LOG" || fail "状态锁占用未记录 SKIP"
+  expect_no_alert
+  expect_state pass
+  wait "$holder" 2>/dev/null || true
+  run_check test-a pass
+  [ "$?" -eq 0 ] || fail "状态锁释放后退出码非 0"
+  grep -q '状态锁被占用' "$LOG" && fail "状态锁释放后仍被判定占用"
+  expect_state pass
+else
+  echo "CONFIG STATE DRILL | SKIP | flock 不可用，跳过状态锁用例"
+fi
+
+echo "CONFIG STATE DRILL | PASS | owner-switch no-recovery | same-owner recovery | new-owner fail | no duplicate | legacy state | lock contention | evidence $TMP"

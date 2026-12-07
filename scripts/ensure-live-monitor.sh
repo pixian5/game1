@@ -20,7 +20,8 @@
 # check-live-monitor-config.sh --periodic；默认只在租约 owner 容器执行，
 # 失败/恢复各发一次 Bark，结果写 .runtime/monitor/config-check.log。
 # 状态文件带 owner 字段；owner 切换时只重建基线，不把旧 owner 的 fail 当成
-# 新 owner 的恢复，避免状态抖动和误告警。
+# 新 owner 的恢复，避免状态抖动和误告警。同一宿主用 config-check.lock 防止
+# 两个检查进程同时读写状态；跨容器仍由租约 owner-only 限制。
 set -uo pipefail
 LC_ALL=C
 
@@ -58,8 +59,10 @@ case "$CONFIG_CHECK_OWNER_ONLY" in
 esac
 CONFIG_CHECK_LOG="${MONITOR_CONFIG_CHECK_LOG:-$RUNTIME_DIR/config-check.log}"
 CONFIG_CHECK_STATE_FILE="${MONITOR_CONFIG_CHECK_STATE_FILE:-$RUNTIME_DIR/config-check.state}"
+CONFIG_CHECK_LOCK="${MONITOR_CONFIG_CHECK_LOCK:-$RUNTIME_DIR/config-check.lock}"
 CONFIG_CHECK_OWNER_ID="${MONITOR_CONFIG_CHECK_OWNER_ID:-$(hostname 2>/dev/null || true)}"
 CONFIG_CHECK_OWNER_ID="${CONFIG_CHECK_OWNER_ID:-unknown}"
+CONFIG_CHECK_LOCK_HELD=0
 CONFIG_CHECK_LAST_RUN=0
 CONFIG_CHECK_LAST_STATE=""
 CONFIG_CHECK_LAST_OWNER=""
@@ -121,6 +124,30 @@ rotate_config_log() {
   mv -f "$CONFIG_CHECK_LOG" "$CONFIG_CHECK_LOG.1"
 }
 
+acquire_config_lock() {
+  # 同一宿主只允许一个配置检查进程同时读状态、跑自检、写状态、发告警。
+  # 跨容器不依赖 flock：仍由租约 owner-only 决定谁执行。
+  if ! command -v flock >/dev/null 2>&1; then
+    return 0
+  fi
+  if ! { exec 9>"$CONFIG_CHECK_LOCK"; } 2>/dev/null; then
+    return 1
+  fi
+  if ! flock -n 9; then
+    exec 9>&-
+    return 1
+  fi
+  CONFIG_CHECK_LOCK_HELD=1
+  return 0
+}
+
+release_config_lock() {
+  [ "$CONFIG_CHECK_LOCK_HELD" -eq 1 ] || return 0
+  flock -u 9 2>/dev/null || true
+  exec 9>&-
+  CONFIG_CHECK_LOCK_HELD=0
+}
+
 refresh_config_state() {
   # 不依赖进程启动时的内存值：owner 可能在本守护运行期间切换，或状态被
   # 另一个检查进程更新；进入判断前重新读取磁盘状态。
@@ -176,9 +203,13 @@ config_check_owner_ok() {
 
 run_config_check() {
   local output rc summary state old_state old_owner action
+  if ! acquire_config_lock; then
+    config_log "SKIP | 状态锁被占用，另一个配置检查正在运行"
+    return 0
+  fi
   rotate_config_log
   refresh_config_state
-  output="$(bash "$ROOT/scripts/check-live-monitor-config.sh" --quiet --periodic 2>&1)"
+  output="$(bash "$ROOT/scripts/check-live-monitor-config.sh" --quiet --periodic 9>&- 2>&1)"
   rc=$?
   summary="$(printf '%s\n' "$output" | grep -E '^CONFIG CHECK \|' | tail -1 || true)"
   [ -n "$summary" ] || summary="CONFIG CHECK | FAIL | 无汇总输出 | rc $rc"
@@ -216,6 +247,7 @@ run_config_check() {
   write_config_state "$state"
   CONFIG_CHECK_LAST_STATE="$state"
   CONFIG_CHECK_LAST_OWNER="$CONFIG_CHECK_OWNER_ID"
+  release_config_lock
   return "$rc"
 }
 
