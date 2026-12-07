@@ -17,8 +17,8 @@
 
 | 入口 | 地址 | 说明 |
 |---|---|---|
-| Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上 **v0.9.92**（2026-12-07 16:57 发布；`/VERSION` 200、与 `/api/health` 一致、database ok）；SW `neon-heart-v0.9.92`；服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`） |
-| GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；当前预览 **v0.9.92**，入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
+| Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上 **v0.9.93**（2026-12-07 18:24 发布；`/VERSION` 200、与 `/api/health` 一致、database ok）；SW `neon-heart-v0.9.93`；服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`） |
+| GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；当前预览 **v0.9.93**，入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
 | 抱脸 Space | https://xbzsb-neon-heart.static.hf.space/index.html | 纯静态，**v0.9.0**，令牌失效待重签 |
 | 自有服务器 `uw` / `ue.sbbz.tech` | — | **2026-11-28 已由用户删除**，不再作为部署或备份目标 |
 
@@ -122,6 +122,7 @@ scripts/online-smoke.sh --slow # 线上同源 5 步冒烟：首页/开始/存档
 scripts/post-release-watch.sh --dry-run --base https://pixian5.github.io/game1/ # 发后监控判定演练：6 次短窗口，不跑 30 分钟
 scripts/post-release-watch.sh --base https://... --version 0.9.88 # 真发后 30 分钟监控：每 30s×60；连续 3 次失败打印回滚建议并 exit 2
 .runtime/bin/release-watchdog.sh --version <v> --prev <旧版> --head <sha> # 长窗口看门狗：唤醒/等待/发布/验收/监控，日志与状态固定写 .runtime/releases/（不进仓库）
+# 自动发布：push main 且 VERSION 领先线上时，deploy-precheck 的 release job 末尾自动跑 release:deploy --go（同版本跳过，线上更高拒绝）
 .runtime/bin/instabox-wake.mjs # 只唤醒正式箱并读远端 VERSION，不发布；冷却期返回 3
 npm run release:deploy             # 一键发布链 dry-run：drift → gate → accept → upload 计划 → UI 冒烟 → rollback armed
 npm run release:deploy -- --go     # 真实发布：失败自动从远程备份回滚；默认不写线上
@@ -154,7 +155,7 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
                            # ↑ 只在允许跑数据库的环境里用；在本机上请用上面的 test:db:instabox
 ```
 
-> 说明：GitHub Actions 目前跑首屏预算硬门与静态迁移预检（`.github/workflows/first-screen-budget.yml`：push/PR 先 `npm ci` → `npm run build` → `check:static-preflight`，再跑首屏预算正向 + 负例、版本一致性）；其余上述检查仍在本地执行，由推送前钩子强制。
+> 说明：GitHub Actions 目前跑首屏预算硬门与静态迁移预检（`.github/workflows/first-screen-budget.yml`：push/PR 先 `npm ci` → `npm run build` → `check:static-preflight`，再跑首屏预算正向 + 负例、版本一致性）；`.github/workflows/precheck.yml` 的 `release` job 末尾已挂**自动发布正式站**：main push 且 `VERSION` 领先线上时执行 `release:deploy --go`，同版本跳过、线上领先拒绝、线上不可达跳过；发布用 `INSTABOX_API_KEY` Secret，SDK 在 CI 临时安装，不改运行时依赖。其余检查仍在本地执行，由推送前钩子强制。
 > 后四项检查需要本地服务器在 4187 端口：单独运行时先执行 `node test_server.js`；
 > 走总闸时脚本会代为启动并在结束后关闭。容器内若没有 Playwright 默认内核，可显式指定：
 > `PW_CHANNEL=none PW_EXECUTABLE_PATH=$HOME/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome`。
