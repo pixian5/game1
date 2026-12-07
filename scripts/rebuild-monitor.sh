@@ -10,6 +10,9 @@
 # 不删除 .runtime 下的状态、租约、运行目录，避免重建时误发恢复/失败告警。
 # 不重建备份 watchdog；AGENTS.md 的会话开局仍单独执行 ensure-watchdog.sh。
 #
+# 清理策略：重建备份只保留最近 10 份；rebuild.log 超过 200KB 轮转，最多保留 3 份历史。
+# 可用 MONITOR_REBUILD_BACKUP_KEEP / MONITOR_REBUILD_LOG_MAX_BYTES / MONITOR_REBUILD_LOG_KEEP 覆盖。
+#
 # 用法：
 #   bash scripts/rebuild-monitor.sh
 #   bash scripts/rebuild-monitor.sh --dry-run
@@ -33,6 +36,12 @@ RUNTIME_DIR="$ROOT/.runtime/monitor"
 REBUILD_LOG="$RUNTIME_DIR/rebuild.log"
 REBUILD_LOCK="$RUNTIME_DIR/rebuild.lock"
 PAUSE="$RUNTIME_DIR/selfheal.disabled"
+
+# 清理策略：备份只保留最近 N 份；日志超过 200KB 轮转，最多保留 3 份历史。
+# 可用环境变量覆盖，便于测试或临时调整，不改变默认行为。
+BACKUP_KEEP="${MONITOR_REBUILD_BACKUP_KEEP:-10}"
+LOG_MAX_BYTES="${MONITOR_REBUILD_LOG_MAX_BYTES:-204800}"
+LOG_KEEP="${MONITOR_REBUILD_LOG_KEEP:-3}"
 
 DRY_RUN=0
 QUIET=0
@@ -62,6 +71,49 @@ log_line() {
 }
 die() { echo "MONITOR REBUILD | FAIL | $*" >&2; log_line "FAIL | $*"; exit 1; }
 
+case "$BACKUP_KEEP" in ''|*[!0-9]*|0) die "MONITOR_REBUILD_BACKUP_KEEP 必须是正整数：$BACKUP_KEEP" ;; esac
+case "$LOG_MAX_BYTES" in ''|*[!0-9]*) die "MONITOR_REBUILD_LOG_MAX_BYTES 必须是非负整数：$LOG_MAX_BYTES" ;; esac
+case "$LOG_KEEP" in ''|*[!0-9]*) die "MONITOR_REBUILD_LOG_KEEP 必须是非负整数：$LOG_KEEP" ;; esac
+
+# 日志轮转：只轮转自己的 rebuild.log，历史文件按时间倒序保留 LOG_KEEP 份。
+rotate_rebuild_log() {
+  [ -f "$REBUILD_LOG" ] || return 0
+  local size
+  size="$(wc -c < "$REBUILD_LOG" 2>/dev/null || echo 0)"
+  [ "$size" -gt "$LOG_MAX_BYTES" ] || return 0
+  local rotated="$REBUILD_LOG.$(date '+%Y%m%d-%H%M%S')"
+  mv "$REBUILD_LOG" "$rotated" 2>/dev/null || return 1
+  # 只匹配 rebuild.log.<时间戳>，避免误删别的日志。
+  ls -1t "$REBUILD_LOG".* 2>/dev/null | tail -n "+$((LOG_KEEP + 1))" | while IFS= read -r old; do
+    rm -f -- "$old"
+  done
+  return 0
+}
+
+# 备份清理：只删本脚本生成的 rebuild-backup-YYYYMMDD-HHMMSS-PID 目录，且只保留最近 N 份。
+prune_rebuild_backups() {
+  local keep="$1"
+  local removed=0 path
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    [ "$path" = "$BACKUP_DIR" ] && continue
+    case "$(basename "$path")" in
+      rebuild-backup-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]-[0-9]*) ;;
+      *) continue ;;
+    esac
+    rm -rf -- "$path" || return 1
+    removed=$((removed + 1))
+  done < <(
+    find "$RUNTIME_DIR" -maxdepth 1 -type d -name 'rebuild-backup-*' -printf '%T@ %p\n' 2>/dev/null |
+      sort -rn | awk -v keep="$keep" 'NR > keep {sub(/^[^ ]+ /, ""); print}'
+  )
+  [ "$removed" -eq 0 ] || {
+    say "MONITOR REBUILD | PRUNE | backups removed=$removed keep=$keep"
+    log_line "PRUNE | backups removed=$removed keep=$keep"
+  }
+  return 0
+}
+
 [ -f "$MON_SRC" ] || die "缺少模板 $MON_SRC"
 [ -f "$SELF_SRC" ] || die "缺少模板 $SELF_SRC"
 [ -f "$SUPERVISORD_CONF" ] || die "找不到 $SUPERVISORD_CONF；这台机器不是 AIO supervisor 环境"
@@ -82,6 +134,10 @@ if [ "$DRY_RUN" -eq 0 ]; then
   if command -v flock >/dev/null 2>&1; then
     exec 7>"$REBUILD_LOCK"
     flock -n 7 || die "已有另一个监控重建在执行"
+  fi
+  if ! rotate_rebuild_log; then
+    say "MONITOR REBUILD | WARN | rebuild.log 轮转失败"
+    log_line "WARN | log rotate failed"
   fi
 fi
 
@@ -137,6 +193,16 @@ if [ -e "$PAUSE" ]; then
     say "MONITOR REBUILD | RESUME | selfheal.disabled 已归档到备份目录"
     log_line "RESUME | archived selfheal.disabled"
   fi
+fi
+
+# 只清理本脚本生成的备份目录；保留最近 BACKUP_KEEP 份，当前这次一定在保留范围内。
+if [ "$DRY_RUN" -eq 1 ]; then
+  say "DRY | prune rebuild-backup dirs (keep $BACKUP_KEEP)"
+else
+  prune_rebuild_backups "$BACKUP_KEEP" || {
+    say "MONITOR REBUILD | WARN | 旧备份清理失败，继续重建"
+    log_line "WARN | prune backups failed"
+  }
 fi
 
 # 2. 无条件安装两份模板；不依赖 ensure 的差异判断。
