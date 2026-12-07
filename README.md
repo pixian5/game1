@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.93**（源码/本地构建与 GitHub Pages 预览为 v0.9.93；正式 Instabox 仍 v0.9.92，2026-12-07 16:57 发布；版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.93**（源码/本地构建、GitHub Pages 预览与正式 Instabox 均为 v0.9.93；正式站 2026-12-07 18:24 发布；版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -162,7 +162,9 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
-**v0.9.93 回滚强制入口 PASS（2026-12-07 18:06，未发布）**：`release:rollback -- --target <版本> --go --force` 现在会跳过回滚前 `/api/health` 200 预检，解决“站点已坏、一键回滚却被预检拒绝”的缺口。`--force`/`--skip-health` 只允许和 `--rollback <版本> --apply` 一起用；恢复后仍走备份选择、入口暂存、tar 恢复、重启与 `/VERSION` 校验，健康超时只告警不误报失败。新增 `release:force:test` 接入 precheck 13→14 项，`RELEASE FORCE TEST | result pass`、`PRECHECK 14/14 OK`、`RELEASE GATE OK | version 0.9.93 | files 77 | precheck 14/14 | verify 77/77 | diff 9/9`。正式站未发布，仍 `0.9.92`；GitHub Pages 预览已跟随 main 到 `0.9.93`，`RELEASE ACCEPT OK | smoke 6/6`。报告见 [回滚强制入口](docs/20261207-1806-回滚强制入口-豆包.md)。
+**v0.9.93 正式上线 PASS（2026-12-07 18:24）**：正式站 `0.9.92 → 0.9.93`，发布链 6 步 exit 0；`RELEASE GATE OK | precheck 14/14 | verify 77/77 | diff 9/9`、`UPLOAD VERIFY 78/78`、正式站 `ONLINE SMOKE 5/5`、`fail 0`、`ROLLBACK not-needed`；发后 `release:accept 6/6`、慢速同源冒烟 `5/5`、短窗口监控 `6/6 PASS`（`max_ttfb 2762ms`、`failures 0`）；`/VERSION=0.9.93`、health `database: ok`、入口 `bundle.b1ddce24.js`、SW `neon-heart-v0.9.93`。远程备份 `site-backup-before-v0.9.93-20261207182459.tgz`（4,226,777 B，包内 0.9.92），发后回滚 dry 命中该包、`touches-online n`。**完整 30 分钟 60/60 未跑**，只有 6 次短窗口。报告见 [RELEASE 0.9.93](docs/20261207-1824-RELEASE-0.9.93-正式站发布-豆包.md)。
+
+**v0.9.93 回滚强制入口 PASS（2026-12-07 18:06）**：`release:rollback -- --target <版本> --go --force` 现在会跳过回滚前 `/api/health` 200 预检，解决“站点已坏、一键回滚却被预检拒绝”的缺口。`--force`/`--skip-health` 只允许和 `--rollback <版本> --apply` 一起用；恢复后仍走备份选择、入口暂存、tar 恢复、重启与 `/VERSION` 校验，健康超时只告警不误报失败。新增 `release:force:test` 接入 precheck 13→14 项，`RELEASE FORCE TEST | result pass`、`PRECHECK 14/14 OK`、`RELEASE GATE OK | version 0.9.93 | files 77 | precheck 14/14 | verify 77/77 | diff 9/9`。正式站已于 18:24 发布 `0.9.93`；GitHub Pages 预览同版，`RELEASE ACCEPT OK | smoke 6/6`。报告见 [回滚强制入口](docs/20261207-1806-回滚强制入口-豆包.md)。
 
 **v0.9.92 正式上线 PASS（2026-12-07 16:57）**：正式站 `0.9.91 → 0.9.92`，发布链 `steps 6` exit 0；`RELEASE GATE OK | precheck 13/13 | verify 77/77 | diff 9/9`、`UPLOAD VERIFY 78/78`、正式站 `ONLINE SMOKE 5/5`、`fail 0`、`ROLLBACK not-needed`；发后 `release:accept 6/6`、同源冒烟 `5/5`；`/VERSION=0.9.92`、health `database: ok`、入口 `bundle.630408c0.js`、SW `neon-heart-v0.9.92`。远程发布前备份 `site-backup-before-v0.9.92-20261207165747.tgz`（4,089,944 B），发后 `release:rollback --target 0.9.91 --dry` 命中该包、`touches-online n`。**30 分钟监控完整 60/60 汇总丢失**（监控脚本与日志随 `/tmp` 清理消失），可见 `2/60 PASS`，收尾补跑 `6/6 PASS`，不能声称 60/60。报告见 [RELEASE 0.9.92](docs/20261207-1657-RELEASE-0.9.92-正式站发布-豆包.md)，预案见 [RELEASE PLAN 0.9.92](docs/20261207-1628-RELEASE-PLAN-0.9.92-豆包.md)。
 
