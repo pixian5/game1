@@ -1,3 +1,5 @@
+> **后续（2026-12-07 12:24，v0.9.91）**：该轮暴露的 `release:ready` 只验 0.9.62 口径已在 0.9.91 拆成 `legacy-0.9.62` 与 `previous-online` 两条路径；同时修复真实回滚只认根 `bundle.js`、无法恢复 0.9.78+ hashed bundle 的硬伤。详见 [ROLLBACK PREVIOUS](20261207-1225-ROLLBACK-上一版回滚兼容与ready双路径-豆包.md)。
+
 # RELEASE AUTO-ROLLBACK 负例（2026-12-07 12:02，v0.9.90）
 
 ## 结论

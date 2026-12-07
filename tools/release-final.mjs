@@ -3,21 +3,28 @@
  * 只做本地检查与线上只读 GET，不发布、不改版本：
  *   1. release:gate（本地门禁：快照 / precheck / verify / diff）
  *   2. release:deploy --dry-run（同时产出 verdict）
- *   3. 0.9.62 备份包完整性
- *   4. release:deploy --rollback 0.9.62（dry 模式，只验路径与备份）
- *   5. 线上 /VERSION 当前版本快照
+ *   3. legacy 0.9.62 救命备份包完整性
+ *   4. legacy 0.9.62 回滚 dry（只验路径与备份）
+ *   5. previous-online 回滚预检：用线上当前版本的本地快照，在临时目录执行真实恢复命令
+ *   6. 线上 /VERSION 当前版本快照
+ *
+ * 明确区分两条回滚路径：
+ *   - legacy-0.9.62：脚本自带救命包，只保证能退回 0.9.62；
+ *   - previous-online：当前线上版本的本地快照，验证“退回上一版”的入口兼容性。
+ *   第 5 步不冒充 Instabox 远程备份；远程备份由发布链 uploadGo() 上传前创建。
  *
  * --ci：不取线上 /VERSION；backup 改为 build-release --dry-run 的清单校验，
- *       rollback 走 --ci dry，输出明确标注“CI 口径，非线上备份”。
+ *       legacy rollback 走 --ci dry，previous-online 跳过（CI 无 release/snapshot-*.zip）。
  * 任一项失败仍继续跑完其余项，最终输出统一总行；任一 fail 即 NOT READY。
  * 输出总行：
- *   RELEASE READY | gate ok | verdict low | dryrun ok | backup ok | rollback-dry ok | READY
+ *   RELEASE READY | gate ok | verdict low | dryrun ok | legacy-backup ok | legacy-rollback ok | previous-rollback ok | online ok | READY
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { verifyPreviousArtifact } from './previous-rollback-check.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();
@@ -58,8 +65,8 @@ function parseArgs(argv) {
       ci = true;
     } else if (arg === '--help' || arg === '-h') {
       console.log('用法：npm run release:ready [-- --base <url>] [-- --dir <快照目录>] [--ci]');
-      console.log('只读：gate + dry-run/verdict + 备份校验 + 回滚 dry + 线上版本快照；不发布。');
-      console.log('--ci：不取线上；backup 用 build-release --dry-run 清单，rollback 用 ci-dry。');
+      console.log('只读：gate + dry-run/verdict + legacy 备份/回滚 + previous-online 快照恢复预检 + 线上版本；不发布。');
+      console.log('--ci：不取线上；legacy backup 用 build-release --dry-run 清单，previous-online 跳过。');
       process.exit(0);
     } else {
       throw new Error(`未知参数：${arg}`);
@@ -206,7 +213,7 @@ async function main() {
   console.log(`RELEASE READY 终检（只读，不发布） | local ${VERSION} | mode ${options.ci ? 'ci-dry' : 'local-online'} | base ${options.base}`);
 
   // 1) 本地门禁
-  console.log('\n▶ [1/5] gate');
+  console.log('\n▶ [1/6] gate');
   const gate = runNode(['tools/release-ready.mjs', '--phase', 'gate', '--dir', options.snapshotDir]);
   const gateOk = gate.ok && parseGate(gate.output);
   const gateLine = clean(gate.output).split('\n').find(line => /^RELEASE GATE OK \|/.test(line));
@@ -215,7 +222,7 @@ async function main() {
   if (!gateOk) failDetail('gate', gate);
 
   // 2) dry-run 同时产出 verdict
-  console.log('\n▶ [2/5] dry-run + verdict');
+  console.log('\n▶ [2/6] dry-run + verdict');
   const dryArgs = ['tools/release-deploy.mjs', '--dry-run', '--base', options.base];
   if (options.ci) dryArgs.push('--from', ROLLBACK_VERSION);
   const dry = runNode(dryArgs);
@@ -231,7 +238,7 @@ async function main() {
   if (!dryOk) failDetail('dry-run', dry);
 
   // 3) 备份包独立校验（不依赖 rollback 命令）
-  console.log('\n▶ [3/5] backup');
+  console.log('\n▶ [3/6] legacy-backup');
   const backup = options.ci ? checkBackupDry() : checkBackup();
   if (backup.ok) {
     if (options.ci) {
@@ -245,7 +252,7 @@ async function main() {
   }
 
   // 4) 回滚 dry：只验路径和备份，不执行恢复
-  console.log('\n▶ [4/5] rollback-dry');
+  console.log('\n▶ [4/6] legacy-rollback');
   const rollbackArgs = ['tools/release-deploy.mjs', '--rollback', ROLLBACK_VERSION, '--base', options.base];
   if (options.ci) rollbackArgs.push('--ci');
   const rollback = runNode(rollbackArgs);
@@ -253,32 +260,53 @@ async function main() {
   for (const line of clean(rollback.output).split('\n')) {
     if (/^ROLLBACK PLAN \|/.test(line)) console.log(`  ${line}`);
   }
-  console.log(`  ${rollbackOk ? '✓' : '✗'} rollback-dry ${rollbackOk ? 'ok' : 'fail'}`);
-  if (!rollbackOk) failDetail('rollback-dry', rollback);
+  console.log(`  ${rollbackOk ? '✓' : '✗'} legacy-rollback ${rollbackOk ? 'ok' : 'fail'}`);
+  if (!rollbackOk) failDetail('legacy-rollback', rollback);
 
-  // 5) 线上当前版本快照
-  console.log('\n▶ [5/5] online snapshot');
+  // 5) previous-online：当前线上版本的本地快照，真实执行恢复命令（临时目录）
+  console.log('\n▶ [5/6] previous-rollback');
   let onlineVersion = '';
   let onlineOk = false;
+  let previousOk = false;
   if (options.ci) {
-    onlineOk = true;
-    console.log('  ✓ online skip | CI 口径不取线上 /VERSION');
+    previousOk = true;
+    console.log('  ✓ previous-rollback skip | CI 口径无 release/snapshot-*.zip');
   } else {
     try {
       onlineVersion = await fetchOnlineVersion(options.base);
       onlineOk = true;
-      console.log(`  ✓ online ok | ${options.base} | VERSION ${onlineVersion}`);
     } catch (err) {
-      console.log(`  ✗ online fail | ${err.message}`);
+      console.log(`  ✗ previous-rollback fail | 读取线上版本失败：${err.message}`);
     }
-    if (parsed.dry && onlineVersion && parsed.dry[3] !== onlineVersion) {
-      onlineOk = false;
-      console.log(`  ✗ online fail | dry-run from=${parsed.dry[3]} 与线上 ${onlineVersion} 不一致`);
+    if (onlineVersion) {
+      const previous = verifyPreviousArtifact({ version: onlineVersion });
+      previousOk = previous.ok;
+      if (previous.ok) {
+        console.log(`  ✓ previous-rollback ok | v${previous.version} | source ${previous.source} | ${previous.files} files | ${previous.bytes} B | entry ${previous.entry} | mode ${previous.mode} | prod-touched n`);
+      } else {
+        console.log(`  ✗ previous-rollback fail | v${onlineVersion} | ${previous.reason}`);
+        if (previous.detail) console.log(previous.detail.split('\n').map(line => `    ${line}`).join('\n'));
+      }
     }
   }
 
-  const ready = gateOk && verdictOk && dryOk && backup.ok && rollbackOk && onlineOk;
-  console.log(`\nRELEASE READY | gate ${gateOk ? 'ok' : 'fail'} | verdict ${risk || 'fail'} | dryrun ${dryOk ? 'ok' : 'fail'} | backup ${backup.ok ? 'ok' : 'fail'} | rollback-dry ${rollbackOk ? 'ok' : 'fail'} | ${ready ? 'READY' : 'NOT READY'}`);
+  // 6) 线上当前版本快照（与 dry-run from 对账）
+  console.log('\n▶ [6/6] online snapshot');
+  if (options.ci) {
+    onlineOk = true;
+    console.log('  ✓ online skip | CI 口径不取线上 /VERSION');
+  } else if (onlineVersion) {
+    console.log(`  ✓ online ok | ${options.base} | VERSION ${onlineVersion}`);
+    if (parsed.dry && parsed.dry[3] !== onlineVersion) {
+      onlineOk = false;
+      console.log(`  ✗ online fail | dry-run from=${parsed.dry[3]} 与线上 ${onlineVersion} 不一致`);
+    }
+  } else {
+    console.log('  ✗ online fail | 第 5 步未取到线上 /VERSION');
+  }
+
+  const ready = gateOk && verdictOk && dryOk && backup.ok && rollbackOk && previousOk && onlineOk;
+  console.log(`\nRELEASE READY | gate ${gateOk ? 'ok' : 'fail'} | verdict ${risk || 'fail'} | dryrun ${dryOk ? 'ok' : 'fail'} | legacy-backup ${backup.ok ? 'ok' : 'fail'} | legacy-rollback ${rollbackOk ? 'ok' : 'fail'} | previous-rollback ${previousOk ? 'ok' : 'fail'} | online ${onlineOk ? 'ok' : 'fail'} | ${ready ? 'READY' : 'NOT READY'}`);
   if (!ready) process.exitCode = 1;
 }
 

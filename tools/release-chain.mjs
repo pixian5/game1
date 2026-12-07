@@ -411,7 +411,7 @@ async function previewRollbackReplace(pick, remote) {
   if (!rows.length) console.log('ROLLBACK MOVE | none');
   const entries = await remote(`tar -tzf ${sh(pick.file)} | wc -l`);
   console.log(`ROLLBACK TAR PLAN | ${pick.name} | entries ${entries.output.trim()}`);
-  console.log(`ROLLBACK TAR PLAN | version ${pick.version} | only bundle.js is the entry after extraction`);
+  console.log(`ROLLBACK TAR PLAN | version ${pick.version} | single bundle entry required after extraction（legacy bundle.js 或 index.html 引用的 bundle.<hash>.js）`);
 }
 
 async function rollbackDry(target, base) {
@@ -446,7 +446,9 @@ async function rollbackApply(target, base) {
 
 function rollbackRestoreCommand(backup, stage, remoteRoot = REMOTE) {
   // 独立构造函数，便于本地负例测试直接执行同一段 shell，不再复制一份逻辑。
-  return `cd ${sh(remoteRoot)} && set -e; TS=$(date +%Y%m%d-%H%M%S); STASH=".rollback-old-$TS"; tar -tzf ${sh(backup)} >/dev/null; mkdir -p "$STASH"; moved=0; for f in index.html sw.js style.css bundle*.js; do if [ -e "$f" ]; then mv -- "$f" "$STASH/"; moved=$((moved+1)); fi; done; echo "ROLLBACK STASH | $STASH | moved $moved"; if tar xzf ${sh(backup)}; then if [ -f bundle.js ] && [ "$(find . -maxdepth 1 -type f -name 'bundle*.js' | wc -l)" -eq 1 ]; then echo "ROLLBACK ENTRY | bundle.js unique y"; ${stage ? `rm -rf ${sh(stage)}; ` : ''}XDG_RUNTIME_DIR=/run/user/1000 systemctl --user restart neon-heart.service; else for f in "$STASH"/*; do if [ -e "$f" ]; then mv -- "$f" .; fi; done; echo "ROLLBACK ENTRY | bundle.js unique n; restored old" >&2; exit 1; fi; else for f in "$STASH"/*; do if [ -e "$f" ]; then mv -- "$f" .; fi; done; echo "ROLLBACK TAR | failed; restored old" >&2; exit 1; fi`;
+  // 入口兼容两代产物：0.9.62 的根 bundle.js；0.9.78+ 的 bundle.<sha8>.js（index.html 必须引用它）。
+  // 先全部移入证据目录，再解包；入口不唯一或 index 不引用时回退旧入口并 exit 1。
+  return `cd ${sh(remoteRoot)} && set -e; TS=$(date +%Y%m%d-%H%M%S); STASH=".rollback-old-$TS"; tar -tzf ${sh(backup)} >/dev/null; mkdir -p "$STASH"; moved=0; for f in index.html sw.js style.css bundle*.js; do if [ -e "$f" ]; then mv -- "$f" "$STASH/"; moved=$((moved+1)); fi; done; echo "ROLLBACK STASH | $STASH | moved $moved"; if tar xzf ${sh(backup)}; then count=$(find . -maxdepth 1 -type f -name 'bundle*.js' | wc -l | tr -d ' '); entry=$(find . -maxdepth 1 -type f -name 'bundle*.js' | head -n 1 | sed 's#^[.]/##'); if [ "$count" -eq 1 ] && { [ "$entry" = "bundle.js" ] || grep -qF "$entry" index.html; }; then echo "ROLLBACK ENTRY | $entry unique y"; ${stage ? `rm -rf ${sh(stage)}; ` : ''}XDG_RUNTIME_DIR=/run/user/1000 systemctl --user restart neon-heart.service; else for f in "$STASH"/*; do if [ -e "$f" ]; then mv -- "$f" .; fi; done; echo "ROLLBACK ENTRY | bundle entry invalid (count=$count entry=$entry); restored old" >&2; exit 1; fi; else for f in "$STASH"/*; do if [ -e "$f" ]; then mv -- "$f" .; fi; done; echo "ROLLBACK TAR | failed; restored old" >&2; exit 1; fi`;
 }
 
 async function rollbackGo(backup, stage, remote, base) {

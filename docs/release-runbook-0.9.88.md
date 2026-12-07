@@ -2,7 +2,9 @@
 
 > **0.9.89 实发校准（2026-12-07 11:10）**：本 Runbook 的步骤与总行已在 `0.9.87 → 0.9.89` 真发中走通，证据见 [RELEASE 0.9.89](20261207-1110-RELEASE-0.9.89-正式站发布-豆包.md)。实际版本号按当次 `VERSION` 替换；0.9.89 的 `release:ready` 仍是 `backup ok | rollback-dry ok`，但它验的是 0.9.62 救命包，不等于发布链自动回滚到上一版 0.9.87，别把这两个口径混用。
 >
-> **0.9.90 计数校准**：precheck 从 10 项增至 11 项（新增 `release:auto-rollback:test`）。下文 `precheck 10/10` 是 0.9.90 之前的历史输出；真发必须看到 `PRECHECK 11/11 OK` 与 `precheck 11/11`，`x/10` 一律按失败处理。
+> **0.9.91 计数与回滚校准**：precheck 从 11 项增至 13 项（新增 `release:rollback:test`、`release:previous-rollback:test`）；`release:ready` 从 5 步变 6 步，输出拆为 `legacy-backup / legacy-rollback`（0.9.62 救命包）与 `previous-rollback`（线上当前版本本地快照，真实恢复预检）。真发必须看到 `PRECHECK 13/13 OK` 与 `precheck 13/13`。`previous-rollback` 不冒充远程备份；发布链自动回滚仍用上传前新建的远程包。
+
+> **0.9.90 计数校准**：precheck 从 10 项增至 11 项（新增 `release:auto-rollback:test`）。下文 `precheck 10/10` 是 0.9.90 之前的历史输出；0.9.90 当时要求 `PRECHECK 11/11 OK` 与 `precheck 11/11`。0.9.91 起以本文顶部 13 项为准。
 >
 > **版本口径**：对外公告版本是 **0.9.88**；截至写稿仓库 `VERSION=0.9.87`，下面用 **0.9.87** 作为当前候选的实测输出。真发前若 bump 到 0.9.88，命令、期望版本和所有总行同步替换，不能一边 `VERSION=0.9.87` 一边按 0.9.88 验收。
 
@@ -13,7 +15,7 @@
 | 0 | `release:drift` | **6s** | `VERSION DRIFT \| local 0.9.87 \| preview 0.9.87 \| online 0.9.62 \| behind 25 \| state DRIFT`（exit 1 是预期） |
 | 1 | `release:gate` | **14s** | `RELEASE GATE OK \| version 0.9.87 \| files 77 \| precheck 10/10 \| verify 77/77 \| diff 9/9` |
 | 2 | `release:accept` | **6s** | `RELEASE ACCEPT OK \| version 0.9.87 \| smoke 6/6 \| base https://pixian5.github.io/game1/` |
-| 3 | `release:ready --base <正式站>` | **16s** | `RELEASE READY \| gate ok \| verdict low \| dryrun ok \| backup ok \| rollback-dry ok \| READY` |
+| 3 | `release:ready --base <正式站>` | **20s** | `RELEASE READY \| gate ok \| verdict low \| dryrun ok \| legacy-backup ok \| legacy-rollback ok \| previous-rollback ok \| online ok \| READY` |
 | 4 | `release:deploy -- --go` | **90s**（60–120s） | `RELEASE CHAIN \| steps 6 \| dryrun no \| abort-on-fail y \| rollback-auto y \| ready 0.9.87` |
 | 5 | 起 `post-release-watch.sh` | **1s** | 首行 `POST-RELEASE WATCH \| ... \| checks 60`，随后 `[001/060] ... result=PASS` |
 | 6 | 盯 30 分钟 | **1800s** | `POST-RELEASE WATCH SUMMARY \| pass 60/60 (100.0%) \| max_ttfb <n>ms \| failures 0` |
@@ -68,7 +70,7 @@ RELEASE ACCEPT OK | version 0.9.87 | smoke 6/6 | base https://pixian5.github.io/
 
 **不算过**：`SMOKE FAIL`、`SMOKE OK` 不是 6/6、版本不是 0.9.87、退出码非 0。立即停。
 
-### 1.3 `release:ready`（16s）
+### 1.3 `release:ready`（约 20s）
 
 ```bash
 npm run release:ready -- --base https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/
@@ -77,19 +79,20 @@ npm run release:ready -- --base https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox
 **算过**：最后出现
 
 ```text
-RELEASE READY | gate ok | verdict low | dryrun ok | backup ok | rollback-dry ok | READY
+RELEASE READY | gate ok | verdict low | dryrun ok | legacy-backup ok | legacy-rollback ok | previous-rollback ok | online ok | READY
 ```
 
 同时应看到：
 
 ```text
 RELEASE VERDICT | risk low | add 5 | del 1 | bytes +0.33% | big 0 | go
-✓ online ok | https://.../ | VERSION 0.9.62
+✓ previous-rollback ok | v<线上版本> | source release/snapshot-<线上版本>.zip | entry bundle.<sha8>.js | mode hashed | prod-touched n
+✓ online ok | https://.../ | VERSION <线上版本>
 ```
 
-正式站此时仍是 0.9.62，`online VERSION 0.9.62` 是 **预期**，不是失败；`READY` 表示“可以发”，不表示“已经发”。
+`previous-rollback` 用线上当前版本的本地快照真实执行恢复命令，不是 Instabox 远程备份；`READY` 表示“可以发”，不表示“已经发”。
 
-**不算过**：`NOT READY`、`verdict` 不是 `low`、`backup fail`、`rollback-dry fail`、`online fail`。`release:ready` 会重新跑一遍 gate，16s 是包含这次重复门禁的实测值。
+**不算过**：`NOT READY`、`verdict` 不是 `low`、`legacy-backup fail`、`legacy-rollback fail`、`previous-rollback fail`、`online fail`。`release:ready` 会重新跑一遍 gate，约 20s 是包含这次重复门禁的实测值。
 
 ## 2. 发（约 90s）
 

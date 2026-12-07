@@ -132,6 +132,34 @@ try {
   assert(stashFiles.includes('bundle.77c61e10.js'), 'unique-ok 证据目录应保留旧 hash');
   console.log(`GHOST NEG TEST | unique-ok exit 0 | root ${ok.rootBundles.join(',')} | stash ${stashFiles.join(',')} | systemctl y`);
 
+  // 正例 2：0.9.78+ 的 hashed bundle，index.html 引用同一文件名，应允许恢复。
+  const hashedCase = makeCase('hashed-ok', 'ok', {
+    'index.html': '<script src="bundle.abc12345.js?v=0.9.89"></script>',
+    'bundle.abc12345.js': 'NEW_HASHED',
+    VERSION: '0.9.89',
+  });
+  const hashed = runCase(hashedCase);
+  assert(hashed.status === 0, `hashed-ok 应成功，实际 exit ${hashed.status}`);
+  assert(hashed.index.includes('bundle.abc12345.js'), 'hashed-ok index 应引用新 hashed bundle');
+  assert(hashed.oldHash === '<missing>', 'hashed-ok 旧 hash 不应留在站点根');
+  assert(hashed.rootBundles.length === 1 && hashed.rootBundles[0] === 'bundle.abc12345.js', `hashed-ok 根目录只应有新 hashed bundle，实际 ${hashed.rootBundles.join(',')}`);
+  assert(hashed.systemctl.includes('restart neon-heart.service'), 'hashed-ok 应调用 systemctl restart');
+  const hashedStash = fs.readdirSync(path.join(hashedCase.site, hashed.stashDirs[0]));
+  assert(hashedStash.includes('bundle.77c61e10.js'), 'hashed-ok 证据目录应保留旧 hash');
+  console.log(`GHOST NEG TEST | hashed-ok exit 0 | root ${hashed.rootBundles.join(',')} | stash ${hashedStash.join(',')} | systemctl y`);
+
+  // 负例 3：hashed bundle 与 index.html 引用不一致，必须拒绝并恢复旧入口。
+  const mismatchCase = makeCase('hashed-mismatch', 'ok', {
+    'index.html': '<script src="bundle.other.js"></script>',
+    'bundle.abc12345.js': 'NEW_HASHED',
+  });
+  const mismatch = runCase(mismatchCase);
+  assert(mismatch.status !== 0, `hashed-mismatch 应失败，实际 exit ${mismatch.status}`);
+  assert(mismatch.index === OLD_INDEX, 'hashed-mismatch 应恢复旧 index.html');
+  assert(mismatch.oldHash === OLD_HASH, 'hashed-mismatch 应恢复旧 hash');
+  assert(mismatch.systemctl === '', 'hashed-mismatch 不应调用 systemctl');
+  console.log(`GHOST NEG TEST | hashed-mismatch exit ${mismatch.status} | old-index restored y | systemctl n`);
+
   console.log('GHOST NEG TEST | result pass | prod-touched n');
 } catch (error) {
   failed = true;
