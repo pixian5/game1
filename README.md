@@ -130,7 +130,7 @@ npm run test:monitor-shell-hooks # 验证 .bashrc/.profile 钩子安装、幂等
 npm run test:monitor-recovery # 恢复演练：本地假站 503×3→只告警一次→恢复→恢复通知；不碰正式站
 npm run test:monitor-version # 盯版演练：本地旧版 pending→切新版→version-watch→回 steady；不碰正式站
 npm run test:monitor-inheritance # 锁继承验收：子进程不继承 flock fd；SIGKILL 后同锁可重启
-npm run test:monitor-lease # 租约演练：新鲜拒绝/释放重抢/过期接管/10×10 并发唯一/heartbeat 刷新
+npm run test:monitor-lease # 租约演练：新鲜拒绝/释放重抢/过期接管/10×10 并发唯一/heartbeat 刷新；已并入 verify:offline
 sudo supervisorctl -c /opt/gem/supervisord.conf status neon-heart-live-monitor # 监控状态；stop/start/restart 同命令
 bash scripts/live-monitor.sh --once # 单次调试；先 touch .runtime/monitor/selfheal.disabled 再停常驻，否则 selfheal 60s 内会拉起
 cat .runtime/monitor/live-monitor.lease/owner # 当前跨容器租约 owner
@@ -179,7 +179,7 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 **下一步待实现（2026-12-08 01:57）**：跨容器监控租约已能选出唯一 owner，但旧版 monitor 仍可能忽略租约、覆盖 `current/status`；下一阶段按 [监控租约收尾与多容器迁移方案](docs/20261208-0157-监控租约收尾与多容器迁移方案-豆包.md) 做旧实例清零、`SIGSTOP` 恢复演练、真实两容器接管和状态防覆盖。该方案待拍板版本号与启动方式，本轮未执行迁移。
 
-**2026-12-08 02:16 租约十抢固化 PASS**：`test:monitor-lease` 从 5 个并发改为 **10 个 claimant × 10 轮**，用 `GATE` 同时放行；每轮断言 `winners=1`、`LEASE ACQUIRE=1`、owner 与 winner 一致，连续 3 次运行均 10/10 轮 PASS。本轮只改测试，不 bump 产品版本，正式站仍 `0.9.93`。
+**2026-12-08 02:16 租约十抢固化 PASS**：`test:monitor-lease` 从 5 个并发改为 **10 个 claimant × 10 轮**，用 `GATE` 同时放行；每轮断言 `winners=1`、`LEASE ACQUIRE=1`、owner 与 winner 一致，连续 3 次运行均 10/10 轮 PASS；已并入 `verify:offline` 总闸，每次推送自动跑。本轮只改测试，不 bump 产品版本，正式站仍 `0.9.93`。
 
 **2026-12-08 01:45 租约 TTL 超时演练 PASS**：隔离演练 `3s TTL`：owner 心跳停止后 3 秒接管；owner 进程 SIGKILL 后 4 秒接管，旧 owner 失权。记录两个边界坑：`lease_fresh` 用 `<= TTL`，演练必须多等 1 秒；心跳函数必须传 owner PID，不能传 `$BASHPID` 让心跳监视自己。生产实际 owner 当时是另一容器 `pid 1015`，heartbeat 约 14 秒新鲜；本容器 standby，`current/status` 的 FAIL 是正式站 409 cooldown，不是租约超时。报告见 [跨容器监控租约](docs/20261208-0018-跨容器监控租约-豆包.md)。
 

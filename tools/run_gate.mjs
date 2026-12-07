@@ -73,7 +73,7 @@ const steps = [];
 const npm = (label, script) => steps.push({ label, cmd: 'npm', args: ['run', '--silent', script] });
 const node = (label, file) => steps.push({ label, cmd: process.execPath, args: [file] });
 
-npm('离线检查集（译包语法预检 / 版本号 / 剧情数据 / 界面静态 / 回归 / 剧情链路 / 路线时序 / 路线矩阵 / 覆盖探测 / 双语翻译层与文字覆盖）', 'verify:offline');
+npm('离线检查集（译包语法预检 / 版本号 / 剧情数据 / 界面静态 / 回归 / 剧情链路 / 路线时序 / 路线矩阵 / 覆盖探测 / 双语翻译层与文字覆盖 / 监控租约并发）', 'verify:offline');
 if(hasEslint()) npm('代码规范（eslint）', 'lint');
 else console.log('[总闸] 未安装测试依赖（没有 node_modules），跳过代码规范检查');
 
