@@ -251,9 +251,12 @@ async function waitHealth(remote, base, timeoutMs = 45000) {
   throw new Error(`服务健康检查超时：${new URL('api/health', base).href}`);
 }
 
-async function uploadGo(base) {
-  const { files } = distInfo();
-  const sb = await connectSandbox();
+async function uploadGo(base, deps = {}) {
+  // deps 仅用于离线负例测试注入；生产路径不传，走真实 distInfo / Instabox。
+  const getDistInfo = deps.distInfo || distInfo;
+  const getSandbox = deps.connectSandbox || connectSandbox;
+  const { files } = getDistInfo();
+  const sb = await getSandbox();
   const remote = makeRemote(sb);
   const preflight = await remote(`curl -sS -o /dev/null -w '%{http_code}' ${sh(new URL('api/health', base).href)} || true`);
   if (!/\b200\b/.test(preflight.output)) throw new Error(`部署前探活不是 200（${preflight.output || preflight.code}）`);
@@ -587,4 +590,4 @@ async function main() {
 const IS_MAIN = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (IS_MAIN) main().catch(error => die(error.stack || error.message || String(error)));
 
-export { rollbackRestoreCommand };
+export { rollbackRestoreCommand, uploadGo };

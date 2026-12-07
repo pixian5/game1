@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* ===== 上线前体检报告 =====
- * 串行跑 deploy:precheck（10 项）与发布差异 9 条明细，
+ * 串行跑 deploy:precheck（11 项，含自动回滚负例）与发布差异 9 条明细，
  * 再补上快照大小/顶层 SHA，输出 release/report-<VERSION>.md。
  *
  * 用法：npm run release:report
@@ -73,7 +73,7 @@ function resultLabel(status) {
 }
 
 function main() {
-  console.log(`▶ 跑 deploy:precheck（10 项），VERSION=${VERSION}`);
+  console.log(`▶ 跑 deploy:precheck（11 项），VERSION=${VERSION}`);
   const precheckRun = run('npm', ['run', 'deploy:precheck'], {
     stdio: 'inherit',
     env: { ...process.env, PRECHECK_JSON },
@@ -140,7 +140,7 @@ function main() {
     `- 快照：\`${rel(SNAPSHOT_ZIP)}\`${snapshotSize === null ? '（缺失）' : `（${snapshotSize.toLocaleString('en-US')} B）`}`,
     `- 发布差异：\`${diffSummary}\``,
     '',
-    '## 10 项 precheck',
+    `## ${precheck?.total ?? 11} 项 precheck`,
     '',
     '| # | 检查 | 结果 | 耗时 |',
     '|---:|---|---:|---:|',
@@ -165,7 +165,7 @@ function main() {
     '',
     `- 结论：${statusText}`,
     `- 阻塞项：${blockers.length ? blockers.join('；') : '无'}`,
-    `- 依据：precheck ${precheck?.passed ?? 0}/${precheck?.total ?? 10}，快照逐文件校验 ${resultLabel(snapshotStep?.status)}，发布差异 ${diff?.passed ?? 0}/9。`,
+    `- 依据：precheck ${precheck?.passed ?? 0}/${precheck?.total ?? 11}，快照逐文件校验 ${resultLabel(snapshotStep?.status)}，发布差异 ${diff?.passed ?? 0}/9。`,
   ];
 
   fs.mkdirSync(path.dirname(REPORT), { recursive: true });

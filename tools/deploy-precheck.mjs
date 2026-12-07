@@ -140,6 +140,7 @@ console.log('✓ Functions health 通过 /VERSION 动态读取版本，未硬编
 // 3) 串行执行；任一失败都记录，最后统一非 0 退出。
 const steps = [
   { id: 'lint', name: '代码规范（lint）', command: 'npm', args: ['run', 'lint'] },
+  { id: 'release-auto-rollback', name: '发布自动回滚负例（release:auto-rollback:test）', command: 'npm', args: ['run', 'release:auto-rollback:test'] },
   { id: 'version', name: '版本号全量一致性（check:version）', command: 'npm', args: ['run', 'check:version'] },
   { id: 'sw-version', name: 'SW 缓存版本一致性（check:sw-version）', command: 'npm', args: ['run', 'check:sw-version'] },
   { id: 'csp-hash', name: 'CSP 内联脚本哈希一致性（check:csp-hash）', command: 'npm', args: ['run', 'check:csp-hash'] },

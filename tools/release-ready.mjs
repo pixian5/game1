@@ -3,7 +3,7 @@
  * 把原来的 release:ready 拆成两段，避免“发布后才终检”的假门禁：
  *
  *   release:gate    纯本地，不含任何线上 URL：
- *                   重建快照 → precheck（10 项，不含 smoke）→ 快照逐文件校验 → 发布差异断言
+ *                   重建快照 → precheck（11 项，不含 smoke；含自动回滚负例）→ 快照逐文件校验 → 发布差异断言
  *                   任一步失败立即退出 1，workflow 的发布步骤不会执行。
  *
  *   release:accept  发布后对线上 base 跑 smoke：
