@@ -71,6 +71,37 @@ function cacheNameFromSw(dir) {
   return match[1];
 }
 
+// 版本比较：只比较数字段，和 sw.js 里的 compareCacheVersion 保持一致。
+function compareVersion(a, b) {
+  const pa = String(a).split('.').map(n => parseInt(n, 10) || 0);
+  const pb = String(b).split('.').map(n => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i += 1) {
+    const x = pa[i] || 0;
+    const y = pb[i] || 0;
+    if (x !== y) return x - y;
+  }
+  return 0;
+}
+
+// 新 SW 的目标侧接管门槛：旧版 >= 这个版本时，新 SW 会主动 client.navigate(_sw_switch)。
+// 旧版低于门槛（例如 0.9.62）不会触发导航，测试可以安全地轮询 cache。
+function targetSideMinFromSw(dir) {
+  const source = fs.readFileSync(path.join(dir, 'sw.js'), 'utf8');
+  const match = source.match(/TARGET_SIDE_MIN\s*=\s*['"]([^'"]+)['"]/);
+  return match ? match[1] : '0.9.86';
+}
+
+// 页面状态读取可能正好撞上 takeover 导航；失败后短暂等待再取一次。
+async function safePageState(page) {
+  try {
+    return await pageState(page);
+  } catch (_) {
+    await page.waitForTimeout(500).catch(() => {});
+    return pageState(page).catch(() => null);
+  }
+}
+
 function hashedBundleFromIndex(dir, required = true) {
   const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
   const match = html.match(/<script\b[^>]*\bsrc="(bundle\.[0-9a-f]{8}\.js)(?:\?[^"]*)?"/);
@@ -129,21 +160,21 @@ async function startStatic(root, port, phase) {
     if (pathname === '/favicon.ico') {
       res.writeHead(204, { 'Cache-Control': 'no-store' });
       res.end();
-      log.push({ at: Date.now(), phase, method: req.method, path: pathname, status: 204 });
+      log.push({ at: Date.now(), phase, method: req.method, path: pathname, search: url.search, status: 204 });
       return;
     }
     const file = path.resolve(root, `.${pathname}`);
     if (file !== root && !file.startsWith(root + path.sep)) {
       res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Forbidden');
-      log.push({ at: Date.now(), phase, method: req.method, path: pathname, status: 403 });
+      log.push({ at: Date.now(), phase, method: req.method, path: pathname, search: url.search, status: 403 });
       return;
     }
     fs.readFile(file, (err, data) => {
       if (err) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('Not found');
-        log.push({ at: Date.now(), phase, method: req.method, path: pathname, status: 404 });
+        log.push({ at: Date.now(), phase, method: req.method, path: pathname, search: url.search, status: 404 });
         return;
       }
       const headers = {
@@ -154,7 +185,7 @@ async function startStatic(root, port, phase) {
       res.writeHead(200, headers);
       if (req.method === 'HEAD') res.end();
       else res.end(data);
-      log.push({ at: Date.now(), phase, method: req.method, path: pathname, status: 200 });
+      log.push({ at: Date.now(), phase, method: req.method, path: pathname, search: url.search, status: 200 });
     });
   });
   await new Promise((resolve, reject) => {
@@ -234,6 +265,9 @@ async function runOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) {
   const newHasRollbackGuard = newSw.includes('higherVersionCaches');
   const oldHasProbe = fs.readFileSync(path.join(oldRoot, 'index.html'), 'utf8').includes('nh-sw-rollback-reload');
   const newHasProbe = fs.readFileSync(path.join(newRoot, 'index.html'), 'utf8').includes('nh-sw-rollback-reload');
+  // 0.9.86+ 的旧版会触发新 SW 的目标侧接管，测试不能再用高频 page.evaluate 轮询。
+  const targetSideMin = targetSideMinFromSw(newRoot);
+  const expectAutoSwitch = compareVersion(oldVersion, targetSideMin) >= 0;
 
   const oldSvc = await startStatic(oldRoot, 0, 'old');
   const fixedPort = oldSvc.port;
@@ -258,6 +292,7 @@ async function runOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) {
     oldState: null, firstAfterSwitch: null, afterUpdate: null, finalState: null,
     oldLegacyRequests: [], newLegacyRequests: [], badResponses, pageErrors, requestFailures,
     takeoverMs: null, oldCacheCleared: null, indexUpdated: null, legacyAfterSwitch: null,
+    targetSideMin, expectAutoSwitch, autoSwitched: false,
     anomalies: [], suggestions: [],
   };
 
@@ -269,8 +304,10 @@ async function runOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) {
     await page.waitForFunction(() => !!(navigator.serviceWorker && navigator.serviceWorker.controller), null, { timeout: 30000 });
     await waitFor(async () => {
       const state = await pageState(page);
-      return state.keys.includes(oldCacheName) && legacyPaths(state.cached).length > 0 ? state : null;
-    }, { label: `旧 SW 缓存 ${oldCacheName} 与 legacy bundle`, timeout: 30000 });
+      const hasLegacy = legacyPaths(state.cached).length > 0;
+      const hasOldHashed = oldHashed && state.cached.some(p => p.endsWith(`/${oldHashed}`));
+      return state.keys.includes(oldCacheName) && (hasLegacy || hasOldHashed) ? state : null;
+    }, { label: `旧 SW 缓存 ${oldCacheName} 与旧入口`, timeout: 30000 });
     result.oldState = await pageState(page);
     result.oldLegacyRequests = countRequests(oldSvc.log, 'old', '/bundle.js').map(x => ({ status: x.status, method: x.method }));
     result.oldServerRequests = oldSvc.log
@@ -286,16 +323,35 @@ async function runOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) {
     result.firstAfterSwitch = await pageState(page);
 
     // 主动触发一次更新检查；不依赖浏览器恰好在导航时检查。
+    // 旧版 >= TARGET_SIDE_MIN 时，新 SW 会主动 client.navigate(_sw_switch)；
+    // 自动接管只轮询 page.url()（本地状态），不再用 page.evaluate 轮询 cache，避免阻塞导航。
     await page.evaluate(async () => {
       const registration = await navigator.serviceWorker.getRegistration();
       if (registration) await registration.update();
     }).catch(() => {});
-    const takeover = await waitFor(async () => {
-      const keys = await page.evaluate(() => caches.keys());
-      return keys.includes(newCacheName) && !keys.includes(oldCacheName) ? keys : null;
-    }, { label: `新 SW 接管并清理 ${oldCacheName}`, timeout: 30000 });
+    result.autoSwitched = expectAutoSwitch ? await waitFor(() => {
+      try {
+        return new URL(page.url()).searchParams.get('_sw_switch') === newVersion ? true : null;
+      } catch (_) {
+        return null;
+      }
+    }, { label: `_sw_switch=${newVersion} 导航`, timeout: 20000 }).then(() => true).catch(() => false) : false;
+    if (result.autoSwitched) {
+      // 导航已 commit，等首屏锁屏出现后再读 cache；不再连续 evaluate。
+      await page.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => {});
+      await page.waitForSelector('#lock-screen.active', { visible: true, timeout: 15000 }).catch(() => {});
+    } else if (!expectAutoSwitch) {
+      // 低于门槛的旧版不会自动导航，沿用原来的 cache 轮询。
+      await waitFor(async () => {
+        const keys = await page.evaluate(() => caches.keys());
+        return keys.includes(newCacheName) && !keys.includes(oldCacheName) ? keys : null;
+      }, { label: `新 SW 接管并清理 ${oldCacheName}`, timeout: 30000 }).catch(() => null);
+    } else {
+      // 门槛以上却没看到导航：不再轮询（轮询会阻塞导航），留给后面记 anomaly。
+      await page.waitForTimeout(1000).catch(() => {});
+    }
     result.takeoverMs = Date.now() - switchAt;
-    result.afterUpdate = await pageState(page);
+    result.afterUpdate = await safePageState(page);
 
     // 3) 重新导航，确认新 index 不再被旧 SW 的缓存卡住。
     await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -307,11 +363,12 @@ async function runOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) {
     result.legacyAfterSwitch = result.newLegacyRequests.length > 0;
 
     if (!result.indexUpdated) result.anomalies.push('升级后最终 index 版本仍不是新版，疑似被旧 SW 缓存卡住');
+    if (expectAutoSwitch && !result.autoSwitched) result.anomalies.push(`未观察到 _sw_switch 自动接管导航（旧版 ${oldVersion} >= TARGET_SIDE_MIN ${targetSideMin}）`);
     if (!result.oldCacheCleared) result.anomalies.push(`旧缓存 ${oldCacheName} 未被清理`);
     if (newLegacyInPrecache) result.anomalies.push('新版 SW 的 PRECACHE 仍包含 ./bundle.js');
     if (!result.finalState.cached.some(p => p.endsWith(`/${newHashed}`))) result.anomalies.push(`新版 SW 缓存缺少 hashed ${newHashed}`);
     if (result.legacyAfterSwitch) result.anomalies.push(`切换后仍请求 /bundle.js（${result.newLegacyRequests.length} 次）`);
-    if (result.oldLegacyRequests.length === 0) result.anomalies.push('旧版 SW 没有请求 /bundle.js，旧缓存未建立');
+    if (oldLegacyInPrecache && result.oldLegacyRequests.length === 0) result.anomalies.push('旧版 SW 没有请求 /bundle.js，旧缓存未建立');
     if (result.oldLegacyRequests.some(x => x.status !== 200)) result.anomalies.push('旧版 /bundle.js 未返回 200');
     if (!result.finalState.lockVisible) result.anomalies.push('升级后首屏锁屏不可见（疑似白屏）');
     if (badResponses.length) result.anomalies.push(`升级过程出现 ${badResponses.length} 个 4xx/5xx`);
@@ -319,6 +376,7 @@ async function runOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) {
     if (pageErrors.length) result.anomalies.push(`升级过程出现 ${pageErrors.length} 个页面错误`);
 
     if (!result.indexUpdated) result.suggestions.push('保留旧 SW 的 navigation 网络兜底，或确认新 SW skipWaiting/clients.claim 在导航前完成；先不要删旧 index 缓存。');
+    if (expectAutoSwitch && !result.autoSwitched) result.suggestions.push('确认新 SW activate 没有 await client.navigate（会与激活互等），并确认 switchClients 在 clients.claim 后触发；测试侧不要用 page.evaluate 轮询 cache。');
     if (!result.oldCacheCleared) result.suggestions.push('在 activate 中删除除当前 CACHE_VERSION 外的所有 cache，并确认 skipWaiting 后 clients.claim 生效。');
     if (newLegacyInPrecache) result.suggestions.push('从新版 SW 的 PRECACHE 移除 legacy ./bundle.js；先从构建注入处删除，避免源码与 dist 不一致。');
     if (!result.finalState.cached.some(p => p.endsWith(`/${newHashed}`))) result.suggestions.push('确认新 SW 的 PRECACHE 指向 dist/index.html 当前的 hashed 文件名。');
@@ -339,6 +397,8 @@ async function runOnce(runNo, oldRoot, oldVersion, newRoot, newVersion) {
         oldLegacyRequests: result.oldLegacyRequests,
         newLegacyRequests: result.newLegacyRequests,
         takeoverMs: result.takeoverMs,
+        expectAutoSwitch: result.expectAutoSwitch,
+        autoSwitched: result.autoSwitched,
         lockVisibleFinal: result.finalState.lockVisible,
         oldCacheCleared: result.oldCacheCleared,
         indexUpdated: result.indexUpdated,
@@ -536,6 +596,7 @@ function printTable(result) {
     ['PRECACHE legacy', result.oldLegacyInPrecache ? '有' : '无', result.newLegacyInPrecache ? '有' : '无', result.newLegacyInPrecache ? '是' : '否'],
     ['新版缓存 hashed', '—', result.finalState?.cached?.some(p => p.endsWith(`/${result.newHashed}`)) ? '存在' : '缺失', result.finalState?.cached?.some(p => p.endsWith(`/${result.newHashed}`)) ? '否' : '是'],
     ['新版 SW 接管', '—', result.takeoverMs == null ? '未接管' : `${result.takeoverMs} ms`, result.takeoverMs == null ? '是' : '否'],
+    ['自动接管导航', result.expectAutoSwitch ? `期望（>= ${result.targetSideMin}）` : `不适用（< ${result.targetSideMin}）`, result.expectAutoSwitch ? (result.autoSwitched ? '_sw_switch 已触发' : '未触发') : '—', result.expectAutoSwitch && !result.autoSwitched ? '是' : '否'],
     ['旧缓存名', result.oldCacheName, `${result.newCacheName}（旧缓存${oldCacheAfter}）`, result.oldCacheCleared ? '否' : '是'],
     ['首屏锁屏', result.oldState?.lockVisible ? '可见' : '不可见', result.finalState?.lockVisible ? '可见' : '不可见', result.finalState?.lockVisible ? '否' : '是'],
     ['index.html 版本', result.oldState?.version || '未知', `${result.finalState?.version || '未知'}（升级首访 ${result.firstAfterSwitch?.version || '未知'}）`, result.indexUpdated ? '否' : '是'],
