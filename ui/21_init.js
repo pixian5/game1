@@ -20,6 +20,8 @@
     engine.autoSave(true);
     updateLockContinueBtn();
     showScreen('lock');
+    // v0.9.96：首屏稳定后再探测云端维护状态，不占首屏关键路径。
+    setUiTimeout(checkMaintenanceNotice, 2500);
   }
   if(typeof window !== 'undefined' && (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost')){
     window.__neonTest = {engine, restorePendingUi, showEncounter, closeEncounter};

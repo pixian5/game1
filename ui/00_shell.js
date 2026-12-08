@@ -110,6 +110,75 @@
     toastTimer = setUiTimeout(()=>{ t.hidden = true; }, 1500);
   }
 
+  // ===== 云端维护提示（v0.9.96） =====
+  // 免费箱冷却时平台在边缘直接返回 409；若页面来自 SW 缓存，仍能进入游戏。
+  // 这里主动探测 /api/health，明确拿到 409/503 才提示；普通断网/离线不误报。
+  let maintenanceTimer = null;
+  let maintenanceChecking = false;
+
+  function formatMaintenanceTime(retryAfter){
+    const seconds = Number(retryAfter);
+    if(!Number.isFinite(seconds) || seconds <= 0) return '';
+    const at = new Date(Date.now() + seconds * 1000);
+    const hh = String(at.getHours()).padStart(2, '0');
+    const mm = String(at.getMinutes()).padStart(2, '0');
+    return window.t('预计 {time} 恢复', {time: `${hh}:${mm}`});
+  }
+
+  function showMaintenanceNotice(retryAfter){
+    const box = $('maintenance-notice');
+    const text = $('maintenance-text');
+    if(!box || !text) return;
+    const when = formatMaintenanceTime(retryAfter);
+    text.textContent = when
+      ? window.t('云端维护中，{when}；本地存档可正常游玩', {when})
+      : window.t('云端维护中，本地存档可正常游玩');
+    box.hidden = false;
+    if(!maintenanceTimer){
+      // 维护期间每分钟重试一次；恢复后自动收起，不需要玩家刷新页面。
+      maintenanceTimer = setInterval(()=>checkMaintenanceNotice(), 60000);
+    }
+  }
+
+  function hideMaintenanceNotice(){
+    const box = $('maintenance-notice');
+    if(box) box.hidden = true;
+    if(maintenanceTimer){
+      clearInterval(maintenanceTimer);
+      maintenanceTimer = null;
+    }
+  }
+
+  async function checkMaintenanceNotice(){
+    if(maintenanceChecking) return;
+    const box = $('maintenance-notice');
+    if(!box) return;
+    if(navigator.onLine === false){ hideMaintenanceNotice(); return; }
+    maintenanceChecking = true;
+    const controller = new AbortController();
+    const abortTimer = setTimeout(()=>controller.abort(), 5000);
+    try {
+      const res = await fetch('/api/health', {
+        cache: 'no-store',
+        headers: { 'Accept': 'application/json' },
+        signal: controller.signal,
+      });
+      if(res.status === 409 || res.status === 503){
+        showMaintenanceNotice(res.headers.get('Retry-After'));
+      } else {
+        hideMaintenanceNotice();
+      }
+    } catch(_) {
+      // 超时/断网不等于维护：保留当前状态，避免把离线玩家吓到。
+    } finally {
+      clearTimeout(abortTimer);
+      maintenanceChecking = false;
+    }
+  }
+
+  const maintenanceRetryBtn = $('maintenance-retry');
+  if(maintenanceRetryBtn) maintenanceRetryBtn.addEventListener('click', ()=>checkMaintenanceNotice());
+
   // ===== 共享工具 =====
   function escapeHtml(s){
     return String(s == null ? '' : s).replace(/[&<>"']/g, c=> ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
