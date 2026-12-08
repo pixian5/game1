@@ -33,9 +33,12 @@ function baseHeaders(retry, ct) {
 function pickKind(path, accept, method) {
   if (path === '/VERSION' || path === '/version') return 'version';
   if (path === '/health.json' || path === '/api/health' || path === '/healthz' || path === '/health') return 'json';
+  // API 一律 JSON，绝不返回 HTML
+  if (path === '/api' || path.startsWith('/api/')) return 'json';
   const ext = extOf(path);
+  // 文档页（含 index.html / privacy.html）走维护页，而不是空 503
+  if (ext === 'html' || ext === 'htm') return 'html';
   if (ext && MIME_BY_EXT[ext]) return 'static:' + MIME_BY_EXT[ext];
-  if (!ext && (method === 'GET' || method === 'HEAD') && (accept || '').includes('text/html')) return 'html';
   if (!ext && (method === 'GET' || method === 'HEAD')) return 'html';
   return 'json';
 }
@@ -47,7 +50,7 @@ function htmlPage(retry, reason) {
   const reasonZh = reason === 'upstream_unreachable' ? '服务器暂时无法连接' : '云端箱体冷却中';
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
-<meta http-equiv="refresh" content="${Math.min(retry, 300)}">
+<meta http-equiv="refresh" content="${Math.min(retry, 60)}">
 <title>${SITE} · 维护中</title>
 <style>
 :root{color-scheme:dark}
@@ -74,7 +77,7 @@ small{display:block;margin-top:18px;color:#7c8aa8;font-size:12px;line-height:1.6
 <span class="badge">维护中 · ${reasonZh}</span>
 <h1>${SITE} 正在维护</h1>
 <p>云端服务器当前不可用，<span class="k">预计 ${hhmm} 恢复</span>（剩余约 ${mins} 分钟）。</p>
-<p>页面会每分钟自动重试，无需手动刷新。</p>
+<p>页面会自动重试（约每 ${Math.min(retry, 60)} 秒一次），无需手动刷新。</p>
 <div class="row">
 <a class="btn" href="/">立即重试</a>
 <a class="ghost" href="https://status.instabox.sh" target="_blank" rel="noopener noreferrer">平台状态</a>
@@ -146,8 +149,21 @@ export default {
 
     if (resp.status !== 409 && resp.status !== 503) return resp;
 
+    let retry = 0;
     const ra = Number(resp.headers.get('retry-after') || 0);
-    const retry = Number.isFinite(ra) && ra > 0 ? ra : 600;
+    if (Number.isFinite(ra) && ra > 0) retry = ra;
+    if (!retry) {
+      // Instabox 有时只在 body 的 JSON 里给 retryAfterSeconds
+      try {
+        const j = await resp.clone().json();
+        const cand = [j.retryAfterSeconds, j.retry_after, j.retryAfter, j.error && j.error.retryAfterSeconds];
+        for (const c of cand) {
+          const n = Number(c);
+          if (Number.isFinite(n) && n > 0) { retry = Math.round(n); break; }
+        }
+      } catch (e) { /* body 不是 JSON，忽略 */ }
+    }
+    if (!retry) retry = 600;
     return maintResponse(path, retry, resp.status === 409 ? 'machine_cooldown' : 'upstream_503', method, accept);
   },
 };

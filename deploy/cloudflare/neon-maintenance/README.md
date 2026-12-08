@@ -1,6 +1,6 @@
 # Cloudflare 全站维护页 Worker（neon-maintenance）
 
-> 2026-12-08 首次入库。`worker.js` 是 Cloudflare 侧部署文件的原始副本，仓库只做版本留档；修改后需要重新部署，并同步更新本说明。
+> 2026-12-08 首次入库，同日修复三处边界并回填。`worker.js` 是 Cloudflare 侧部署文件的原始副本，仓库只做版本留档；修改后需要重新部署，并同步更新本说明。对应源码版本：v0.9.99（本轮未重新发布）。
 
 ## 一、路由与上游
 
@@ -24,10 +24,10 @@
 
 四类 503：
 
-1. **HTML 维护页**：无扩展名的 `GET`/`HEAD` 文档请求，例如 `/`、`/some/deep/link`。返回 `text/html; charset=utf-8`，页面内联样式，带预计恢复时间、手动重试和平台状态页链接；`meta refresh` 为 `min(retry, 300)` 秒。
+1. **HTML 维护页**：`/`、`/index.html`、`/privacy.html`、`/privacy-en.html`、`/404.html`、其它 `.html`/`.htm`，以及无扩展名的 `GET`/`HEAD` 文档请求。返回 `text/html; charset=utf-8`，页面内联样式，带预计恢复时间、手动重试和平台状态页链接；维护态实测 2,353 B。`meta refresh` 与文案统一为 `min(retry, 60)` 秒，实测 60 秒 + “约每 60 秒一次”。
 2. **VERSION 纯文本**：`/VERSION`、`/version`。返回 `text/plain; charset=utf-8`，正文为 `maintenance <reason>`。
-3. **API JSON**：`/api/health`、`/health.json`、`/healthz`、`/health`，以及非 `GET`/`HEAD` 的无扩展名请求。返回 `application/json; charset=utf-8`，字段包括 `status`、`reason`、`site`、`message`、`retry_after`、`until`。
-4. **静态资源**：带已知扩展名的请求，例如 `bundle.*.js`、`style.css`、`sw.js`、`chunks/*`、`i18n/*`、`assets/*`、`manifest*.json`。返回空 503 body，`Content-Type` 按扩展名保持原 MIME。
+3. **API JSON**：`/api`、`/api/*`，以及 `/health.json`、`/healthz`、`/health`。返回 `application/json; charset=utf-8`，字段包括 `status`、`reason`、`site`、`message`、`retry_after`、`until`。
+4. **静态资源**：其余带已知扩展名的请求，例如 `bundle.*.js`、`style.css`、`sw.js`、`chunks/*`、`i18n/*`、`assets/*`、`manifest*.json`。返回空 503 body，`Content-Type` 按扩展名保持原 MIME。
 
 所有 503 统一带：
 
@@ -36,7 +36,11 @@
 - `x-robots-tag: noindex, nofollow`
 - `x-maintenance: 1`
 
-`retry-after` 优先取上游响应头；上游没有正数 `Retry-After` 时回退 **600 秒**。
+`retry` 的取值顺序：
+
+1. 上游 HTTP `Retry-After`；
+2. 上游 body JSON 的 `retryAfterSeconds` / `retry_after` / `retryAfter`，以及 `error.retryAfterSeconds`；
+3. 都没有时回退 **600 秒**。
 
 两个不访问上游的端点：
 
@@ -45,11 +49,17 @@
 
 ## 三、已验证
 
-Cloudflare 侧部署时记录：
+Cloudflare 侧部署验证：
 
-- `/`：200，直接返回 0.9.98 HTML。
-- `/VERSION`：200，返回 `0.9.98`。
-- `/api/health`：200，`ok`，数据库正常。
+- 维护态 `/`：503 HTML。
+- 维护态 `/index.html`、`/privacy.html`：503 HTML，2,353 B，不再是空 503。
+- 维护态 `/api/saves`、`/api/auth/me`：503，`Content-Type: application/json`。
+- 维护态 `/VERSION`：503 `text/plain`。
+- 维护态 `/sw.js`：503 `application/javascript`。
+- 正常态 `/`：200，47,739 B HTML。
+- 正常态 `/VERSION`：200，`0.9.98`。
+- 正常态 `/index.html`：200。
+- 正常态 `/api/health`：200，`ok`，数据库正常。
 - `bundle`：481KB 正常透传。
 - `/__maintenance-preview`：200，可查看维护页样式。
 - 409 分支：用临时 Worker 对 httpbin 的 409 响应验证，HTML、VERSION、JSON、JS 四类均返回 503，且 MIME 正确。
@@ -64,19 +74,17 @@ Cloudflare 侧部署时记录：
 
 - **请求数翻倍**：Worker 全量反代会形成“客户端 -> Worker -> Instabox”两段请求；Cloudflare Free 计划为 **10 万请求/天**，页面里的 bundle、样式、i18n、图片等每个静态请求都会计数。流量增长后要么升级套餐，要么只让文档和 API 走 Worker。
 - **Worker 成为单点**：Worker 异常、超限或被禁用时，即使 Instabox 正常，入口也不可用；保留删除 route 的回滚路径。
-- **恢复时间可能不准**：上游只给 JSON `retryAfterSeconds`、不给 HTTP `Retry-After` 时，本层会回退 600 秒，维护页和 API 都会显示约 10 分钟，而不是平台真实冷却时间。
-- **`.html` 页面不会渲染维护页**：`/index.html`、`/privacy.html`、`/privacy-en.html`、`/404.html` 带扩展名，当前走静态资源类，返回空 503，不是可视化维护页。PWA 的 `start_url` 是 `./index.html`，冷启动可能命中这一点。
-- **部分 GET API 会拿到 HTML**：除 `/api/health` 等特判路径外，`GET /api/auth/me`、`GET /api/saves`、`GET /api/account/sessions` 等无扩展名 GET 请求会落入 HTML 分支，而不是 JSON。README 的“API JSON”只覆盖上面列出的特判路径和非 GET 请求。
+- **入口域名与旧地址**：`neon.sbbz.tech` 是独立 origin，`localStorage`、`IndexedDB`、Service Worker、Cookie 不会从 Instabox 原地址自动迁移；旧 Instabox URL 仍会直接返回 409，维护页只覆盖 `neon.sbbz.tech`。
 
-## 六、已知限制与待办
+## 六、已修复的边界（2026-12-08）
 
-当前 `worker.js` 的 `pickKind()` 先按扩展名、再按“无扩展名 GET/HEAD”判断，导致：
+上一版 7,476 B 曾核对出三条边界，8,148 B 版本已修复：
 
-1. `.html` 路径优先命中静态资源分支；若要让 `index.html`、隐私页也显示维护页，需要把 `Accept: text/html` 的文档请求放在扩展名判断之前。
-2. 除健康探针外的无扩展名 GET API 会命中 HTML 分支；若要严格保证“API 永不返回 HTML”，需要把 `/api/*` 判断放在最前面，并单独保留 `/VERSION` 与健康探针。
-3. 维护页文案写“每分钟自动重试”，实际 `meta refresh` 是 `min(retry, 300)` 秒（默认 300 秒）；两者需要统一。
+1. `/index.html`、`/privacy.html` 现在走 HTML 维护页：503、2,353 B，不再是空 503。
+2. `/api/*` 前缀一律 503 JSON；`/api/saves`、`/api/auth/me` 实测 `Content-Type: application/json`，不再落入 HTML。
+3. `retry` 改为 `Retry-After` -> body JSON（`retryAfterSeconds` / `retry_after` / `retryAfter`）-> 600 秒；`meta refresh` 与文案统一为 `min(retry, 60)`，实测 60 秒 + “约每 60 秒一次”。
 
-以上是仓库侧核对结果；本次按“原样入库”要求没有修改 `worker.js`。
+本地 409 mock 与上述结果一致：`/`、`/index.html` 为 `text/html`，`/api/auth/me` 为 `application/json`，`/VERSION` 为 `text/plain`，`/sw.js` 为 `application/javascript`。
 
 ## 七、凭据
 

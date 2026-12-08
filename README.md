@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.98**（源码/本地构建、GitHub Pages 预览与正式 Instabox 均为 v0.9.98；正式站 2026-12-08 14:17 发布；版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.99（源码/本地）**；正式 Instabox 仍为 **v0.9.98**（2026-12-08 14:17 发布，本轮未重新发布）；GitHub Pages 预览以 CI 实际构建为准；版本唯一来源：[VERSION](VERSION)
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -20,7 +20,7 @@
 | 入口 | 地址 | 说明 |
 |---|---|---|
 | Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上 **v0.9.98**（2026-12-08 14:17 发布；发布后 `/VERSION` 200、`/api/health` 为 `0.9.98 / database ok`、标题与 SW 均为 0.9.98）；SW `neon-heart-v0.9.98`；服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`）。**2026-12-08 10:53–12:53 免费箱平台冷却**，期间 `/VERSION`、`/api/health` 返回 409 `machine_cooldown`；12:54 恢复 200，12:55 发布 0.9.96；13:49 发布 0.9.97；14:17 发布 0.9.98；已加 SDK 保活（每 5 分钟 `cat /data/neon-heart/VERSION`） |
-| GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；当前预览 **v0.9.98**，入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
+| GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；推送前预览 **v0.9.98**，本轮推送后以 CI 实际构建的 `/VERSION` 为准；入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
 | 抱脸 Space | https://xbzsb-neon-heart.static.hf.space/index.html | 纯静态，**v0.9.0**，令牌失效待重签 |
 | 自有服务器 `uw` / `ue.sbbz.tech` | — | **2026-11-28 已由用户删除**，不再作为部署或备份目标 |
 
@@ -184,7 +184,9 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
-**2026-12-08 20:30 Cloudflare 全站维护页 Worker 入库**：新增 `deploy/cloudflare/neon-maintenance/worker.js`（原样）与 README；route `neon.sbbz.tech/*` -> `neon-maintenance`（zone `sbbz.tech`），上游 Instabox 正式箱；正常透传，409/503 按 HTML/VERSION/API/静态四类返回 503，统一 `retry-after`、`no-store`、`x-robots-tag: noindex`；线上 `/` 与 `/VERSION` 0.9.98、`/api/health` ok、bundle 481KB 透传、`/__maintenance-preview` 可看样式，409 分支已用临时 Worker 对 httpbin 409 验过四类 MIME；回滚删 route 即回 525；已知 `.html` 与部分 GET API 的分支边界见 README。
+**2026-12-08 20:40 Cloudflare 维护页 Worker 修复回填 PASS（v0.9.99）**：`deploy/cloudflare/neon-maintenance/worker.js` 更新为 8,148 B / sha256 `a8329911ec374c5bc8a01d2ecb2490ed45b35f3788f20d84b7c9e3131dfd3516`；`/index.html`、`/privacy.html` 409 时返回 503 HTML（2,353 B，不再是空 503），`/api/*` 一律 503 JSON（`/api/saves`、`/api/auth/me` 实测 `application/json`），retry 按 `Retry-After` -> body JSON -> 600 秒解析，`meta refresh` 与文案统一为 `min(retry, 60)`（实测 60 秒）；复验 `/VERSION` 503 `text/plain`、`/sw.js` 503 `application/javascript`、`/` 503 HTML；正常态 `/` 200 47,739 B、`/VERSION` 0.9.98、`/index.html` 200。README 三条“已知限制”已改为已修复并补验证。本轮只改仓库文档与 Worker 副本，未改 `dist`、未重新发布。
+
+**2026-12-08 20:30 Cloudflare 全站维护页 Worker 入库**：新增 `deploy/cloudflare/neon-maintenance/worker.js`（原样）与 README；route `neon.sbbz.tech/*` -> `neon-maintenance`（zone `sbbz.tech`），上游 Instabox 正式箱；正常透传，409/503 按 HTML/VERSION/API/静态四类返回 503，统一 `retry-after`、`no-store`、`x-robots-tag: noindex`；线上 `/` 与 `/VERSION` 0.9.98、`/api/health` ok、bundle 481KB 透传、`/__maintenance-preview` 可看样式，409 分支已用临时 Worker 对 httpbin 409 验过四类 MIME；回滚删 route 即回 525；上一版记录的 `.html` 与部分 GET API 分支边界已在 v0.9.99 修复。
 
 **2026-12-08 14:22 恢复时间量化 PASS（v0.9.98，已发布）**：真实 Instabox 409 往往只在 JSON 的 `retryAfterSeconds` 或 `message` 的 ISO 时间里给恢复时间，HTTP `Retry-After` 头不保证存在；维护横幅原来只读该头，可能只剩“云端维护中”。现按 **HTTP 头 → JSON 数值 → JSON message ISO** 三级解析，并在“预计 HH:MM 恢复”后显示“约 N 分钟后”，每 20 秒刷新（20 秒粒度避免 `aria-live` 每秒播报）；无时间来源时仍回退通用文案。`playwright/maintenance-notice.spec.js` 扩到 7 条（头、仅 JSON、仅 message、503、重试收起、200、英文），7/7 通过；`check:ui`（353 key）、`check:i18n`（2917 key、缺 0/多 0/占位符 0）、`lint`、`verify:offline`、release gate（16/16、77/77、9/9）全过。构建 `bundle.8016ce80.js`、`dist/VERSION=0.9.98`。预览 14:17 升 0.9.98 后发布：upload 重试 1 次成功、78/78、smoke 5/5、rollback not-needed。线上 `/VERSION=0.9.98`、health `database ok`、标题/SW 一致；线上 mock 仅 JSON 409 实测显示“约 2 分钟后”，21 秒后降为“约 1 分钟后”。报告见 [恢复时间量化](docs/20261208-1422-恢复时间量化-豆包.md)；进度详情 [当前开发进度](docs/20261208-1422-当前开发进度-豆包.md)，下一步 [待实现](docs/20261208-1422-下一步待实现-豆包.md)。
 
