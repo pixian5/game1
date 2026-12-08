@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.97**（源码/本地构建、GitHub Pages 预览与正式 Instabox 均为 v0.9.97；正式站 2026-12-08 13:49 发布；版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.98**（源码/本地构建、GitHub Pages 预览与正式 Instabox 均为 v0.9.98；正式站 2026-12-08 14:17 发布；版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -17,8 +17,8 @@
 
 | 入口 | 地址 | 说明 |
 |---|---|---|
-| Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上 **v0.9.97**（2026-12-08 13:49 发布；发布后 `/VERSION` 200、`/api/health` 为 `0.9.97 / database ok`、标题与 SW 均为 0.9.97）；SW `neon-heart-v0.9.97`；服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`）。**2026-12-08 10:53–12:53 免费箱平台冷却**，期间 `/VERSION`、`/api/health` 返回 409 `machine_cooldown`；12:54 恢复 200，12:55 发布 0.9.96；13:49 发布 0.9.97；已加 SDK 保活（每 5 分钟 `cat /data/neon-heart/VERSION`） |
-| GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；当前预览 **v0.9.97**，入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
+| Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上 **v0.9.98**（2026-12-08 14:17 发布；发布后 `/VERSION` 200、`/api/health` 为 `0.9.98 / database ok`、标题与 SW 均为 0.9.98）；SW `neon-heart-v0.9.98`；服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`）。**2026-12-08 10:53–12:53 免费箱平台冷却**，期间 `/VERSION`、`/api/health` 返回 409 `machine_cooldown`；12:54 恢复 200，12:55 发布 0.9.96；13:49 发布 0.9.97；14:17 发布 0.9.98；已加 SDK 保活（每 5 分钟 `cat /data/neon-heart/VERSION`） |
+| GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；当前预览 **v0.9.98**，入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
 | 抱脸 Space | https://xbzsb-neon-heart.static.hf.space/index.html | 纯静态，**v0.9.0**，令牌失效待重签 |
 | 自有服务器 `uw` / `ue.sbbz.tech` | — | **2026-11-28 已由用户删除**，不再作为部署或备份目标 |
 
@@ -182,6 +182,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
+**2026-12-08 14:22 恢复时间量化 PASS（v0.9.98，已发布）**：真实 Instabox 409 往往只在 JSON 的 `retryAfterSeconds` 或 `message` 的 ISO 时间里给恢复时间，HTTP `Retry-After` 头不保证存在；维护横幅原来只读该头，可能只剩“云端维护中”。现按 **HTTP 头 → JSON 数值 → JSON message ISO** 三级解析，并在“预计 HH:MM 恢复”后显示“约 N 分钟后”，每 20 秒刷新（20 秒粒度避免 `aria-live` 每秒播报）；无时间来源时仍回退通用文案。`playwright/maintenance-notice.spec.js` 扩到 7 条（头、仅 JSON、仅 message、503、重试收起、200、英文），7/7 通过；`check:ui`（353 key）、`check:i18n`（2917 key、缺 0/多 0/占位符 0）、`lint`、`verify:offline`、release gate（16/16、77/77、9/9）全过。构建 `bundle.8016ce80.js`、`dist/VERSION=0.9.98`。预览 14:17 升 0.9.98 后发布：upload 重试 1 次成功、78/78、smoke 5/5、rollback not-needed。线上 `/VERSION=0.9.98`、health `database ok`、标题/SW 一致；线上 mock 仅 JSON 409 实测显示“约 2 分钟后”，21 秒后降为“约 1 分钟后”。报告见 [恢复时间量化](docs/20261208-1422-恢复时间量化-豆包.md)；进度详情 [当前开发进度](docs/20261208-1422-当前开发进度-豆包.md)，下一步 [待实现](docs/20261208-1422-下一步待实现-豆包.md)。
+
 **2026-12-08 13:54 维护提示加平台状态链接 PASS（v0.9.97，已发布）**：维护横幅新增 `#maintenance-status`，链接 `https://status.instabox.sh`，`target="_blank"`、`rel="noopener noreferrer"`；仅在 409/503 横幅显示时出现，200/离线时随横幅一起收起；中英文案 `平台状态` / `Status`。Playwright 扩到 5 条（新增链接 `href/target/文案` 与英文模式 `Status`），5/5 通过；`check:ui`（97 个本地资源、en-US 覆盖 zh-CN 351 key）、`check:i18n`（缺 0/多 0/占位符 0）、`lint`、`verify:offline` 全过。构建 `bundle.72a97d25.js`、`dist/VERSION=0.9.97`。发布前监控 supervisor 因环境重置丢失，`ensure-live-monitor.sh --once` 恢复后 `CONFIG CHECK 57/57`；首跑因预览仍旧版被 drift 拦下，推送代码待 GitHub Pages 升到 0.9.97 后发布成功：gate 16/16、upload 78/78、在线 smoke 5/5、rollback not-needed。线上 `/VERSION=0.9.97`、health `database ok`、标题/SW 均为 0.9.97；在线 mock 409 实测链接指向 `https://status.instabox.sh`。状态页是平台级页面，单机 `machine_cooldown` 可能仍显示 operational，不替代全站维护页。报告见 [维护状态链接](docs/20261208-1354-维护状态链接-豆包.md)。
 
 **2026-12-08 12:39 云端维护提示 PASS（v0.9.96，已发布）**：新增游戏内顶部维护横幅 `#maintenance-notice`。页面从 SW 缓存打开时，`ui/00_shell.js` 在锁屏出现 2.5 秒后探测 `/api/health`（`no-store`、5 秒超时）；明确返回 `409 machine_cooldown` 或 `503` 时显示“云端维护中，预计 HH:MM 恢复；本地存档可正常游玩”，`Retry-After` 秒数按浏览器本地时间换算；恢复 `200`、点击“重试”成功或浏览器离线时自动收起；维护期间每 60 秒自动重试。新增 4 条 Playwright 用例（409 带 `Retry-After`、503、重试后 200 收起、初始 200 不显示）全过；`check:ui`（en-US 覆盖 zh-CN 346 key）、`check:i18n`（缺 0/多 0/占位符 0）、`lint`、`verify:offline` 全过；构建 `bundle.48f5e783.js`、`dist/VERSION=0.9.96`，构建产物注入 409 实测横幅文本正确。**12:55 已发布上线**：`/VERSION=0.9.96`、health `0.9.96 / database ok`、标题与 SW 均为 0.9.96；线上实测 200 时横幅隐藏、409 时显示、SW 缓存重开仍能显示。发布后推送文档时总闸还暴露了一个保活自检时间炸弹：`scripts/instabox-keepalive.mjs --self-test` 与 mock 用例写死了真实冷却窗口 `2026-12-08T04:53:47Z`，窗口一过 `parseCooldown` 回退成 60 秒，`json-retry-seconds` / `json-until` / `cooldown-state` 等断言必挂；已改为按当前时间 +7189 秒动态生成窗口，17 个解析/状态断言与 12 个 mock 行为断言全过。**限制**：首次访问、无 SW 缓存的人仍由 Instabox 平台边缘直接返回 409 JSON，箱子内页面起不来；全站维护页需箱子外 Worker/反向代理，现有 Cloudflare token 无 Workers 权限，本轮未做。报告见 [维护提示](docs/20261208-1239-维护提示-豆包.md)。
@@ -209,6 +211,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 **2026-12-08 06:40 发布闸门接入配置自检 PASS**：`deploy-precheck` 新增第 1 步 `monitor-config`，把 55 项监控配置自检接进 `release:gate` / `release:deploy` / `build-release`。有 `/opt/gem/supervisord.conf` 时 `PRECHECK 15/15 OK`，配置缺失或漂移直接 FAIL；GitHub Actions 无 supervisor 时 `14/15 (1 SKIP)`，不误红。`release-chain` 的 `gate()` 设置 `MONITOR_CONFIG_REQUIRED=1`，生产发布不允许跳过。实跑 `npm run deploy:precheck` 与 `npm run release:gate` 均为 15/15；强制缺失负例 `PRECHECK 14/15 FAIL`、退出码 1；`RELEASE GATE OK | version 0.9.93 | files 77 | precheck 15/15 | verify 77/77 | diff 9/9`。本轮只改发布工具/文档，不改产品源码，版本仍 `0.9.93`。报告见 [发布闸门接入配置自检](docs/20261208-0640-发布闸门接入配置自检-豆包.md)。
 
 **2026-12-08 06:31 监控配置自检 PASS**：新增 `scripts/check-live-monitor-config.sh` 与 `npm run check:monitor-config`，只读检查仓库模板、`/opt/gem/supervisord/` 部署一致性、两个 supervisor 服务、`.bashrc`/`.profile` 钩子、`monitor.env` 权限、关键阈值和 `current/status`+租约运行态，共 55 项。当前容器原本缺两份配置、两个服务不存在（`checks 48 | fail 4`），执行 `ensure-live-monitor.sh --once` 后复跑 `checks 55 | fail 0`；临时目录追加注释的漂移负例能被抓到并退出 1。本容器现为 standby（monitor PID 1030、selfheal PID 1031），`current/status` owner 仍属另一容器、未被覆盖。本轮只加自检和文档，不改产品源码，版本仍 `0.9.93`。报告见 [监控配置自检](docs/20261208-0631-监控配置自检-豆包.md)。
+
+**下一步待实现（2026-12-08 14:22）**：优先评估箱子外全站维护页（Cloudflare Worker / 反向代理 / 独立静态兜底页），解决无 SW 缓存玩家在冷却时直接看到 409 JSON 的问题；次要项为秒级倒计时、恢复时间来源继续兼容、发布后账号 DB 测试、旧 monitor 实例状态覆盖。详情见 [下一步待实现](docs/20261208-1422-下一步待实现-豆包.md)。
 
 **下一步待实现（2026-12-08 01:57）**：跨容器监控租约已能选出唯一 owner，但旧版 monitor 仍可能忽略租约、覆盖 `current/status`；下一阶段按 [监控租约收尾与多容器迁移方案](docs/20261208-0157-监控租约收尾与多容器迁移方案-豆包.md) 做旧实例清零、`SIGSTOP` 恢复演练、真实两容器接管和状态防覆盖。该方案待拍板版本号与启动方式，本轮未执行迁移。
 
