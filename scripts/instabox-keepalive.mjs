@@ -245,19 +245,23 @@ function selfTest() {
     console.log(`KEEPALIVE TEST | ${name} | ${ok ? 'PASS' : 'FAIL'} | actual ${JSON.stringify(actual)}`);
   };
 
+  // v0.9.96：冷却固定用“当前时间 + 2 小时”，不要写死真实冷却窗口；
+  // 写死会在窗口过去后把 until 判成过期、回退成 60 秒，导致自检在冷却结束后必挂。
+  const untilIso = new Date((now + 7189) * 1000).toISOString().replace(/\.000Z$/, 'Z');
+
   const json = parseCooldown(JSON.stringify({
     error: {
       code: 'machine_cooldown',
-      message: 'machine is cooling down until 2026-12-08T04:53:47Z',
+      message: `machine is cooling down until ${untilIso}`,
       retryAfterSeconds: 7189,
     },
   }), now);
   eq('json-cooldown-code', json.cooldown, true);
   eq('json-retry-seconds', json.seconds, 7189);
-  eq('json-until', json.until, Math.floor(Date.parse('2026-12-08T04:53:47Z') / 1000));
+  eq('json-until', json.until, now + 7189);
 
-  const text = parseCooldown('this sandbox has been on a while without much activity, so the free plan is cooling it down for a bit; it can wake again at 2026-12-08T04:53:47Z', now);
-  eq('text-can-wake-at', text.until, Math.floor(Date.parse('2026-12-08T04:53:47Z') / 1000));
+  const text = parseCooldown(`this sandbox has been on a while without much activity, so the free plan is cooling it down for a bit; it can wake again at ${untilIso}`, now);
+  eq('text-can-wake-at', text.until, now + 7189);
 
   eq('non-cooldown', parseCooldown('HTTP 503 temporarily unavailable', now).cooldown, false);
 
@@ -267,22 +271,22 @@ function selfTest() {
   eq('cooldown-not-due', isDue({ nextAllowedAt: now + 100 }, now, 300, true), false);
   eq('cooldown-due', isDue({ nextAllowedAt: now + 100 }, now + 101, 300, true), true);
 
-  const untilIso = '2026-12-08T04:53:47Z';
-  eq('alert-cooldown-first', shouldAlertCooldown({}, untilIso), true);
+  const alertUntil = '2026-12-08T04:53:47Z';
+  eq('alert-cooldown-first', shouldAlertCooldown({}, alertUntil), true);
   eq('alert-cooldown-same-window', shouldAlertCooldown({
     lastResult: 'cooldown',
-    cooldownUntil: untilIso,
-    cooldownAlertUntil: untilIso,
-  }, untilIso), false);
+    cooldownUntil: alertUntil,
+    cooldownAlertUntil: alertUntil,
+  }, alertUntil), false);
   eq('alert-cooldown-same-window-after-fail', shouldAlertCooldown({
     lastResult: 'fail',
-    cooldownUntil: untilIso,
-    cooldownAlertUntil: untilIso,
-  }, untilIso), false);
+    cooldownUntil: alertUntil,
+    cooldownAlertUntil: alertUntil,
+  }, alertUntil), false);
   eq('alert-cooldown-new-window', shouldAlertCooldown({
     lastResult: 'cooldown',
-    cooldownUntil: untilIso,
-    cooldownAlertUntil: untilIso,
+    cooldownUntil: alertUntil,
+    cooldownAlertUntil: alertUntil,
   }, '2026-12-08T06:00:00Z'), true);
   eq('alert-recovery-after-cooldown', shouldAlertRecovery({ lastResult: 'cooldown' }), true);
   eq('alert-recovery-normal-ok', shouldAlertRecovery({ lastResult: 'ok' }), false);

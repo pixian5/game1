@@ -12,6 +12,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HELPER = path.join(ROOT, 'scripts/instabox-keepalive.mjs');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'instabox-keepalive-test-'));
 const stateFile = path.join(dir, 'state.json');
+// v0.9.96：冷却窗口必须相对当前时间生成，不能写死真实窗口；
+// 否则真实窗口过去后 parseCooldown 会按“已过期”回退成 60 秒，mock 断言必挂。
+const cooldownIso = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
 fs.writeFileSync(path.join(dir, 'mock-ok.cjs'), `
 exports.Sandbox = {
@@ -26,7 +29,7 @@ exports.Sandbox = {
 fs.writeFileSync(path.join(dir, 'mock-cooldown.cjs'), `
 exports.Sandbox = {
   connect: async () => {
-    const error = new Error('this sandbox has been on a while without much activity, so the free plan is cooling it down for a bit; it can wake again at 2026-12-08T04:53:47Z');
+    const error = new Error('this sandbox has been on a while without much activity, so the free plan is cooling it down for a bit; it can wake again at ${cooldownIso}');
     error.code = 'machine_cooldown';
     throw error;
   },
@@ -75,7 +78,7 @@ check('ok-output', ok.output.includes('KEEPALIVE OK') && ok.output.includes('0.9
 check('ok-state', ok.state.lastResult === 'ok' && ok.state.remoteVersion === '0.9.95', JSON.stringify(ok.state));
 
 const cold = run('mock-cooldown.cjs', true);
-const until = Math.floor(Date.parse('2026-12-08T04:53:47Z') / 1000);
+const until = Math.floor(Date.parse(cooldownIso) / 1000);
 check('cooldown-exit-3', cold.code === 3, `exit=${cold.code}`);
 check('cooldown-output', cold.output.includes('KEEPALIVE COOLDOWN'), cold.output);
 check('cooldown-state', cold.state.lastResult === 'cooldown' && cold.state.nextAllowedAt === until, JSON.stringify(cold.state));
