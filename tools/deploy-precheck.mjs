@@ -153,6 +153,7 @@ const steps = [
   },
   { id: 'lint', name: '代码规范（lint）', command: 'npm', args: ['run', 'lint'] },
   { id: 'release-auto-rollback', name: '发布自动回滚负例（release:auto-rollback:test）', command: 'npm', args: ['run', 'release:auto-rollback:test'] },
+  { id: 'release-retry', name: '发布重试边界（release:retry:test）', command: 'npm', args: ['run', 'release:retry:test'] },
   { id: 'release-rollback', name: '回滚入口兼容（release:rollback:test）', command: 'npm', args: ['run', 'release:rollback:test'] },
   { id: 'release-force', name: '应急回滚强制预检（release:force:test）', command: 'npm', args: ['run', 'release:force:test'] },
   { id: 'release-previous-rollback', name: '上一版回滚预检（release:previous-rollback:test）', command: 'npm', args: ['run', 'release:previous-rollback:test'] },

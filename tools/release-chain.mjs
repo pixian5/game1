@@ -124,6 +124,59 @@ function compareVersion(a, b) {
   return 0;
 }
 
+// 发布链重试只处理“可恢复的瞬时错误”，例如 Instabox API 抖动、连接超时、502/503/504、限流。
+// 鉴权失败、版本漂移、参数错误等确定性错误不重试；exitCode=3 表示回滚也失败，必须人工介入，绝不重试。
+const RETRYABLE_RELEASE_ERROR = /fetch failed|network_error|UND_ERR_|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|socket hang up|connect timeout|request_timeout|timed out|timeout|\b502\b|\b503\b|\b504\b|\b429\b|rate limit|machine_cooldown|temporarily unavailable/i;
+
+function formatReleaseError(error) {
+  const message = error?.message || String(error || 'unknown error');
+  const cause = error?.cause || {};
+  const parts = [message];
+  if (cause.code && !message.includes(cause.code)) parts.push(`cause=${cause.code}`);
+  if (cause.message && !message.includes(cause.message)) parts.push(cause.message);
+  if (error?.exitCode) parts.push(`exitCode=${error.exitCode}`);
+  return parts.join(' | ');
+}
+
+function isRetryableReleaseError(error) {
+  if (!error || error.exitCode === 3) return false;
+  const cause = error.cause || {};
+  const text = [error.message, error.code, error.stderr, cause.code, cause.message]
+    .filter(Boolean)
+    .join(' ');
+  return RETRYABLE_RELEASE_ERROR.test(text);
+}
+
+function retryInteger(value, fallback, min, max) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.min(max, Math.max(min, Math.floor(number)));
+}
+
+async function withReleaseRetry(fn, options = {}) {
+  const attempts = retryInteger(options.attempts, 2, 1, 5);
+  const delayMs = retryInteger(options.delayMs, 5000, 0, 60000);
+  const label = options.label || 'release';
+  const log = options.log || console.log;
+  const sleep = options.sleep || (ms => new Promise(resolve => setTimeout(resolve, ms)));
+
+  let lastError;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const value = await fn(attempt);
+      if (attempt > 1) log(`RELEASE RETRY | ${label} | attempt ${attempt}/${attempts} success`);
+      return value;
+    } catch (error) {
+      lastError = error;
+      if (!isRetryableReleaseError(error) || attempt >= attempts) throw error;
+      const waitMs = delayMs * attempt;
+      log(`RELEASE RETRY | ${label} | attempt ${attempt}/${attempts} failed | ${formatReleaseError(error)} | next in ${waitMs}ms`);
+      await sleep(waitMs);
+    }
+  }
+  throw lastError;
+}
+
 function walk(dir, base = dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
@@ -334,6 +387,23 @@ async function uploadGo(base, deps = {}) {
     }
     throw Object.assign(error, { backup, stage, remote });
   }
+}
+
+async function uploadWithRetry(base, deps = {}) {
+  // 只包 upload 阶段：drift/gate/accept 是本地或预览只读检查，重试没有意义。
+  // uploadGo 失败时若已切换线上会先自动回滚；回滚成功才允许重试，回滚失败（exitCode=3）直接抛。
+  const upload = deps.uploadGo || uploadGo;
+  const attempts = retryInteger(deps.attempts ?? process.env.RELEASE_RETRY_ATTEMPTS, 2, 1, 5);
+  const delayMs = retryInteger(deps.delayMs ?? process.env.RELEASE_RETRY_DELAY_MS, 5000, 0, 60000);
+  const log = deps.log || console.log;
+  log(`RELEASE RETRY | upload v${VERSION} | attempts ${attempts} | base-delay ${delayMs}ms`);
+  return withReleaseRetry(() => upload(base), {
+    attempts,
+    delayMs,
+    label: `upload v${VERSION}`,
+    log: deps.log,
+    sleep: deps.sleep,
+  });
 }
 
 function backupName(file) {
@@ -577,7 +647,7 @@ async function main() {
         uploadPlan(options.base);
         return;
       }
-      const upload = await uploadGo(options.base);
+      const upload = await uploadWithRetry(options.base);
       backup = upload.backup;
       stage = upload.stage;
       remote = upload.remote;
@@ -604,7 +674,7 @@ async function main() {
       console.log('ROLLBACK | not-needed（冒烟通过，保留本次发布）');
     });
   } catch (error) {
-    const message = error.message || String(error);
+    const message = formatReleaseError(error);
     console.error(`\n✗ RELEASE CHAIN ABORT | ${message}`);
     if (options.go && error.exitCode === 3) process.exit(3);
     if (options.go && !step6Done && (uploaded || backup || remote)) {
@@ -628,4 +698,13 @@ async function main() {
 const IS_MAIN = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (IS_MAIN) main().catch(error => die(error.stack || error.message || String(error)));
 
-export { rollbackRestoreCommand, uploadGo, rollbackApply, rollbackGo };
+export {
+  rollbackRestoreCommand,
+  uploadGo,
+  uploadWithRetry,
+  withReleaseRetry,
+  isRetryableReleaseError,
+  formatReleaseError,
+  rollbackApply,
+  rollbackGo,
+};
