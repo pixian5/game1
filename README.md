@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.94**（源码/本地构建已升到 v0.9.94；正式站与 GitHub Pages 由 main push 的 GitHub Actions 自动发布，线上版本以 `/VERSION` 为准；版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.94**（源码/本地构建、GitHub Pages 预览与正式 Instabox 均为 v0.9.94；正式站 2026-12-08 09:33 发布；版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -17,8 +17,8 @@
 
 | 入口 | 地址 | 说明 |
 |---|---|---|
-| Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上 **v0.9.93**（2026-12-07 18:24 发布；`/VERSION` 200、与 `/api/health` 一致、database ok）；SW `neon-heart-v0.9.93`；服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`） |
-| GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；当前预览 **v0.9.93**，入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
+| Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上 **v0.9.94**（2026-12-08 09:33 发布；`/VERSION` 200、与 `/api/health` 一致、database ok）；SW `neon-heart-v0.9.94`；服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`） |
+| GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；当前预览 **v0.9.94**，入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
 | 抱脸 Space | https://xbzsb-neon-heart.static.hf.space/index.html | 纯静态，**v0.9.0**，令牌失效待重签 |
 | 自有服务器 `uw` / `ue.sbbz.tech` | — | **2026-11-28 已由用户删除**，不再作为部署或备份目标 |
 
@@ -182,7 +182,7 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
-**2026-12-08 09:18 版本 0.9.94 升版 PASS（本地，自动发布待跑）**：`0.9.93 → 0.9.94`，同步 `VERSION`、`package.json`、`package-lock.json`（两处）、`index.html`（标题/meta/90 处 `?v=`）与 `sw.js`（`neon-heart-v0.9.94`）。`npm run build` 通过，`dist/bundle.66648d78.js`、`dist/VERSION=0.9.94`、`dist/health.json=0.9.94`；`check:version`、`check:sw-version`、`check:csp-hash`、`check:cache-integrity`（29/29）全过；发布快照 77/77、`RELEASE DIFF 9/9`、`PRECHECK 15/15 OK`。推送前线上仍 `0.9.93`、health `database: ok`。CI 首跑发现 GitHub runner 没有 AIO supervisor，`release-chain` 无条件强制监控门禁导致自动发布失败；已改为仅在 `GITHUB_ACTIONS=true` 时跳过该主机专属门禁，本地/生产仍强制，模拟 `PRECHECK 14/15 (1 SKIP)`、`RELEASE GATE OK`、`RELEASE ACCEPT OK`、dry-run 6/6 全过。本轮不改产品运行时逻辑。报告见 [版本 0.9.94](docs/20261208-0918-版本0.9.94-豆包.md)。
+**2026-12-08 09:18 版本 0.9.94 发布 PASS**：`0.9.93 → 0.9.94`，同步 `VERSION`、`package.json`、`package-lock.json`（两处）、`index.html`（标题/meta/90 处 `?v=`）与 `sw.js`（`neon-heart-v0.9.94`）。本地构建 `dist/bundle.66648d78.js`、`dist/VERSION=0.9.94`、`dist/health.json=0.9.94`；`check:version`、`check:sw-version`、`check:csp-hash`、`check:cache-integrity`（29/29）全过；发布快照 77/77、`RELEASE DIFF 9/9`、`PRECHECK 15/15 OK`。CI 自动发布首跑因 runner 无 AIO supervisor 强制监控门禁失败，已修为仅在 `GITHUB_ACTIONS=true` 时跳过；第二次 CI 又在 Instabox `POST .../exec` 报 `fetch failed`，改由当前容器执行正式发布链：6/6 步成功，远程备份 `site-backup-before-v0.9.94-20261208093357.tgz`（4,364,603 B），`UPLOAD VERIFY 78/78`，正式站 `ONLINE SMOKE 5/5`、`fail 0`、`ROLLBACK not-needed`；发后 `release:accept 6/6`。线上 `/VERSION=0.9.94`、health `0.9.94 / database ok`、标题与 SW 均为 0.9.94。本轮不改产品运行时逻辑。报告见 [版本 0.9.94](docs/20261208-0918-版本0.9.94-豆包.md)。
 
 **2026-12-08 07:14 监控状态抖动修复 PASS**：`config-check.state` 改为 `状态 时间戳 owner=<hostname>`，owner 切换时只重建基线，不再把旧 owner 的 `fail` 误判成新 owner 的“恢复”；全局旧状态已是 `fail` 时换 owner 继续 `fail` 不重复告警。旧两字段状态按 `unknown` owner 读取，首次 pass 不告警。新增 `--config-check` 手工单次自查、`MONITOR_CONFIG_CHECK_STATE_FILE`/`MONITOR_CONFIG_CHECK_LOG`/`MONITOR_CONFIG_CHECK_OWNER_ID`/`MONITOR_CONFIG_CHECK_LOCK` 测试隔离变量，状态临时文件带 PID，`config-check.lock` 用 `flock` 串行化读状态/自检/告警/写状态。`npm run test:monitor-config-state` 7 个状态分支 + 状态锁竞争 PASS；生产旧状态副本迁移 `previous=pass@unknown | action=none`。重启 selfheal 加载新脚本，当前 selfheal PID 26693、monitor PID 2339，均 RUNNING；本容器 standby 按 owner-only `SKIP`。本轮不改产品源码，版本仍 `0.9.93`。报告见 [修复状态抖动](docs/20261208-0714-修复状态抖动-豆包.md)。
 
