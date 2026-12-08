@@ -554,6 +554,7 @@
     '云端维护中，本地存档可正常游玩': 'Cloud maintenance in progress. Local saves still work.',
     '云端维护中，{when}；本地存档可正常游玩': 'Cloud maintenance in progress; {when}. Local saves still work.',
     '预计 {time} 恢复': 'Expected back at {time}',
+    '平台状态': 'Status',
     '重试': 'Retry',
     '账号服务未启用': 'Account service is not enabled',
     '当前为纯静态部署，账号与云存档未启用；本地存档不受影响。': 'This is a static-only deployment. Accounts and cloud saves are not enabled; local saves are unaffected.',
