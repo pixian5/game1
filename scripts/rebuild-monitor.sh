@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ===== 霓虹心事监控重建脚本 =====
 # 用于容器/VM 重置后，把监控从仓库模板重新装回 AIO supervisor：
-#   1. 备份当前 /opt/gem/supervisord 下的两份监控配置；
+#   1. 只差异备份当前 /opt/gem/supervisord 下与模板不一致的监控配置；一致则跳过；
 #   2. 无条件安装 monitor + selfheal 模板；
 #   3. supervisor reread/update，补回 shell 登录钩子；
 #   4. 调用 ensure-live-monitor.sh --force 拉起两份服务；
@@ -166,19 +166,49 @@ state_of() {
   printf '%s\n' "$1" | grep -oE 'RUNNING|STARTING|BACKOFF|FATAL|STOPPED|EXITED' | head -1
 }
 
-# 1. 备份旧配置。配置是 0644，普通 user 可读；备份失败不覆盖旧配置。
-if [ "$DRY_RUN" -eq 0 ]; then
-  mkdir -p "$BACKUP_DIR" || die "无法创建备份目录 $BACKUP_DIR"
-fi
-for src in "$MON_DST" "$SELF_DST"; do
-  [ -f "$src" ] || continue
-  dst="$BACKUP_DIR/$(basename "$src")"
-  if ! run_cmd cp -p "$src" "$dst"; then
-    die "备份失败 $src -> $dst"
+# 1. 只差异备份：先比较部署配置与模板；一致且没有暂停标记时，不创建备份目录。
+#    缺失配置没有旧文件可备份，直接安装；有差异时只复制有差异的那份。
+CONFIG_DIFF=0
+CONFIG_MISSING=0
+for pair in "$MON_SRC|$MON_DST" "$SELF_SRC|$SELF_DST"; do
+  src="${pair%%|*}"
+  dst="${pair#*|}"
+  if [ ! -f "$dst" ]; then
+    CONFIG_MISSING=1
+    continue
+  fi
+  if ! cmp -s "$src" "$dst"; then
+    CONFIG_DIFF=1
   fi
 done
-say "MONITOR REBUILD | BACKUP | $BACKUP_DIR"
-log_line "BACKUP | $BACKUP_DIR"
+
+NEED_BACKUP_DIR=0
+[ "$CONFIG_DIFF" -eq 1 ] && NEED_BACKUP_DIR=1
+[ -e "$PAUSE" ] && [ "$KEEP_PAUSE" -eq 0 ] && NEED_BACKUP_DIR=1
+
+if [ "$NEED_BACKUP_DIR" -eq 0 ]; then
+  BACKUP_DIR=""
+  reason="配置与模板一致"
+  [ "$CONFIG_MISSING" -eq 1 ] && reason="配置缺失且无旧文件可备份"
+  say "MONITOR REBUILD | BACKUP | SKIP | $reason"
+  log_line "BACKUP | SKIP | $reason"
+else
+  if [ "$DRY_RUN" -eq 0 ]; then
+    mkdir -p "$BACKUP_DIR" || die "无法创建备份目录 $BACKUP_DIR"
+  fi
+  for pair in "$MON_SRC|$MON_DST" "$SELF_SRC|$SELF_DST"; do
+    src="${pair%%|*}"
+    dst="${pair#*|}"
+    [ -f "$dst" ] || continue
+    cmp -s "$src" "$dst" && continue
+    backup_file="$BACKUP_DIR/$(basename "$dst")"
+    if ! run_cmd cp -p "$dst" "$backup_file"; then
+      die "备份失败 $dst -> $backup_file"
+    fi
+  done
+  say "MONITOR REBUILD | BACKUP | $BACKUP_DIR"
+  log_line "BACKUP | $BACKUP_DIR"
+fi
 
 # 显式重建默认恢复自愈：把暂停标记归档到本次备份目录，避免“服务起来了但下次崩溃无人拉起”。
 # 如果确实要继续暂停，用 --keep-pause。
@@ -293,11 +323,12 @@ fi
 monitor_pid="$( [ "$DRY_RUN" -eq 1 ] && echo '-' || pid_of "$MON_SERVICE" )"
 self_pid="$( [ "$DRY_RUN" -eq 1 ] && echo '-' || pid_of "$SELF_SERVICE" )"
 check_brief="$(printf '%s\n' "$check_summary" | sed 's/^CONFIG CHECK | //')"
+backup_label="${BACKUP_DIR:-none}"
 if [ "$rc" -eq 0 ]; then
-  say "MONITOR REBUILD | PASS | monitor pid ${monitor_pid:-?} | selfheal pid ${self_pid:-?} | checks $check_brief | backup $BACKUP_DIR"
-  log_line "PASS | monitor ${monitor_pid:-?} | selfheal ${self_pid:-?} | $check_summary"
+  say "MONITOR REBUILD | PASS | monitor pid ${monitor_pid:-?} | selfheal pid ${self_pid:-?} | checks $check_brief | backup $backup_label"
+  log_line "PASS | monitor ${monitor_pid:-?} | selfheal ${self_pid:-?} | $check_summary | backup $backup_label"
 else
-  say "MONITOR REBUILD | FAIL | ensure=$ensure_rc | $check_brief | backup $BACKUP_DIR"
-  log_line "FAIL | ensure=$ensure_rc | $check_summary"
+  say "MONITOR REBUILD | FAIL | ensure=$ensure_rc | $check_brief | backup $backup_label"
+  log_line "FAIL | ensure=$ensure_rc | $check_summary | backup $backup_label"
 fi
 exit "$rc"
