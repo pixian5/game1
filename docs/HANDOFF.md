@@ -1,7 +1,7 @@
 # 交接文档（HANDOFF）
 
-- 更新时间：2026-12-08 15:01（北京时间）
-- 当前版本：**v0.9.98**
+- 更新时间：2026-12-09 00:30（北京时间）
+- 当前版本：**v0.9.99**
 - 仓库：`/home/user/code/game1`，分支 `main`
 - 线上正式站：https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech
 - 预览站：https://pixian5.github.io/game1/
@@ -12,22 +12,23 @@
 
 1. `README.md` 顶部“当前开发进度”和版本表。
 2. `文档索引.md` 的“当前进度与规划”。
-3. `docs/20261208-1422-恢复时间量化-豆包.md`（本轮维护横幅与恢复时间）。
-4. `docs/20261208-1422-当前开发进度-豆包.md`。
-5. `docs/20261208-1422-下一步待实现-豆包.md`。
-6. `经验/06-部署与运维.md`、`经验/09-监控运维速查.md`。
-7. `docs/部署清单.md`（发布链、监控、回滚）。
+3. `docs/20261209-0030-RELEASE-0.9.99-正式站发布-豆包.md`（0.9.99 发布与四项核验）。
+4. `docs/20261208-1422-恢复时间量化-豆包.md`（维护横幅与恢复时间）。
+5. `docs/20261208-1422-当前开发进度-豆包.md`。
+6. `docs/20261208-1422-下一步待实现-豆包.md`。
+7. `经验/06-部署与运维.md`、`经验/09-监控运维速查.md`。
+8. `docs/部署清单.md`（发布链、监控、回滚）。
 
 ## 1. 当前版本与线上状态
 
 | 位置 | 版本/状态 | 说明 |
 |---|---|---|
-| 本地源码 | **0.9.98** | `VERSION`、`package.json`、`package-lock.json`、`index.html`、`sw.js` 已同步 |
-| 正式站 Instabox | **0.9.98** | 2026-12-08 14:17 发布；`/VERSION=0.9.98`；health `database ok` |
-| GitHub Pages 预览 | **0.9.98** | 14:17:27 跟随 `main`；纯静态，无账号/云存档 API |
-| 线上入口 | `bundle.8016ce80.js` | `index.html` 使用内容哈希入口 |
-| Service Worker | `neon-heart-v0.9.98` | `sw.js` 的 `CACHE_VERSION` |
-| 业务代码提交 | `b72d04b` | `feat(ui): 维护提示解析 JSON 恢复时间并显示剩余分钟（0.9.98）` |
+| 本地源码 | **0.9.99** | `VERSION`、`package.json`、`package-lock.json`、`index.html`、`sw.js` 已同步 |
+| 正式站 Instabox | **0.9.99** | 2026-12-09 00:25 发布；`/VERSION=0.9.99`；health `0.9.99 / database ok` |
+| GitHub Pages 预览 | **0.9.99** | workflow_dispatch `48103879703` 构建；纯静态，无账号/云存档 API |
+| 线上入口 | `bundle.24ffbbe6.js` | `index.html` 使用内容哈希入口 |
+| Service Worker | `neon-heart-v0.9.99` | `sw.js` 的 `CACHE_VERSION` |
+| 业务代码提交 | `49ecf06` | `docs: 回填 Cloudflare 维护页 Worker 修复并升至 0.9.99`；发布未改源码 |
 | 文档提交 | `098cbe5` | `docs: 记录 0.9.98 恢复时间量化与发布` |
 | HANDOFF 提交 | 本文生成的新提交 | 写本文前工作区干净；提交号看 `git log` 最新一条 |
 
