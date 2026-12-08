@@ -185,9 +185,12 @@ function driftGate(previewBase, onlineBase) {
 }
 
 function gate() {
-  // 正式发布链必须验证监控配置；dry-run 也走同一门禁，配置缺失/漂移时提前失败。
+  // 正式发布链默认必须验证监控配置（AIO supervisor 只在生产容器里）。
+  // GitHub 托管 runner 没有 /opt/gem/supervisord.conf，自动发布时跳过该主机专属门禁；
+  // 本地/生产容器仍强制，避免把“配置缺失”当成 CI 环境问题放过。
+  const monitorConfigRequired = process.env.GITHUB_ACTIONS === 'true' ? '0' : '1';
   const result = runNode('tools/release-ready.mjs', ['--phase', 'gate'], {
-    env: { MONITOR_CONFIG_REQUIRED: '1' },
+    env: { MONITOR_CONFIG_REQUIRED: monitorConfigRequired },
   });
   if (!/RELEASE GATE OK/.test(result.stdout)) throw new Error('gate 输出缺少 RELEASE GATE OK');
   return result.stdout.match(/RELEASE GATE OK \| version (\S+) \| files (\d+) \| precheck (\S+) \| verify (\S+) \| diff (\S+)/);
