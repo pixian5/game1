@@ -2,7 +2,7 @@
 
 > **0.9.89 实发校准（2026-12-07 11:10）**：本 Runbook 的步骤与总行已在 `0.9.87 → 0.9.89` 真发中走通，证据见 [RELEASE 0.9.89](20261207-1110-RELEASE-0.9.89-正式站发布-豆包.md)。实际版本号按当次 `VERSION` 替换；0.9.89 的 `release:ready` 仍是 `backup ok | rollback-dry ok`，但它验的是 0.9.62 救命包，不等于发布链自动回滚到上一版 0.9.87，别把这两个口径混用。
 >
-> **2026-12-08 发布闸门接入配置自检（最新计数）**：precheck 从 14 项增至 15 项（新增第 1 步 `monitor-config`，55 项监控配置自检）。有 AIO supervisor 的真发必须看到 `PRECHECK 15/15 OK` 与 `precheck 15/15`；GitHub Actions 无 supervisor 时出现 `PRECHECK 14/15 OK (1 SKIP: 监控配置自检...)` 属预期，不要按失败处理。`release:deploy` 会设 `MONITOR_CONFIG_REQUIRED=1`，生产发布链不允许跳过；强制缺失时 `PRECHECK 14/15 FAIL` 并退出 1。
+> **2026-12-08 发布闸门接入配置自检（最新计数）**：precheck 从 14 项增至 15 项（新增第 1 步 `monitor-config`，57 项监控配置自检）。有 AIO supervisor 的真发必须看到 `PRECHECK 15/15 OK` 与 `precheck 15/15`；GitHub Actions 无 supervisor 时出现 `PRECHECK 14/15 OK (1 SKIP: 监控配置自检...)` 属预期，不要按失败处理。`release:deploy` 会设 `MONITOR_CONFIG_REQUIRED=1`，生产发布链不允许跳过；强制缺失时 `PRECHECK 14/15 FAIL` 并退出 1。
 >
 > **0.9.93 历史计数与回滚强制（已被 2026-12-08 的 15 项口径取代）**：precheck 从 13 项增至 14 项（新增 `release:force:test`），真发必须看到 `PRECHECK 14/14 OK` 与 `precheck 14/14`。站点 health 已坏时用 `npm run release:rollback -- --target <版本> --go --force` 跳过回滚前 health 200 预检；恢复后仍验 `/VERSION`，健康超时只告警。
 

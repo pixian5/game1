@@ -123,14 +123,15 @@ scripts/post-release-watch.sh --dry-run --base https://pixian5.github.io/game1/ 
 scripts/post-release-watch.sh --base https://... --version 0.9.88 # 真发后 30 分钟监控：每 30s×60；连续 3 次失败打印回滚建议并 exit 2
 .runtime/bin/release-watchdog.sh --version <v> --prev <旧版> --head <sha> # 长窗口看门狗：唤醒/等待/发布/验收/监控，日志与状态固定写 .runtime/releases/（不进仓库）
 bash scripts/install-live-monitor-autostart.sh # 监控自启：装 monitor + selfheal 两份配置到 AIO supervisord
-bash scripts/rebuild-monitor.sh # 重置后重建：只差异备份→装模板→补钩子→force ensure→55 项自检；--dry-run 只打印
-npm run check:monitor-config # 监控配置自检：模板/部署/钩子/权限/阈值/运行态 55 项；只读，不启停；守护每 1800s 自动跑 --periodic
-bash scripts/install-shell-hooks.sh --quiet # 安装/修复 ~/.bashrc + ~/.profile 登录自愈钩子（AIO 模板可能覆盖 .bashrc）
+bash scripts/rebuild-monitor.sh # 重置后重建：只差异备份→装模板→补钩子→force ensure→57 项自检；--dry-run 只打印
+npm run check:monitor-config # 监控配置自检：模板/部署/钩子/权限/阈值/运行态 57 项；只读，不启停；守护每 1800s 自动跑 --periodic
+bash scripts/install-shell-hooks.sh --quiet # 安装/修复 ~/.bashrc + ~/.profile 登录启动重建钩子（AIO 模板可能覆盖 .bashrc）
+bash scripts/startup-rebuild-monitor.sh --quiet # 登录启动重建：等 supervisor→配置缺失/漂移才 rebuild，正常走 ensure
 bash scripts/ensure-live-monitor.sh --quiet # 幂等自愈：配置丢了补回、服务停了拉起；shell/会话开局也调用
 # 守护模式每 MONITOR_CONFIG_CHECK_INTERVAL（默认 1800 秒）自查一次；默认只在租约 owner 容器执行，失败/恢复发 Bark
 npm run test:monitor-selfheal # 自愈演练：stop→拉起、删配置→补回、正常时不重启；并断言不抢租约/不覆盖 status/不新增空目录；会短暂停生产监控
 npm run test:monitor-config-state # 状态基线演练：owner 切换不误报恢复、连续 fail 不重复、状态锁竞争；状态写临时目录，不碰生产
-npm run test:monitor-shell-hooks # 验证 .bashrc/.profile 钩子安装、幂等、模板覆盖后补回；不碰生产
+npm run test:monitor-shell-hooks # 验证 .bashrc/.profile 钩子安装、幂等、旧 ensure 迁移、模板覆盖后补回；不碰生产
 npm run test:monitor-recovery # 恢复演练：本地假站 503×3→只告警一次→恢复→恢复通知；不碰正式站
 npm run test:monitor-version # 盯版演练：本地旧版 pending→切新版→version-watch→回 steady；不碰正式站
 npm run test:monitor-inheritance # 锁继承验收：子进程不继承 flock fd；SIGKILL 后同锁可重启
@@ -190,6 +191,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 **2026-12-08 08:01 监控重建仅差异备份 PASS**：部署配置与模板一致时跳过备份，有差异时只复制有差异的那一份；缺失配置直接安装，不再把相同文件重复备份。实测无差异备份数量 8→8，单文件差异只生成一个配置备份，`CONFIG CHECK | PASS | checks 55 | fail 0`；服务 PID 982/983 不变。测试差异备份已删除，保留数量回到 8。本轮不改产品源码，版本仍 `0.9.93`。报告见 [监控重建仅差异备份](docs/20261208-0801-监控重建仅差异备份-豆包.md)。
 
 **2026-12-08 08:38 沙箱重置原因排查**：确认是平台侧沙箱重建/重新分配，不是应用崩溃或 OOM。新容器 `08:23:46` 启动，`/` 和 `/opt` 于 `08:28:02` 新建；`/home/user` 是持久盘，`/opt/gem` 配置随临时根文件系统丢失。当前 PID `971/972`、`checks 55 | fail 0`；容器内拿不到平台回收决策。报告见 [沙箱重置原因](docs/20261208-0838-沙箱重置原因-豆包.md)。
+
+**2026-12-08 08:53 启动重建 PASS**：新增 `scripts/startup-rebuild-monitor.sh`，登录钩子从 `ensure` 迁到启动重建：配置正常且服务 RUNNING 时快速退出；配置缺失/漂移先等 supervisord 最多 120 秒，再走 `rebuild-monitor.sh --no-hooks`；正常但服务没起走 `ensure --force`。`install-shell-hooks.sh` 会自动迁移旧 `ensure` 托管块并把 `timeout 20` 放宽到 150；自检增至 57 项。实跑移走一份配置后 `REBUILD | PASS`，PID `971/972` 不变，`checks 57 | fail 0`；登录 shell 0.48s 返回，后台钩子一个锁跳过、一个快速通过。平台没有 boot hook，触发点仍是登录 shell/agent 会话。报告见 [启动重建](docs/20261208-0853-启动重建-豆包.md)。
 
 **2026-12-08 07:00 监控配置定期自查 PASS**：`ensure-live-monitor.sh --daemon` 增加周期自查，默认每 `1800s` 跑一次 `check-live-monitor-config.sh --quiet --periodic`；默认只在租约 owner 容器执行，避免多容器重复告警。结果写 `.runtime/monitor/config-check.log`，失败/恢复各发一次 Bark；`--periodic` 允许盯版窗口的 30–300s 状态间隔，严格模式仍只认 300s。supervisor 模板已加 `MONITOR_CONFIG_CHECK_INTERVAL=1800`、`MONITOR_CONFIG_CHECK_OWNER_ONLY=1`。实跑：standby 记录 `SKIP`；强制 owner 后 `RESULT PASS checks 55`；缺失 supervisor 负例 `RESULT FAIL` + 失败告警尝试；恢复正常后 `RESULT PASS` + 恢复告警尝试；`--periodic` 对 30s 状态 PASS，严格模式 FAIL；60s 加速演练同一进程连续两轮 PASS（07:04:16、07:05:18）。自愈回归后 selfheal PID 2496、monitor PID 2339，均 RUNNING；本轮不改产品源码，版本仍 `0.9.93`。报告见 [监控配置定期自查](docs/20261208-0700-监控配置定期自查-豆包.md)。
 

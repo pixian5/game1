@@ -148,6 +148,7 @@ check_file "live-monitor 模板" "$MON_SRC"
 check_file "selfheal 模板" "$SELF_SRC"
 check_exec "live-monitor 脚本" "$ROOT/scripts/live-monitor.sh"
 check_exec "ensure 脚本" "$ROOT/scripts/ensure-live-monitor.sh"
+check_exec "启动重建脚本" "$ROOT/scripts/startup-rebuild-monitor.sh"
 check_exec "shell 钩子安装器" "$ROOT/scripts/install-shell-hooks.sh"
 if [ -f "$MON_SRC" ]; then
   check_cfg_regex "monitor 命令路径" "$MON_SRC" '^command=/bin/bash .*/scripts/live-monitor\.sh --interval 300$'
@@ -200,9 +201,10 @@ section "shell 钩子"
 check_file ".bashrc" "$HOME/.bashrc"
 check_file ".profile" "$HOME/.profile"
 check_cfg ".bashrc 自愈标记" "$HOME/.bashrc" "# neon-heart-monitor-selfheal (managed)"
-check_cfg ".bashrc ensure 命令" "$HOME/.bashrc" "$ROOT/scripts/ensure-live-monitor.sh"
+check_cfg ".bashrc 启动重建命令" "$HOME/.bashrc" "$ROOT/scripts/startup-rebuild-monitor.sh"
 check_cfg ".profile 登录标记" "$HOME/.profile" "# neon-heart-monitor-selfheal-login (managed)"
 check_cfg ".profile 安装器" "$HOME/.profile" "$ROOT/scripts/install-shell-hooks.sh"
+check_cfg ".profile 启动重建命令" "$HOME/.profile" "$ROOT/scripts/startup-rebuild-monitor.sh"
 
 section "敏感配置"
 if [ -f "$ENV_FILE" ]; then

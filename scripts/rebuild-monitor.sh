@@ -5,7 +5,7 @@
 #   2. 无条件安装 monitor + selfheal 模板；
 #   3. supervisor reread/update，补回 shell 登录钩子；
 #   4. 调用 ensure-live-monitor.sh --force 拉起两份服务；
-#   5. 验证服务 RUNNING，并跑 55 项配置自检。
+#   5. 验证服务 RUNNING，并跑配置自检。
 #
 # 不删除 .runtime 下的状态、租约、运行目录，避免重建时误发恢复/失败告警。
 # 不重建备份 watchdog；AGENTS.md 的会话开局仍单独执行 ensure-watchdog.sh。
@@ -256,7 +256,7 @@ run_cmd "${SUDO[@]}" supervisorctl -c "$SUPERVISORD_CONF" update || true
 say "MONITOR REBUILD | SUPERVISOR | reread + update"
 log_line "SUPERVISOR | reread + update"
 
-# 4. 补回 shell 登录钩子；失败会由最终 55 项自检暴露。
+# 4. 补回 shell 登录钩子；失败会由最终配置自检暴露。
 if [ "$NO_HOOKS" -eq 0 ]; then
   if ! run_cmd bash "$ROOT/scripts/install-shell-hooks.sh" --quiet; then
     say "MONITOR REBUILD | WARN | shell 钩子安装失败"
