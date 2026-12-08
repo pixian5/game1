@@ -115,25 +115,109 @@
   // 这里主动探测 /api/health，明确拿到 409/503 才提示；普通断网/离线不误报。
   let maintenanceTimer = null;
   let maintenanceChecking = false;
+  let maintenanceUntil = 0;
+  let maintenanceEtaTimer = null;
+  let maintenanceTextCache = '';
 
-  function formatMaintenanceTime(retryAfter){
-    const seconds = Number(retryAfter);
-    if(!Number.isFinite(seconds) || seconds <= 0) return '';
-    const at = new Date(Date.now() + seconds * 1000);
+  // v0.9.98：平台真实 409 只在 JSON 的 retryAfterSeconds / message 里给恢复时间，
+  // HTTP Retry-After 头不一定存在。三种来源都解析，避免横幅只剩“维护中”没有时间。
+  function maintenanceSecondsFromRetryAfter(value){
+    const raw = String(value == null ? '' : value).trim();
+    if(!raw) return 0;
+    if(/^\d+$/.test(raw)){
+      const n = Number(raw);
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    }
+    const at = Date.parse(raw);
+    if(Number.isFinite(at)) return Math.max(0, Math.round((at - Date.now()) / 1000));
+    return 0;
+  }
+
+  function maintenanceSecondsFromPayload(payload){
+    const roots = [payload, payload && payload.error].filter(Boolean);
+    for(const item of roots){
+      for(const key of ['retryAfterSeconds', 'retry_after_seconds', 'retryAfter', 'retry_after']){
+        const n = Number(item[key]);
+        if(Number.isFinite(n) && n > 0) return Math.round(n);
+      }
+      const msg = String(item.message == null ? '' : item.message);
+      const iso = msg.match(/until\s+(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)/i);
+      if(iso){
+        const at = Date.parse(iso[1]);
+        if(Number.isFinite(at)) return Math.max(0, Math.round((at - Date.now()) / 1000));
+      }
+    }
+    return 0;
+  }
+
+  async function readMaintenanceRetrySeconds(res){
+    const fromHeader = maintenanceSecondsFromRetryAfter(res.headers.get('Retry-After'));
+    if(fromHeader > 0) return fromHeader;
+    try {
+      const text = await res.text();
+      if(!text) return 0;
+      return maintenanceSecondsFromPayload(JSON.parse(text));
+    } catch(_) {
+      return 0;
+    }
+  }
+
+  function formatMaintenanceClock(ts){
+    const at = new Date(ts);
     const hh = String(at.getHours()).padStart(2, '0');
     const mm = String(at.getMinutes()).padStart(2, '0');
-    return window.t('预计 {time} 恢复', {time: `${hh}:${mm}`});
+    return `${hh}:${mm}`;
+  }
+
+  function formatMaintenanceRemaining(ts){
+    const seconds = Math.ceil((ts - Date.now()) / 1000);
+    if(!Number.isFinite(seconds) || seconds <= 0) return '';
+    // 以分钟为粒度，20 秒刷新一次；既能量化剩余时间，也不让 aria-live 每秒播报。
+    const minutes = Math.max(1, Math.round(seconds / 60));
+    return window.t('约 {n} 分钟后', {n: minutes});
+  }
+
+  function buildMaintenanceText(){
+    if(!maintenanceUntil) return window.t('云端维护中，本地存档可正常游玩');
+    const time = formatMaintenanceClock(maintenanceUntil);
+    const remaining = formatMaintenanceRemaining(maintenanceUntil);
+    const when = remaining
+      ? window.t('预计 {time} 恢复（{left}）', {time, left: remaining})
+      : window.t('预计 {time} 恢复', {time});
+    return window.t('云端维护中，{when}；本地存档可正常游玩', {when});
+  }
+
+  function renderMaintenanceText(){
+    const text = $('maintenance-text');
+    if(!text) return;
+    const msg = buildMaintenanceText();
+    if(msg !== maintenanceTextCache){
+      text.textContent = msg;
+      maintenanceTextCache = msg;
+    }
+  }
+
+  function startMaintenanceEtaTicker(){
+    if(maintenanceEtaTimer) return;
+    maintenanceEtaTimer = setInterval(()=>{
+      const box = $('maintenance-notice');
+      if(!box || box.hidden) return;
+      renderMaintenanceText();
+    }, 20000);
   }
 
   function showMaintenanceNotice(retryAfter){
     const box = $('maintenance-notice');
     const text = $('maintenance-text');
     if(!box || !text) return;
-    const when = formatMaintenanceTime(retryAfter);
-    text.textContent = when
-      ? window.t('云端维护中，{when}；本地存档可正常游玩', {when})
-      : window.t('云端维护中，本地存档可正常游玩');
+    const seconds = Number(retryAfter);
+    maintenanceUntil = Number.isFinite(seconds) && seconds > 0
+      ? Date.now() + seconds * 1000
+      : 0;
+    maintenanceTextCache = '';
+    renderMaintenanceText();
     box.hidden = false;
+    startMaintenanceEtaTicker();
     if(!maintenanceTimer){
       // 维护期间每分钟重试一次；恢复后自动收起，不需要玩家刷新页面。
       maintenanceTimer = setInterval(()=>checkMaintenanceNotice(), 60000);
@@ -147,6 +231,12 @@
       clearInterval(maintenanceTimer);
       maintenanceTimer = null;
     }
+    if(maintenanceEtaTimer){
+      clearInterval(maintenanceEtaTimer);
+      maintenanceEtaTimer = null;
+    }
+    maintenanceUntil = 0;
+    maintenanceTextCache = '';
   }
 
   async function checkMaintenanceNotice(){
@@ -164,7 +254,7 @@
         signal: controller.signal,
       });
       if(res.status === 409 || res.status === 503){
-        showMaintenanceNotice(res.headers.get('Retry-After'));
+        showMaintenanceNotice(await readMaintenanceRetrySeconds(res));
       } else {
         hideMaintenanceNotice();
       }
