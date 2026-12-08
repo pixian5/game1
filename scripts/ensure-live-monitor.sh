@@ -70,6 +70,22 @@ CONFIG_CHECK_ONLY=0
 LEASE_OWNER_FILE="$RUNTIME_DIR/live-monitor.lease/owner"
 BARK_URL="${BARK_URL:-}"
 
+# Instabox 免费箱保活：HTTP 探活不算“机器活动”，必须周期性走 SDK 命令。
+# 默认每 300 秒一次；helper 自己还会写冷却状态，冷却期内不会重复请求。
+KEEPALIVE="${MONITOR_KEEPALIVE:-1}"
+case "$KEEPALIVE" in
+  0|1) ;;
+  *) KEEPALIVE=1 ;;
+esac
+KEEPALIVE_INTERVAL="${MONITOR_KEEPALIVE_INTERVAL:-300}"
+case "$KEEPALIVE_INTERVAL" in
+  ''|*[!0-9]*) KEEPALIVE_INTERVAL=300 ;;
+esac
+[ "$KEEPALIVE_INTERVAL" -ge 60 ] || KEEPALIVE_INTERVAL=60
+KEEPALIVE_HELPER="$ROOT/scripts/instabox-keepalive.mjs"
+KEEPALIVE_LOG="${MONITOR_KEEPALIVE_LOG:-$RUNTIME_DIR/keepalive.log}"
+KEEPALIVE_LAST_RUN=0
+
 MODE="once"
 QUIET=0
 SKIP_SELFHEAL=0
@@ -122,6 +138,18 @@ rotate_config_log() {
   [ -f "$CONFIG_CHECK_LOG" ] || return 0
   [ "$(stat -c %s "$CONFIG_CHECK_LOG" 2>/dev/null || echo 0)" -gt 204800 ] || return 0
   mv -f "$CONFIG_CHECK_LOG" "$CONFIG_CHECK_LOG.1"
+}
+
+rotate_keepalive_log() {
+  [ -f "$KEEPALIVE_LOG" ] || return 0
+  [ "$(stat -c %s "$KEEPALIVE_LOG" 2>/dev/null || echo 0)" -gt 204800 ] || return 0
+  mv -f "$KEEPALIVE_LOG" "$KEEPALIVE_LOG.1"
+}
+
+keepalive_log() {
+  local line
+  line="$(date '+%F %T %z') | [$$] | $*"
+  printf '%s\n' "$line" >> "$KEEPALIVE_LOG"
 }
 
 acquire_config_lock() {
@@ -266,6 +294,28 @@ maybe_config_check() {
     return 0
   fi
   run_config_check
+}
+
+# 到点执行一次 Instabox SDK 保活。helper 带共享状态，冷却期内会直接 SKIP，
+# 不会因为多个容器/高频循环反复请求平台。
+maybe_keepalive() {
+  [ "$MODE" = "daemon" ] || return 0
+  [ "$KEEPALIVE" -eq 1 ] || return 0
+  [ -f "$KEEPALIVE_HELPER" ] || return 0
+  local now output rc summary
+  now="$(date +%s)"
+  [ $((now - KEEPALIVE_LAST_RUN)) -ge "$KEEPALIVE_INTERVAL" ] || return 0
+  KEEPALIVE_LAST_RUN="$now"
+  rotate_keepalive_log
+  output="$(exec 9>&-; MONITOR_KEEPALIVE_INTERVAL="$KEEPALIVE_INTERVAL" node "$KEEPALIVE_HELPER" --if-due 2>&1)"
+  rc=$?
+  summary="$(printf '%s\n' "$output" | tr '\n' ' ' | sed 's/[[:space:]]\+/ /g' | sed 's/^ //; s/ $//')"
+  # 未到点/冷却状态由 helper 自己维护，SKIP 不刷日志。
+  case "$summary" in
+    KEEPALIVE\ SKIP*) return 0 ;;
+  esac
+  keepalive_log "RESULT | rc=$rc | ${summary:-no-output}"
+  return 0
 }
 
 # 手工只跑一次配置自查，不安装配置、不启停服务；返回自检退出码。
@@ -512,7 +562,7 @@ ensure_once() {
 rotate_log
 # 一次性 shell 钩子加 --quiet 时不写起止日志，避免每次开 shell 都刷屏；守护和手工调试照常记录。
 if [ "$MODE" = "daemon" ] || [ "$QUIET" -eq 0 ]; then
-  log "SELFHEAL START | mode $MODE | interval ${INTERVAL}s | config-check ${CONFIG_CHECK_INTERVAL}s | owner-only ${CONFIG_CHECK_OWNER_ONLY} | pid $$"
+  log "SELFHEAL START | mode $MODE | interval ${INTERVAL}s | config-check ${CONFIG_CHECK_INTERVAL}s | owner-only ${CONFIG_CHECK_OWNER_ONLY} | keepalive ${KEEPALIVE_INTERVAL}s | pid $$"
 fi
 
 if [ "$MODE" = "once" ]; then
@@ -531,6 +581,7 @@ fi
 # daemon：supervisor 托管；即使 /opt/gem 暂时没起来也不退出，等下一轮重试。
 while true; do
   ensure_once || true
+  maybe_keepalive || true
   maybe_config_check || true
   sleep "$INTERVAL"
 done

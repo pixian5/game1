@@ -17,7 +17,7 @@
 
 | 入口 | 地址 | 说明 |
 |---|---|---|
-| Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上 **v0.9.95**（2026-12-08 10:45 发布；`/VERSION` 200、与 `/api/health` 一致、database ok）；SW `neon-heart-v0.9.95`；服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`） |
+| Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上 **v0.9.95**（2026-12-08 10:45 发布；发布时 `/VERSION` 200、与 `/api/health` 一致、database ok）；SW `neon-heart-v0.9.95`；服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`）。**2026-12-08 10:53–12:53 免费箱平台冷却**，期间 `/VERSION`、`/api/health` 返回 409 `machine_cooldown`，不是发布失败；已加 SDK 保活（每 5 分钟 `cat /data/neon-heart/VERSION`），冷却结束自动恢复 |
 | GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；当前预览 **v0.9.95**，入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
 | 抱脸 Space | https://xbzsb-neon-heart.static.hf.space/index.html | 纯静态，**v0.9.0**，令牌失效待重签 |
 | 自有服务器 `uw` / `ue.sbbz.tech` | — | **2026-11-28 已由用户删除**，不再作为部署或备份目标 |
@@ -181,6 +181,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2026-12-08 11:10 Instabox SDK 保活 PASS**：新增 `scripts/instabox-keepalive.mjs`，默认每 300 秒通过 SDK 执行 `cat /data/neon-heart/VERSION`，用真实机器活动替代 HTTP 探活；冷却窗口写入 `.runtime/monitor/instabox-keepalive.state`，冷却期内只 `KEEPALIVE SKIP`，不再重复请求平台。`ensure-live-monitor.sh` 自愈循环接入 `maybe_keepalive`，日志 `.runtime/monitor/keepalive.log`；本地 `.runtime/bin/instabox-wake.mjs` 改为共用同一状态，旧监控的 `WAKE TRY` 在冷却期不再连 Instabox。`test:instabox-keepalive` 共 22 个断言（10 个解析/状态 + 12 个假 SDK 行为）全过，`verify:offline` 已并入；自愈循环 60 秒间隔演练首轮 `KEEPALIVE COOLDOWN`、第二轮不再写日志。已重启 selfheal（PID 28921）加载新代码，`keepalive 300s`，monitor/selfheal 均 RUNNING；正式箱仍冷却至 `04:53:47Z`，到点后应出现 `KEEPALIVE OK | remote-version 0.9.95`。本轮只改运维脚本、测试与文档，版本保持 0.9.95。报告见 [Instabox 保活](docs/20261208-1110-Instabox保活-豆包.md)。
 
 **2026-12-08 10:46 版本 0.9.95 发布重试 PASS**：`0.9.94 → 0.9.95`，自动发布链 upload 阶段新增瞬时错误重试，默认 `2 次 / 5 秒`，覆盖 `fetch failed`、`UND_ERR_*`、`ECONNRESET`、`502/503/504/429`、`machine_cooldown` 等；鉴权失败、版本漂移、staging 校验失败不重试，回滚失败 `exitCode=3` 绝不重试。新增 `release:retry:test` 5 个边界用例（瞬时两次后成功、鉴权立即失败、exit 3 立即失败、attempts=1、分类函数），`verify:offline` 全过（剧情 294/294、结局 17/17）；`PRECHECK 16/16 OK`、快照 77/77、差异 9/9。GitHub Actions run `47972680666` 首次真实自动发布成功：`RELEASE CHAIN steps 6`、`UPLOAD VERIFY 78/78`、`ONLINE SMOKE 5/5`、`ROLLBACK not-needed`，远程备份 `site-backup-before-v0.9.95-20261208104200.tgz`；发后正式站与预览 `release:accept` 均 6/6。线上 `/VERSION=0.9.95`、health `0.9.95 / database ok`、标题与 SW 均为 0.9.95。发布后 `02:53:47Z` 起 Instabox 免费箱进入平台冷却（`machine_cooldown`，预计 `04:53:47Z` 恢复）；HTTP 探活不计“机器活动”，后续需 SDK `commands.run` 保活。本轮不改产品运行时逻辑。报告见 [发布重试](docs/20261208-1046-发布重试-豆包.md)。
 
