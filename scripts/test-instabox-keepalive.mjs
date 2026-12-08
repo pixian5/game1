@@ -54,6 +54,7 @@ function run(mockName, reset = false) {
       INSTABOX_SDK: path.join(dir, mockName),
       INSTABOX_KEEPALIVE_STATE: stateFile,
       MONITOR_KEEPALIVE_INTERVAL: '60',
+      INSTABOX_KEEPALIVE_NO_ALERT: '1',
     },
   });
   let state = {};

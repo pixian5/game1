@@ -9,6 +9,9 @@
 //   node scripts/instabox-keepalive.mjs --if-due   # 到点才执行（推荐）
 //   node scripts/instabox-keepalive.mjs --wake     # 失败唤醒：只受冷却窗口限制
 //   node scripts/instabox-keepalive.mjs --self-test
+//   node scripts/instabox-keepalive.mjs --no-alert # 只探测，不发 Bark（测试用）
+//
+// 冷却首次出现发一次 Bark 告警，恢复后再发一次；同一冷却窗口不重复发。
 //
 // 退出码：0 成功/未到点；1 远端命令异常；2 配置或 SDK 异常；3 平台冷却中。
 
@@ -33,6 +36,7 @@ const args = new Set(process.argv.slice(2));
 const SELF_TEST = args.has('--self-test');
 const WAKE = args.has('--wake');
 const QUIET = args.has('--quiet');
+const NO_ALERT = args.has('--no-alert') || process.env.INSTABOX_KEEPALIVE_NO_ALERT === '1';
 
 function clampInteger(value, fallback, min, max) {
   const n = Number(value);
@@ -166,6 +170,72 @@ function shellQuote(value) {
   return `'${String(value).replace(/'/g, `'\\''`)}'`;
 }
 
+// Bark 地址只从环境变量或本地 .runtime/monitor.env 读取，不写进仓库、不打印。
+function resolveBarkUrl() {
+  if (process.env.BARK_URL) return process.env.BARK_URL;
+  try {
+    const text = fs.readFileSync(path.join(ROOT, '.runtime/monitor.env'), 'utf8');
+    const match = text.match(/^\s*BARK_URL\s*=\s*(.+)$/m);
+    if (match) return match[1].trim().replace(/^["']|["']$/g, '');
+  } catch (_) {
+    // 没有本地配置时保持静默。
+  }
+  return '';
+}
+
+function beijingTime(epochSeconds) {
+  return new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(new Date(epochSeconds * 1000));
+}
+
+async function sendBark(title, body) {
+  if (NO_ALERT) return { ok: false, skipped: true, reason: 'alert-disabled' };
+  const barkUrl = resolveBarkUrl();
+  if (!barkUrl) return { ok: false, skipped: true, reason: 'BARK_URL 未配置' };
+  try {
+    const url = new URL(barkUrl);
+    url.searchParams.set('title', title);
+    url.searchParams.set('body', body);
+    url.searchParams.set('group', 'neon-heart');
+    const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    if (!response.ok) return { ok: false, error: `HTTP ${response.status}` };
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: short(errorText(error), 160) };
+  }
+}
+
+// 同一冷却窗口只发一次；若 Bark 失败，cooldownAlertUntil 不会写入，下轮会重试。
+// 不依赖 lastResult：冷却期内偶尔出现一次普通失败后，再次识别到同一窗口也不应重发。
+function shouldAlertCooldown(state, untilIso) {
+  return state.cooldownUntil !== untilIso || state.cooldownAlertUntil !== untilIso;
+}
+
+// 从冷却恢复，或上次恢复告警失败，都继续补发。
+function shouldAlertRecovery(state) {
+  return state.lastResult === 'cooldown' || state.recoveryAlertPending === true;
+}
+
+async function reportAlert(kind, title, body) {
+  const result = await sendBark(title, body);
+  if (result.ok) {
+    console.log(`KEEPALIVE ALERT | ${kind} | sent`);
+  } else if (result.skipped) {
+    console.log(`KEEPALIVE ALERT SKIP | ${kind} | ${result.reason}`);
+  } else {
+    console.log(`KEEPALIVE ALERT FAIL | ${kind} | ${result.error}`);
+  }
+  return result;
+}
+
 function selfTest() {
   const now = Math.floor(Date.now() / 1000);
   const asserts = [];
@@ -196,6 +266,27 @@ function selfTest() {
   eq('interval-due', isDue(state, now + 291, 300, false), true);
   eq('cooldown-not-due', isDue({ nextAllowedAt: now + 100 }, now, 300, true), false);
   eq('cooldown-due', isDue({ nextAllowedAt: now + 100 }, now + 101, 300, true), true);
+
+  const untilIso = '2026-12-08T04:53:47Z';
+  eq('alert-cooldown-first', shouldAlertCooldown({}, untilIso), true);
+  eq('alert-cooldown-same-window', shouldAlertCooldown({
+    lastResult: 'cooldown',
+    cooldownUntil: untilIso,
+    cooldownAlertUntil: untilIso,
+  }, untilIso), false);
+  eq('alert-cooldown-same-window-after-fail', shouldAlertCooldown({
+    lastResult: 'fail',
+    cooldownUntil: untilIso,
+    cooldownAlertUntil: untilIso,
+  }, untilIso), false);
+  eq('alert-cooldown-new-window', shouldAlertCooldown({
+    lastResult: 'cooldown',
+    cooldownUntil: untilIso,
+    cooldownAlertUntil: untilIso,
+  }, '2026-12-08T06:00:00Z'), true);
+  eq('alert-recovery-after-cooldown', shouldAlertRecovery({ lastResult: 'cooldown' }), true);
+  eq('alert-recovery-normal-ok', shouldAlertRecovery({ lastResult: 'ok' }), false);
+  eq('alert-recovery-retry-pending', shouldAlertRecovery({ lastResult: 'ok', recoveryAlertPending: true }), true);
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'instabox-keepalive-'));
   const file = path.join(dir, 'state.json');
@@ -242,7 +333,7 @@ try {
   if (!/^[0-9]+\.[0-9]+\.[0-9]+$/.test(remoteVersion)) {
     throw new Error(`远端 VERSION 非法：${output.slice(0, 120)}`);
   }
-  writeState({
+  const nextState = {
     ...state,
     lastAttemptAt: now,
     lastSuccessAt: now,
@@ -250,20 +341,50 @@ try {
     cooldownUntil: '',
     lastResult: 'ok',
     remoteVersion,
-  });
+  };
+  if (shouldAlertRecovery(state)) {
+    nextState.recoveryAlertPending = true;
+    const minutes = state.cooldownSince ? Math.max(1, Math.round((now - state.cooldownSince) / 60)) : 0;
+    const result = await reportAlert(
+      'recovery',
+      '霓虹心事 Instabox 已恢复',
+      `正式箱 ${BOX} 已恢复，远端版本 ${remoteVersion}；冷却约 ${minutes} 分钟。HTTP 验收仍需单独跑 release:accept。`,
+    );
+    if (result.ok) {
+      nextState.recoveryAlertPending = false;
+      nextState.recoveryAlertAt = now;
+    }
+  }
+  writeState(nextState);
   console.log(`KEEPALIVE OK | box ${BOX} | remote-version ${remoteVersion} | next ${INTERVAL}s`);
 } catch (error) {
   const text = errorText(error);
   const cooldown = parseCooldown(text, now);
   if (cooldown.cooldown) {
-    writeState({
+    const untilIso = iso(cooldown.until);
+    const sameWindow = state.lastResult === 'cooldown' && state.cooldownUntil === untilIso;
+    const cooldownSince = sameWindow ? (state.cooldownSince || now) : now;
+    const nextState = {
       ...state,
       lastAttemptAt: now,
       nextAllowedAt: cooldown.until,
-      cooldownUntil: iso(cooldown.until),
+      cooldownUntil: untilIso,
+      cooldownSince,
       lastResult: 'cooldown',
-    });
-    console.log(`KEEPALIVE COOLDOWN | box ${BOX} | until ${iso(cooldown.until)} | retry ${cooldown.seconds}s | ${short(text)}`);
+      // 冷却期间即使后续出现一次普通失败，恢复成功时仍要补发恢复告警。
+      recoveryAlertPending: true,
+    };
+    if (shouldAlertCooldown(state, untilIso)) {
+      const minutes = Math.max(1, Math.ceil(cooldown.seconds / 60));
+      const result = await reportAlert(
+        'cooldown',
+        '霓虹心事 Instabox 冷却',
+        `正式箱 ${BOX} 进入免费箱冷却，预计 ${beijingTime(cooldown.until)} 恢复（剩余约 ${minutes} 分钟）。期间 HTTP 409，发布/唤醒暂停；保活每 5 分钟检查一次。`,
+      );
+      if (result.ok) nextState.cooldownAlertUntil = untilIso;
+    }
+    writeState(nextState);
+    console.log(`KEEPALIVE COOLDOWN | box ${BOX} | until ${untilIso} | retry ${cooldown.seconds}s | ${short(text)}`);
     process.exit(3);
   }
   writeState({
