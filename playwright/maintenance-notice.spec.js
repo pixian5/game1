@@ -24,6 +24,11 @@ test('409 冷却时显示维护提示，且带预计恢复时间', async ({ page
   await expect(page.locator('#maintenance-text')).toContainText('云端维护中');
   await expect(page.locator('#maintenance-text')).toContainText('本地存档可正常游玩');
   await expect(page.locator('#maintenance-text')).toContainText('预计');
+  const status = page.locator('#maintenance-status');
+  await expect(status).toBeVisible();
+  await expect(status).toHaveAttribute('href', 'https://status.instabox.sh');
+  await expect(status).toHaveAttribute('target', '_blank');
+  await expect(status).toHaveText('平台状态');
 });
 
 test('503 维护时也显示提示', async ({ page }) => {
@@ -52,4 +57,14 @@ test('200 正常时不显示维护提示', async ({ page }) => {
   await page.goto('/');
   await page.waitForTimeout(3500);
   await expect(page.locator('#maintenance-notice')).toBeHidden();
+});
+
+test('英文模式下状态链接显示 Status', async ({ page }) => {
+  await page.addInitScript(() => {
+    try { localStorage.setItem('neon_lang', 'en-US'); } catch (_) {}
+  });
+  await mockHealth(page, 409, 120);
+  await page.goto('/');
+  await expect(page.locator('#maintenance-notice')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('#maintenance-status')).toHaveText('Status');
 });
