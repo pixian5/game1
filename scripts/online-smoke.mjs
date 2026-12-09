@@ -10,8 +10,9 @@
  * 退出码：0=5/5 且无 pageerror/HTTP 4xx；1=有失败。
  */
 import { launchBrowser } from '../tools/browser.mjs';
+import { getSiteOrigin } from '../tools/site-origin.mjs';
 
-const DEFAULT_BASE = process.env.PROD_BASE || 'https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/';
+const DEFAULT_BASE = process.env.PROD_BASE || `${getSiteOrigin()}/`;
 const STEP_TOTAL = 5;
 const errors = {
   page: [],

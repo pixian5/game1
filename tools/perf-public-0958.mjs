@@ -8,8 +8,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { ROOT, makeSaveContainer } from './lib/perf-gate-harness.mjs';
+import { getSiteOrigin } from './site-origin.mjs';
 
-const BASE = (process.env.PUBLIC_BASE || 'https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech').replace(/\/$/, '');
+const BASE = (process.env.PUBLIC_BASE || getSiteOrigin()).replace(/\/$/, '');
 const URL = BASE + '/index.html';
 const OUT = path.join(ROOT, process.env.PERF_OUT || 'qa-shots/perf-public-0959');
 const VERSION = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();

@@ -14,11 +14,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { getSiteOrigin } from './site-origin.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_BUFFER = 16 * 1024 * 1024;
 const DEFAULT_PREVIEW = process.env.PREVIEW_BASE || 'https://pixian5.github.io/game1/';
-const DEFAULT_ONLINE = process.env.PROD_BASE || 'https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/';
+const DEFAULT_ONLINE = process.env.PROD_BASE || `${getSiteOrigin()}/`;
 
 function parseArgs(argv) {
   let preview = DEFAULT_PREVIEW;

@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
+**2026-12-09 15:08 探针与冒烟工具域名收敛 PASS（v0.9.101，未发布）**：新增 `tools/site-origin.mjs` 作为脚本侧唯一取值入口（`SITE_ORIGIN` 环境变量 > `site.config.json`，兼作 CLI 输出 origin）；`release-drift`、`public-probe-0957`、`perf-public-cold`、`perf-public-0958`、`perf-4g-public`、`errors_tail`、`online-smoke` 七个只读工具删除 8081 字面量并改用该入口，原环境变量覆盖保留。验证：配置文件与 `SITE_ORIGIN` 两种取值均正确；8 文件 `node --check`、eslint 全过、目标文件 8081 残留 0；`errors_tail --limit 1` 真实拉取成功（表头显示线上入口与 `v=0.9.100`）、`online-smoke --help` 正常；`check:version` 8 项、`check-sw-version`、构建、`check:static-preflight` 26 项全过，`dist/VERSION=0.9.101`。**未部署、未改域名**。报告见 [探针与冒烟工具域名收敛](docs/20261209-1508-探针与冒烟工具域名收敛-豆包.md)。
+
 **2026-12-09 13:55 站点域名单一配置解耦 PASS（v0.9.100，未发布）**：交接项「逐步消掉 dist / robots / sitemap 的 8081 硬编码」先做第一步。源码三处占位符 `__SITE_ORIGIN__` 本来就有，真正硬编码只剩 `tools/build_bundle.mjs` 的 `DEFAULT_SITE_ORIGIN`；现新增根目录 `site.config.json` 作为唯一来源（`SITE_ORIGIN` 环境变量优先），删掉构建脚本里的域名常量，配置缺失直接报错。验证：默认构建 6 处域名全部来自配置、占位符残留 0；`SITE_ORIGIN=https://probe.invalid` 构建后 8081 为 0、探针域名 6 处，证明单一来源可控；`check:version` 8 项、`check-sw-version`、`eslint`、`check:static-preflight` 26 项全过。已用默认配置复位构建，`dist/VERSION=0.9.100`。**未部署、未改域名**。报告见 [站点域名单一配置解耦](docs/20261209-1355-站点域名单一配置解耦-豆包.md)。
 
 **2026-12-09 00:25 RELEASE 0.9.99 正式站 PASS**：复用已构建 `dist`（77 文件 / 4,341,938 B），未重新构建。`RELEASE GATE OK | precheck 16/16 | verify 77/77 | diff 9/9`；预览 `0.9.99` 后 accept 首跑因 `bundle.24ffbbe6.js` 20 秒超时中止，临时用 `NODE_OPTIONS=--import` 把 smoke 超时下限放宽到 90 秒重试，accept `6/6`，未改仓库默认值、未提交临时补丁。upload `78/78`，备份 `site-backup-before-v0.9.99-20261209002508.tgz`（5,054,920 B）；正式站 smoke `5/5`、`fail 0`、`ROLLBACK not-needed`。线上 `/VERSION=0.9.99`、首页 `200 / 47,739 B`、SW `200 / 9,865 B / neon-heart-v0.9.99`；`neon.sbbz.tech` 路由 `200 / 47,739 B / 0.9.99`，维护页正常透传。回滚 `npm run release:rollback -- --target 0.9.98 --go`。报告见 [RELEASE 0.9.99](docs/20261209-0030-RELEASE-0.9.99-正式站发布-豆包.md)。
@@ -840,7 +842,7 @@ v0.9.10：账号服务「一个畸形请求即崩溃」缺陷修复。v0.9.9：�
 
 ## 下一步待实现
 
-- **8081 硬编码收尾（0.9.100 起）**：构建入口已收敛到 `site.config.json`；下一步把 `tools/` 与 `scripts/` 里各自写死 8081 默认值的脚本（release-*、perf-*、sw-switch、live-monitor 等）批量改为读同一配置，再评估 robots/sitemap 是否需要在服务端按 Host 动态注入。域名切换仍按 [交接文档](docs/HANDOFF.md) 四条硬证据搁置。
+- **8081 硬编码收尾（0.9.101 起）**：构建入口与 7 个只读工具（drift/probe/perf×3/errors/smoke）已收敛到 `site.config.json` 或 `tools/site-origin.mjs`；剩余发布链路（`release-chain`、`release-deploy`、`release-final`、`sw-switch`、`deploy-0957.cjs`、`rollback-online.mjs`）与三个 shell 脚本（`rollback-online.sh`、`post-release-watch.sh`、`live-monitor.sh`）待迁移，之后评估 robots/sitemap 是否需要在服务端按 Host 动态注入。域名切换仍按 [交接文档](docs/HANDOFF.md) 四条硬证据搁置。
 - **0.9.53 上线决策**：本地 0.9.53 已过 `gate:full` 9/9，线上仍是 0.9.52；本轮按用户要求只部署 0.9.52。若要上线 0.9.53，必须带新 `bundle.js` 与 `sw.js`，按六文件清单部署并做公网 md5 验收。
 - **320 真机复测**：当前 320 数据来自无头 Chromium；在真实窄屏手机上复测首屏卡片数、展开态和 200% 字号，确认按钮不遮挡标题、展开后无横向溢出。
 - **读档 P95 真机复测**：当前 2.7ms 为 VM 无头环境、清缓存后的 localStorage 解析；建议在低端真机上用同一口径复测，保留 3 轮 ×100 次样本。

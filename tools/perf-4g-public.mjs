@@ -11,9 +11,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { getSiteOrigin } from './site-origin.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const URL = process.env.PERF_URL || 'https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/index.html';
+const URL = process.env.PERF_URL || `${getSiteOrigin()}/index.html`;
 const RUNS = Number(process.env.PERF_RUNS || 3);
 
 function findChromium(){

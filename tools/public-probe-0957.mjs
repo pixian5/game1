@@ -4,8 +4,9 @@
 // 公网测量统一在 19:20 CST 之后运行。
 import fs from 'node:fs';
 import path from 'node:path';
+import { getSiteOrigin } from './site-origin.mjs';
 
-const BASE = (process.env.PUBLIC_BASE || 'https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech').replace(/\/$/, '');
+const BASE = (process.env.PUBLIC_BASE || getSiteOrigin()).replace(/\/$/, '');
 const OUT = path.join(process.cwd(), 'qa-shots/perf-public-0957');
 fs.mkdirSync(OUT, { recursive: true });
 const targets = [

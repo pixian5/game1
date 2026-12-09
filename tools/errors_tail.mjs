@@ -13,6 +13,7 @@
 'use strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { getSiteOrigin } from './site-origin.mjs';
 
 // 优先用环境变量；没有则读项目根的 .env.local（该文件已在 .gitignore 里，令牌不进仓库）
 function loadLocalEnv(){
@@ -26,7 +27,7 @@ function loadLocalEnv(){
 }
 loadLocalEnv();
 
-const DEFAULT_BASE = 'https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech';
+const DEFAULT_BASE = getSiteOrigin();
 const BASE = (process.env.BASE || DEFAULT_BASE).replace(/\/+$/, '');
 const TOKEN = String(process.env.NH_ERRORS_TOKEN || '');
 const argv = process.argv.slice(2);
