@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.114**（源码、正式 Instabox 与 GitHub Pages 三处同步；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.115**（源码、正式 Instabox 与 GitHub Pages 三处同步；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -176,13 +176,15 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
                            # ↑ 只在允许跑数据库的环境里用；在本机上请用上面的 test:db:instabox
 ```
 
-> 说明：GitHub Actions 目前跑首屏预算硬门与静态迁移预检（`.github/workflows/first-screen-budget.yml`：push/PR 先 `npm ci` → `npm run build` → `check:static-preflight`，再跑首屏预算正向 + 负例、版本一致性）；`.github/workflows/precheck.yml` 的 `release` job 末尾已挂**自动发布正式站**：main push 且 `VERSION` 领先线上时执行 `release:deploy --go`，同版本跳过、线上领先拒绝、线上不可达跳过；发布用 `INSTABOX_API_KEY` Secret，SDK 在 CI 临时安装，不改运行时依赖。**注意：线上 `/VERSION` 不可达（如箱子冷却）时这一步只打印 SKIP 并以成功退出，不排队补发；恢复后需要再触发一次 push 或 `workflow_dispatch`。**其余检查仍在本地执行，由推送前钩子强制。
+> 说明：GitHub Actions 目前跑首屏预算硬门与静态迁移预检（`.github/workflows/first-screen-budget.yml`：push/PR 先 `npm ci` → `npm run build` → `check:static-preflight`，再跑首屏预算正向 + 负例、版本一致性）；`.github/workflows/precheck.yml` 的 `release` job 末尾已挂**自动发布正式站**：main push 且 `VERSION` 领先线上时执行 `release:deploy --go`，同版本跳过、线上领先拒绝；**线上不可达（箱子冷却）时按 60 秒一次探测、最多等 20 分钟——期间恢复就继续发布，等满仍不可达则报错退出，不再“绿色 SKIP”（0.9.115 起，逻辑在 `tools/ci-auto-deploy.sh`，6 个场景自测并入 `verify:offline`）**；等待期间若远端 main 又前进了，本次让位给更新的运行，避免旧版本把线上顶回去。发布用 `INSTABOX_API_KEY` Secret，SDK 在 CI 临时安装，不改运行时依赖。其余检查仍在本地执行，由推送前钩子强制。
 > 后四项检查需要本地服务器在 4187 端口：单独运行时先执行 `node test_server.js`；
 > 走总闸时脚本会代为启动并在结束后关闭。容器内若没有 Playwright 默认内核，可显式指定：
 > `PW_CHANNEL=none PW_EXECUTABLE_PATH=$HOME/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome`。
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2026-12-10 07:14 冷却期不再跳过自动发布（v0.9.115）**：把「自动发布正式站」逻辑抽到 `tools/ci-auto-deploy.sh`——线上不可达（箱子冷却）时按 60 秒一次探测、最多等 20 分钟，期间恢复就继续发布；等满仍不可达则 `exit 1` 报红，**不再绿色 SKIP 假装没事**（0.9.111–0.9.113 就是这样连丢三次）。另加「让位保护」：发布前若远端 main 已前进就交给更新的运行，避免旧版本顶回线上。新增 `tools/ci-auto-deploy-selftest.mjs`，6 场景 **12 条断言**全过并并入 `verify:offline`；`npm run gate` 10 步全过（离线集 115.5 秒）。详见 [冷却期不再跳过自动发布](docs/20261210-0714-冷却期不再跳过自动发布-豆包.md)。
 
 **2026-12-10 06:12 版本校验覆盖 README（v0.9.114）**：`check:version` 从 8 项扩到 **9 项**，新增「README 顶部当前版本必须等于 `VERSION`」，`tools/bump_version.py` 发版时同步改写该行。此前 README 顶部停在 `v0.9.99`、正文表格已是 `v0.9.113`，漂了 15 个版本。负例验证：把该行改回 `v0.9.99` 后 `node check_version.js` 退出码 **1**；`npm run gate` **10 步全过**。详见 [版本校验补 README](docs/20261210-0612-版本校验补README-豆包.md)。
 
