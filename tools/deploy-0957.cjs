@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { execFileSync } = require('node:child_process');
 const { Sandbox } = require('/home/user/instabox-cli/node_modules/@insforge/instabox-sdk');
 
 const ROOT = '/home/user/code/game1';
@@ -47,7 +48,15 @@ function verifyLocal() {
   };
 
   console.log('== 1/5 部署前探活（409 只记录，不重试）');
-  const publicBase = process.env.PUBLIC_BASE || 'https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech';
+  // 站点地址：PUBLIC_BASE 优先，否则调 tools/site-origin.mjs（ESM 无法 require，走 CLI）
+  let publicBase = process.env.PUBLIC_BASE;
+  if (!publicBase) {
+    try {
+      publicBase = execFileSync(process.execPath, [path.join(ROOT, 'tools/site-origin.mjs')], { encoding: 'utf8' }).trim();
+    } catch (err) {
+      throw new Error(`无法确定站点地址：${(err.stderr || err.message).toString().trim()}（可设 PUBLIC_BASE，或检查 site.config.json）`);
+    }
+  }
   const probe = await run(`curl -sS -o /dev/null -w 'health_http=%{http_code}\\n' '${publicBase}/api/health' || true`);
   console.log(probe);
   if (/health_http=409/.test(probe)) throw new Error('Instabox 平台仍在冷却（409），按用户要求停止，不重试');

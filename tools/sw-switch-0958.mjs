@@ -7,8 +7,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { getSiteOrigin } from './site-origin.mjs'; // 站址唯一入口：SITE_ORIGIN > site.config.json
 
-const BASE = (process.env.PUBLIC_BASE || 'https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech').replace(/\/$/, '');
+// 站点地址：PUBLIC_BASE 优先，否则读 site.config.json（不再写死 8081）
+let BASE;
+try {
+  BASE = (process.env.PUBLIC_BASE || getSiteOrigin()).replace(/\/$/, '');
+} catch (err) {
+  console.error(`无法确定站点地址：${err.message}（可设 PUBLIC_BASE，或检查 site.config.json）`);
+  process.exit(1);
+}
 const PROFILE = process.env.SW_PROFILE || '/tmp/nh-sw-profile-0958';
 const PHASE = process.env.PHASE || 'before';
 const FROM = process.env.SW_FROM || '0.9.58';
