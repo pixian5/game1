@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
+**2026-12-10 00:22 浏览器回归复核 + 全仓 lint（v0.9.110，未改源码）**：`npm run test:browser` **160 passed / 0 failed / 1 skipped**（14.8 分钟，退出码 0），上轮两条 sw-update 失败已消除；`npm run lint` 全仓通过。待办 2 只剩 `test:db` 未跑。详见 [浏览器回归复核与全仓 lint](docs/20261210-0022-浏览器回归复核与全仓lint-豆包.md)。
+
 **2026-12-09 19:50 SW 更新提示用例修复（v0.9.110）**：`pwa.js` 增 localhost 测试钩子 `__neonSwTest.resetThrottle()`（线上不挂），`sw-update.spec.js` 在 load 那次 update 落地后清零节流与计数，复现「过了一小时再 resume」。该 spec 3 passed；生产「每小时只查一次」语义不变。详见 [SW 更新提示用例修复](docs/20261209-1950-sw更新提示用例修复-豆包.md)。
 
 **2026-12-09 19:25 浏览器全量回归基线（v0.9.109，未改源码）**：`npm run test:browser` 跑完 15.8 分钟，158 passed / 2 failed / 1 skipped。失败集中在 `sw-update.spec.js` 两条 0.9.48 用例，已定位为 0.9.87 在 load 分支加 `markCheck()` 消费了每小时配额，用例未同步；可稳定复现，非抖动。详见 [浏览器全量回归基线](docs/20261209-1925-浏览器全量回归基线0.9.109-豆包.md)。
