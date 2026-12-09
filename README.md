@@ -19,8 +19,8 @@
 
 | 入口 | 地址 | 说明 |
 |---|---|---|
-| Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上 **v0.9.99**（2026-12-09 00:25 发布；发布后 `/VERSION` 200、`/api/health` 为 `0.9.99 / database ok`、标题与 SW 均为 0.9.99）；SW `neon-heart-v0.9.99`；服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`）。**2026-12-08 10:53–12:53 免费箱平台冷却**，期间 `/VERSION`、`/api/health` 返回 409 `machine_cooldown`；12:54 恢复 200，12:55 发布 0.9.96；13:49 发布 0.9.97；14:17 发布 0.9.98；2026-12-09 00:25 发布 0.9.99；已加 SDK 保活（每 5 分钟 `cat /data/neon-heart/VERSION`） |
-| GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；当前预览 **v0.9.99**（workflow_dispatch `48103879703`，2026-12-09 00:16），后续以 CI 实际构建的 `/VERSION` 为准；入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
+| Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上 **v0.9.110**（2026-12-10 02:08 复查：`/VERSION` 200 = `0.9.110`、`/api/health` 为 `0.9.110 / database ok`、页面标题与 SW `neon-heart-v0.9.110` 一致；0.9.100–0.9.110 均随推送自动发布，未手工 deploy）；服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`）。历史：**2026-12-08 10:53–12:53 免费箱平台冷却**，期间 `/VERSION`、`/api/health` 返回 409 `machine_cooldown`；12:54 恢复，随后依次发布 0.9.96 / 0.9.97 / 0.9.98 / 0.9.99；已加 SDK 保活（每 5 分钟 `cat /data/neon-heart/VERSION`） |
+| GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；当前预览 **v0.9.110**（2026-12-10 02:08 复查 `/VERSION` = `0.9.110`），后续以 CI 实际构建的 `/VERSION` 为准；入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
 | 抱脸 Space | https://xbzsb-neon-heart.static.hf.space/index.html | 纯静态，**v0.9.0**，令牌失效待重签 |
 | 自有服务器 `uw` / `ue.sbbz.tech` | — | **2026-11-28 已由用户删除**，不再作为部署或备份目标 |
 
@@ -183,6 +183,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2026-12-10 02:12 线上状态核对（v0.9.110，未改源码）**：直连探针 `/VERSION`=200 `0.9.110`、`/api/health`=`0.9.110 / database ok`、标题与 `sw.js` 均为 v0.9.110；GitHub Pages 同为 `0.9.110`。0.9.100–0.9.110 全随推送自动上线，README 旧写的 v0.9.99 已改正。详见 [线上状态核对 0.9.110](docs/20261210-0212-线上状态核对0.9.110-豆包.md)。
 
 **2026-12-10 00:40 账号与数据库回归补齐（v0.9.110，未改源码）**：`test:account-api` **125 通过 / 0 失败**；`test:account`（账号与云存档全流程）**1 passed**。待办 2「常规回归」五项至此全部通过：离线、静态预检、浏览器全量、全仓 lint、账号/云存档。详见 [账号与数据库回归补齐](docs/20261210-0040-账号与数据库回归补齐-豆包.md)。
 
