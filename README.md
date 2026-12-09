@@ -176,7 +176,7 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
                            # ↑ 只在允许跑数据库的环境里用；在本机上请用上面的 test:db:instabox
 ```
 
-> 说明：GitHub Actions 目前跑首屏预算硬门与静态迁移预检（`.github/workflows/first-screen-budget.yml`：push/PR 先 `npm ci` → `npm run build` → `check:static-preflight`，再跑首屏预算正向 + 负例、版本一致性）；`.github/workflows/precheck.yml` 的 `release` job 末尾已挂**自动发布正式站**：main push 且 `VERSION` 领先线上时执行 `release:deploy --go`，同版本跳过、线上领先拒绝、线上不可达跳过；发布用 `INSTABOX_API_KEY` Secret，SDK 在 CI 临时安装，不改运行时依赖。其余检查仍在本地执行，由推送前钩子强制。
+> 说明：GitHub Actions 目前跑首屏预算硬门与静态迁移预检（`.github/workflows/first-screen-budget.yml`：push/PR 先 `npm ci` → `npm run build` → `check:static-preflight`，再跑首屏预算正向 + 负例、版本一致性）；`.github/workflows/precheck.yml` 的 `release` job 末尾已挂**自动发布正式站**：main push 且 `VERSION` 领先线上时执行 `release:deploy --go`，同版本跳过、线上领先拒绝、线上不可达跳过；发布用 `INSTABOX_API_KEY` Secret，SDK 在 CI 临时安装，不改运行时依赖。**注意：线上 `/VERSION` 不可达（如箱子冷却）时这一步只打印 SKIP 并以成功退出，不排队补发；恢复后需要再触发一次 push 或 `workflow_dispatch`。**其余检查仍在本地执行，由推送前钩子强制。
 > 后四项检查需要本地服务器在 4187 端口：单独运行时先执行 `node test_server.js`；
 > 走总闸时脚本会代为启动并在结束后关闭。容器内若没有 Playwright 默认内核，可显式指定：
 > `PW_CHANNEL=none PW_EXECUTABLE_PATH=$HOME/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome`。
