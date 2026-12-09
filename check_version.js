@@ -63,6 +63,11 @@ else {
   else notes.push(`✓ index.html 静态资源参数: ${versioned.length} 处全部为 ${canonical}`);
 }
 
+// 3c) README.md 顶部「当前版本」必须与 VERSION 一致（此前长期停在 v0.9.99 没人发现）
+const readme = readText('README.md');
+const readmeMatch = readme.match(/当前版本：\*\*v([\d.]+)\*\*/);
+report('README.md 当前版本', readmeMatch ? readmeMatch[1] : '(未找到)', canonical);
+
 // 4) sw.js：Service Worker 缓存版本必须与 VERSION 同步（否则离线用户拿不到新资源）
 const sw = readText('sw.js');
 const swMatch = sw.match(/CACHE_VERSION\s*=\s*['"]neon-heart-v([\d.]+)['"]/);

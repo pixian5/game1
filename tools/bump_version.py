@@ -2,7 +2,7 @@
 # ===== 一键发版：版本号五处同步 =====
 # 用法：python3 tools/bump_version.py          # 0.0.1 递增（满十进一）
 #       python3 tools/bump_version.py 0.3.0    # 直接指定目标版本
-# 同步范围：VERSION / package.json / package-lock.json(2处) / index.html(标题+meta+全部?v=) / sw.js CACHE_VERSION
+# 同步范围：VERSION / package.json / package-lock.json(2处) / index.html(标题+meta+全部?v=) / README.md 当前版本 / sw.js CACHE_VERSION
 # 完成后自动跑 check:version 验证。
 import json
 import re
@@ -56,6 +56,11 @@ html = html.replace(f'?v={cur}', f'?v={new}')
 html = html.replace(f'· v{cur}<', f'· v{new}<')
 html = html.replace(f'content="v{cur}"', f'content="v{new}"')
 write('index.html', html)
+
+# 3b) README.md 顶部「当前版本」（check_version.js 会校验，漂移即失败）
+readme = read('README.md')
+readme = readme.replace(f'当前版本：**v{cur}**', f'当前版本：**v{new}**')
+write('README.md', readme)
 
 # 4) sw.js 缓存版本
 sw = read('sw.js')
