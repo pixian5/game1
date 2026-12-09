@@ -117,6 +117,7 @@
   let maintenanceChecking = false;
   let maintenanceUntil = 0;
   let maintenanceEtaTimer = null;
+  let maintenanceEtaProbed = false;
   let maintenanceTextCache = '';
   let maintenanceSrCache = '';
 
@@ -255,6 +256,11 @@
       const box = $('maintenance-notice');
       if(!box || box.hidden) return;
       renderMaintenanceText();
+      // v0.9.113：倒计时归零就立刻探一次，不必再等最长 60 秒的定时重试。
+      if(maintenanceUntil && !maintenanceEtaProbed && Date.now() >= maintenanceUntil){
+        maintenanceEtaProbed = true;
+        checkMaintenanceNotice();
+      }
     }, 1000);
   }
 
@@ -266,6 +272,7 @@
     maintenanceUntil = Number.isFinite(seconds) && seconds > 0
       ? Date.now() + seconds * 1000
       : 0;
+    maintenanceEtaProbed = false;
     maintenanceTextCache = '';
     maintenanceSrCache = '';
     // 先显示横幅再写读屏文案：live region 隐藏时的变更不会被播报。
@@ -290,6 +297,7 @@
       maintenanceEtaTimer = null;
     }
     maintenanceUntil = 0;
+    maintenanceEtaProbed = false;
     maintenanceTextCache = '';
     maintenanceSrCache = '';
     const count = $('maintenance-countdown');

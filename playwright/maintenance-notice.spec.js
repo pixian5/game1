@@ -165,3 +165,29 @@ test('320/390 宽与 200% 字号下横幅不横向溢出', async ({ page }) => {
     expect(overflow).toEqual([]);
   }
 });
+
+// v0.9.113：倒计时到点立刻重探，不必等最长 60 秒的定时重试。
+test('倒计时归零立即重探，恢复后马上收起', async ({ page }) => {
+  test.setTimeout(30000);
+  let healthCalls = 0;
+  await page.route('**/api/health', route => {
+    healthCalls += 1;
+    if(healthCalls === 1){
+      return route.fulfill({
+        status: 409,
+        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '3' },
+        body: JSON.stringify({ error: { code: 'machine_cooldown' } }),
+      });
+    }
+    return route.fulfill({
+      status: 200,
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({ service: 'neon-account', version: 'test' }),
+    });
+  });
+  await page.goto('/');
+  const notice = page.locator('#maintenance-notice');
+  await expect(notice).toBeVisible({ timeout: 10000 });
+  await expect(notice).toBeHidden({ timeout: 12000 });
+  expect(healthCalls).toBeGreaterThanOrEqual(2);
+});
