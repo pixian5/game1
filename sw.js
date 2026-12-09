@@ -6,7 +6,7 @@
  * 缓存版本号必须与根目录 VERSION 一致——check_version.js 会校验（CACHE_VERSION 行）。
  * 每次发版：VERSION +0.0.1 后同步修改这里的 CACHE_VERSION。
  */
-const CACHE_VERSION = 'neon-heart-v0.9.110';
+const CACHE_VERSION = 'neon-heart-v0.9.111';
 const CACHE_PREFIX = 'neon-heart-v';
 // 目标侧迁移窗口：只接管 0.9.86 及之后的旧 SW，避免把老版本 0.9.62 的升级路径也强制重载。
 const TARGET_SIDE_MIN = '0.9.86';
@@ -68,7 +68,7 @@ const PRECACHE = [
   './privacy-en.html',
   './manifest.json',
   './manifest-en.json',
-  './bundle.ca12234a.js',
+  './bundle.ac9af4ad.js',
   './chunks/life.js',
   './chunks/social.js',
   './chunks/gallery.js',
