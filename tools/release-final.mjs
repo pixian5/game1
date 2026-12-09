@@ -25,10 +25,18 @@ import crypto from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { verifyPreviousArtifact } from './previous-rollback-check.mjs';
+import { getSiteOrigin } from './site-origin.mjs'; // 站址唯一入口：SITE_ORIGIN > site.config.json
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();
-const DEFAULT_BASE = process.env.PROD_BASE || 'https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech';
+// 正式站地址：PROD_BASE 优先，否则读 site.config.json（不再写死 8081）
+let DEFAULT_BASE;
+try {
+  DEFAULT_BASE = process.env.PROD_BASE || getSiteOrigin();
+} catch (err) {
+  console.error(`\n✗ RELEASE READY FAIL: 无法确定正式站地址：${err.message}（可设 PROD_BASE，或检查 site.config.json）`);
+  process.exit(1);
+}
 const ROLLBACK_VERSION = '0.9.62';
 const ROLLBACK_PACKAGE = path.join(ROOT, 'release', ROLLBACK_VERSION, 'site.tar.gz');
 const MAX_BUFFER = 16 * 1024 * 1024;
