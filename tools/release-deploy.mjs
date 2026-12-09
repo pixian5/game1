@@ -18,6 +18,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { getSiteOrigin } from './site-origin.mjs'; // 站址唯一入口：SITE_ORIGIN > site.config.json
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();
@@ -26,7 +27,13 @@ const SNAPSHOT = path.join(ROOT, 'release', `snapshot-${VERSION}.zip`);
 const ROLLBACK_VERSION = '0.9.62';
 const ROLLBACK_PACKAGE = path.join(ROOT, 'release', ROLLBACK_VERSION, 'site.tar.gz');
 const BASELINE_MANIFEST = path.join(ROOT, 'test', 'fixtures', 'releases', ROLLBACK_VERSION, 'files.json');
-const DEFAULT_BASE = process.env.PROD_BASE || 'https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech';
+// 正式站地址：PROD_BASE 优先，否则读 site.config.json（不再写死 8081）
+let DEFAULT_BASE;
+try {
+  DEFAULT_BASE = process.env.PROD_BASE || getSiteOrigin();
+} catch (err) {
+  fail(`无法确定正式站地址：${err.message}（可设 PROD_BASE，或检查 site.config.json）`);
+}
 
 // 发布判定阈值：新增白名单、删除白名单、单文件上限、总字节增幅上限。
 const SINGLE_FILE_LIMIT = 500 * 1024;
