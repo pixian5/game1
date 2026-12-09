@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
+**2026-12-09 18:55 ending-paths 生成幂等（v0.9.109）**：`tools/ending_paths.mjs` 改为 `writeIfChanged` 写入，`docs/ending-paths.md` 与 `qa-shots/ending-paths/summary.json` 内容未变即跳过落盘，预检/回归不再因刷新时间戳弄脏工作区。连跑两次验证均跳过、人工改坏后能正常重写。详见 [ending-paths 生成幂等](docs/20261209-1855-ending-paths生成幂等-豆包.md)。
+
 **2026-12-09 18:35 常规回归基线 PASS（v0.9.108，未改源码）**：给 0.9.99 之后的 9 个工具/站址改动补离线回归。`npm run verify:offline` 退出码 0、全绿（23 个离线子套件，47 条 PASS 断言，含 keepalive、release 自动回滚/回滚切换、previous-rollback 负例）；`npm run check:static-preflight` 通过（7 个头一致、404 body 1349B、`SITE_ORIGIN` 与 `VERSION` 正确）。未跑 Playwright 全量与 DB 测试。报告见 [常规回归基线 0.9.108](docs/20261209-1835-常规回归基线0.9.108-豆包.md)。
 
 **2026-12-09 18:20 遗留脚本站址解耦 · 待办 1 结项 PASS（v0.9.108，未发布）**：`tools/sw-switch-0958.mjs` 与 `tools/deploy-0957.cjs` 删除 8081 字面量——前者改 `PUBLIC_BASE` > `tools/site-origin.mjs`，后者因 CJS 用 `execFileSync` 调该 CLI 取址；失败均带提示退出。`:8081` 字面量至此在 `tools/`、`scripts/`、`server/` 全部清零，站址唯一来源为 `site.config.json`（`SITE_ORIGIN`/`PROD_BASE`/`PUBLIC_BASE` 可覆盖）。验证：两文件 `node --check` 通过；`SITE_ORIGIN=https://probe.invalid` 下 CJS 链路输出 probe，默认输出与配置一致。**未部署、未改域名**。报告见 [遗留脚本站址解耦与待办1结项](docs/20261209-1820-遗留脚本站址解耦与待办1结项-豆包.md)。

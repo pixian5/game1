@@ -339,8 +339,21 @@ for(const [idx, r] of rows.entries()){
   lines.push('');
 }
 
+// 幂等写入：正文没变就不重写文件，避免每次重跑都刷新时间戳弄脏工作区
+function writeIfChanged(file, next, volatileRe){
+  let prev = '';
+  try { prev = fs.readFileSync(file, 'utf8'); } catch { prev = ''; }
+  const norm = s => s.replace(volatileRe, '<VOLATILE>');
+  if(prev && norm(prev) === norm(next)){
+    console.log(`[结局路径] ${path.relative(ROOT, file)} 无变化，跳过写入`);
+    return false;
+  }
+  fs.writeFileSync(file, next);
+  return true;
+}
+
 fs.mkdirSync(path.dirname(OUT_MD), { recursive: true });
-fs.writeFileSync(OUT_MD, lines.join('\n') + '\n');
+writeIfChanged(OUT_MD, lines.join('\n') + '\n', /^- 生成时间：.*$/m);
 fs.mkdirSync(path.dirname(OUT_JSON), { recursive: true });
 const summary = {
   generatedAt: new Date().toISOString(),
@@ -353,7 +366,7 @@ const summary = {
   brokenRows,
   rows,
 };
-fs.writeFileSync(OUT_JSON, JSON.stringify(summary, null, 2));
+writeIfChanged(OUT_JSON, JSON.stringify(summary, null, 2), /"generatedAt": "[^"]*"/);
 
 console.log(`[结局路径] ${ALL_ENDINGS.length} 个结局；可达 ${pathCount} 条；断链 ${brokenRows.length} 条${brokenRows.length ? '（' + brokenRows.map(r => r.ending).join(', ') + '）' : ''}`);
 if(brokenRows.length){
