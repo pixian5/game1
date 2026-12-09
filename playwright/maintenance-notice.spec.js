@@ -54,6 +54,25 @@ test('409 仅 message 里的 ISO 时间也能算出恢复时间', async ({ page 
   await expect(page.locator('#maintenance-text')).toContainText('约 2 分钟后');
 });
 
+test('409 retryAfterSeconds 为带单位字符串也能算出恢复时间', async ({ page }) => {
+  await mockHealth(page, 409, 0, {
+    error: { code: 'machine_cooldown', retryAfterSeconds: '2m' },
+  });
+  await page.goto('/');
+  await expect(page.locator('#maintenance-notice')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('#maintenance-text')).toContainText('约 2 分钟后');
+});
+
+test('409 message 用 +00:00 偏移与 at 措辞也能算出恢复时间', async ({ page }) => {
+  const until = new Date(Date.now() + 120000).toISOString().replace('Z', '+00:00');
+  await mockHealth(page, 409, 0, {
+    error: { code: 'machine_cooldown', message: `box is cooling down, can wake again at ${until}` },
+  });
+  await page.goto('/');
+  await expect(page.locator('#maintenance-notice')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('#maintenance-text')).toContainText('约 2 分钟后');
+});
+
 test('503 维护时也显示提示', async ({ page }) => {
   await mockHealth(page, 503, 0);
   await page.goto('/');

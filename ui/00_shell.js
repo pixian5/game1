@@ -121,29 +121,39 @@
 
   // v0.9.98：平台真实 409 只在 JSON 的 retryAfterSeconds / message 里给恢复时间，
   // HTTP Retry-After 头不一定存在。三种来源都解析，避免横幅只剩“维护中”没有时间。
-  function maintenanceSecondsFromRetryAfter(value){
+  // v0.9.111：字段格式不保证只有纯数字，兼容「300s / 5m / 5 分钟」这类带单位字符串。
+  function maintenanceSecondsFromValue(value){
     const raw = String(value == null ? '' : value).trim();
     if(!raw) return 0;
-    if(/^\d+$/.test(raw)){
-      const n = Number(raw);
-      return Number.isFinite(n) && n > 0 ? n : 0;
+    const unit = raw.match(/^(\d+(?:\.\d+)?)\s*(s|sec|secs|second|seconds|\u79d2|m|min|mins|minute|minutes|\u5206|\u5206\u949f)?$/i);
+    if(unit){
+      const n = Number(unit[1]);
+      if(!Number.isFinite(n) || n <= 0) return 0;
+      const u = String(unit[2] || 's').toLowerCase();
+      const isMinute = u === 'm' || u.startsWith('min') || u === '\u5206' || u === '\u5206\u949f';
+      return Math.round(n * (isMinute ? 60 : 1));
     }
     const at = Date.parse(raw);
     if(Number.isFinite(at)) return Math.max(0, Math.round((at - Date.now()) / 1000));
     return 0;
   }
 
+  function maintenanceSecondsFromRetryAfter(value){
+    return maintenanceSecondsFromValue(value);
+  }
+
   function maintenanceSecondsFromPayload(payload){
     const roots = [payload, payload && payload.error].filter(Boolean);
     for(const item of roots){
       for(const key of ['retryAfterSeconds', 'retry_after_seconds', 'retryAfter', 'retry_after']){
-        const n = Number(item[key]);
-        if(Number.isFinite(n) && n > 0) return Math.round(n);
+        const fromKey = maintenanceSecondsFromValue(item[key]);
+        if(fromKey > 0) return fromKey;
       }
+      // message 里的时间不限动词（until / at / resumes…），带 Z 或 +08:00 偏移都能认。
       const msg = String(item.message == null ? '' : item.message);
-      const iso = msg.match(/until\s+(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)/i);
+      const iso = msg.match(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/);
       if(iso){
-        const at = Date.parse(iso[1]);
+        const at = Date.parse(iso[0]);
         if(Number.isFinite(at)) return Math.max(0, Math.round((at - Date.now()) / 1000));
       }
     }
