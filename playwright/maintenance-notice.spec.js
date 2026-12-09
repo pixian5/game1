@@ -25,7 +25,7 @@ test('409 冷却时显示维护提示，且带预计恢复与剩余分钟', asyn
   await expect(page.locator('#maintenance-text')).toContainText('云端维护中');
   await expect(page.locator('#maintenance-text')).toContainText('本地存档可正常游玩');
   await expect(page.locator('#maintenance-text')).toContainText('预计');
-  await expect(page.locator('#maintenance-text')).toContainText('约 2 分钟后');
+  await expect(page.locator('#maintenance-text-sr')).toContainText('约 2 分钟后');
   const status = page.locator('#maintenance-status');
   await expect(status).toBeVisible();
   await expect(status).toHaveAttribute('href', 'https://status.instabox.sh');
@@ -40,7 +40,7 @@ test('409 仅 JSON retryAfterSeconds 也能算出恢复时间', async ({ page })
   await page.goto('/');
   await expect(page.locator('#maintenance-notice')).toBeVisible({ timeout: 10000 });
   await expect(page.locator('#maintenance-text')).toContainText('预计');
-  await expect(page.locator('#maintenance-text')).toContainText('约 2 分钟后');
+  await expect(page.locator('#maintenance-text-sr')).toContainText('约 2 分钟后');
 });
 
 test('409 仅 message 里的 ISO 时间也能算出恢复时间', async ({ page }) => {
@@ -51,7 +51,7 @@ test('409 仅 message 里的 ISO 时间也能算出恢复时间', async ({ page 
   await page.goto('/');
   await expect(page.locator('#maintenance-notice')).toBeVisible({ timeout: 10000 });
   await expect(page.locator('#maintenance-text')).toContainText('预计');
-  await expect(page.locator('#maintenance-text')).toContainText('约 2 分钟后');
+  await expect(page.locator('#maintenance-text-sr')).toContainText('约 2 分钟后');
 });
 
 test('409 retryAfterSeconds 为带单位字符串也能算出恢复时间', async ({ page }) => {
@@ -60,7 +60,7 @@ test('409 retryAfterSeconds 为带单位字符串也能算出恢复时间', asyn
   });
   await page.goto('/');
   await expect(page.locator('#maintenance-notice')).toBeVisible({ timeout: 10000 });
-  await expect(page.locator('#maintenance-text')).toContainText('约 2 分钟后');
+  await expect(page.locator('#maintenance-text-sr')).toContainText('约 2 分钟后');
 });
 
 test('409 message 用 +00:00 偏移与 at 措辞也能算出恢复时间', async ({ page }) => {
@@ -70,7 +70,7 @@ test('409 message 用 +00:00 偏移与 at 措辞也能算出恢复时间', async
   });
   await page.goto('/');
   await expect(page.locator('#maintenance-notice')).toBeVisible({ timeout: 10000 });
-  await expect(page.locator('#maintenance-text')).toContainText('约 2 分钟后');
+  await expect(page.locator('#maintenance-text-sr')).toContainText('约 2 分钟后');
 });
 
 test('503 维护时也显示提示', async ({ page }) => {
@@ -110,5 +110,58 @@ test('英文模式下恢复时间与状态链接均为英文', async ({ page }) 
   await expect(page.locator('#maintenance-notice')).toBeVisible({ timeout: 10000 });
   await expect(page.locator('#maintenance-status')).toHaveText('Status');
   await expect(page.locator('#maintenance-text')).toContainText('Expected back at');
-  await expect(page.locator('#maintenance-text')).toContainText('in ~2 min');
+  await expect(page.locator('#maintenance-text-sr')).toContainText('in ~2 min');
+});
+
+// v0.9.112：秒级倒计时可见，但读屏文案保持分钟级——避免 aria-live 每秒打断。
+test('倒计时按秒递减，读屏文案不跟着每秒变', async ({ page }) => {
+  test.setTimeout(30000);
+  await mockHealth(page, 409, 125);
+  await page.goto('/');
+  const count = page.locator('#maintenance-countdown');
+  await expect(count).toBeVisible({ timeout: 10000 });
+  await expect(count).toHaveAttribute('aria-hidden', 'true');
+  const first = (await count.textContent()).trim();
+  expect(first).toMatch(/^\d{1,2}:\d{2}$/);
+  const sr = page.locator('#maintenance-text-sr');
+  await expect(sr).toHaveAttribute('role', 'status');
+  await expect(sr).toHaveAttribute('aria-live', 'polite');
+  const srFirst = (await sr.textContent()).trim();
+  await page.waitForTimeout(1600);
+  expect((await count.textContent()).trim()).not.toBe(first);
+  expect((await sr.textContent()).trim()).toBe(srFirst);
+});
+
+// 需要验收的尺寸：390px、320px、200% 字号，横幅不能横向溢出。
+test('320/390 宽与 200% 字号下横幅不横向溢出', async ({ page }) => {
+  test.setTimeout(60000);
+  for(const width of [390, 320]){
+    await page.setViewportSize({ width, height: 720 });
+    await mockHealth(page, 409, 3600);
+    await page.goto('/');
+    await expect(page.locator('#maintenance-notice')).toBeVisible({ timeout: 10000 });
+    await page.evaluate(() => {
+      const root = document.getElementById('maintenance-notice');
+      const items = [];
+      for(const el of [root, ...root.querySelectorAll('*')]){
+        const size = parseFloat(getComputedStyle(el).fontSize);
+        if(Number.isFinite(size) && size > 0) items.push([el, size]);
+      }
+      for(const [el, size] of items) el.style.fontSize = (size * 2) + 'px';
+    });
+    await page.waitForTimeout(200);
+    const overflow = await page.evaluate(() => {
+      const notice = document.getElementById('maintenance-notice');
+      const rect = notice.getBoundingClientRect();
+      const issues = [];
+      if(rect.left < -1 || rect.right > window.innerWidth + 1) issues.push(`横幅越界 ${rect.left}..${rect.right}/${window.innerWidth}`);
+      if(document.documentElement.scrollWidth > window.innerWidth + 1) issues.push(`页面横向溢出 ${document.documentElement.scrollWidth}/${window.innerWidth}`);
+      for(const child of notice.querySelectorAll('*')){
+        const r = child.getBoundingClientRect();
+        if(r.width > 0 && (r.right > window.innerWidth + 1 || r.left < -1)) issues.push(`${child.id || child.className} 越界 ${r.left}..${r.right}`);
+      }
+      return issues;
+    });
+    expect(overflow).toEqual([]);
+  }
 });

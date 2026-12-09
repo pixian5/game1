@@ -71,6 +71,19 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
   backdrop-filter:blur(10px);
 }
 #maintenance-notice .mn-text{flex:1;min-width:0;}
+/* v0.9.112：秒级倒计时徽标；数字等宽，读屏不读（由 #maintenance-text-sr 负责播报） */
+#maintenance-notice .mn-count{
+  flex:0 0 auto;padding:1px 7px;border-radius:999px;
+  border:1px solid rgba(255,209,228,.45);background:rgba(255,255,255,.1);
+  color:#fff;font-size:11px;line-height:1.5;letter-spacing:.02em;
+  font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+#maintenance-notice .mn-count[hidden]{display:none;}
+/* 仅供读屏的文本；视觉上不占位 */
+.sr-only{
+  position:absolute;width:1px;height:1px;padding:0;margin:-1px;
+  overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;
+}
 /* v0.9.97：平台状态外链；独立状态页在箱子外，维护时仍可打开 */
 #maintenance-notice .mn-status{
   flex:0 0 auto;color:#ffd1e4;font-size:12px;line-height:1.2;

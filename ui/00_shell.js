@@ -118,6 +118,7 @@
   let maintenanceUntil = 0;
   let maintenanceEtaTimer = null;
   let maintenanceTextCache = '';
+  let maintenanceSrCache = '';
 
   // v0.9.98：平台真实 409 只在 JSON 的 retryAfterSeconds / message 里给恢复时间，
   // HTTP Retry-After 头不一定存在。三种来源都解析，避免横幅只剩“维护中”没有时间。
@@ -187,7 +188,26 @@
     return window.t('约 {n} 分钟后', {n: minutes});
   }
 
+  // v0.9.112：秒级倒计时。数字走 tabular-nums，超过一小时自动变成 h:mm:ss。
+  function formatMaintenanceCountdown(ts){
+    const total = Math.max(0, Math.ceil((ts - Date.now()) / 1000));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    const mm = String(m).padStart(2, '0');
+    const ss = String(s).padStart(2, '0');
+    return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+  }
+
+  // 可见文案不写“约 N 分钟”，留给旁边的秒级倒计时；读屏文案仍带分钟级剩余时间。
   function buildMaintenanceText(){
+    if(!maintenanceUntil) return window.t('云端维护中，本地存档可正常游玩');
+    const time = formatMaintenanceClock(maintenanceUntil);
+    const when = window.t('预计 {time} 恢复', {time});
+    return window.t('云端维护中，{when}；本地存档可正常游玩', {when});
+  }
+
+  function buildMaintenanceAccessibleText(){
     if(!maintenanceUntil) return window.t('云端维护中，本地存档可正常游玩');
     const time = formatMaintenanceClock(maintenanceUntil);
     const remaining = formatMaintenanceRemaining(maintenanceUntil);
@@ -199,21 +219,43 @@
 
   function renderMaintenanceText(){
     const text = $('maintenance-text');
-    if(!text) return;
-    const msg = buildMaintenanceText();
-    if(msg !== maintenanceTextCache){
-      text.textContent = msg;
-      maintenanceTextCache = msg;
+    if(text){
+      const msg = buildMaintenanceText();
+      if(msg !== maintenanceTextCache){
+        text.textContent = msg;
+        maintenanceTextCache = msg;
+      }
+    }
+    const count = $('maintenance-countdown');
+    if(count){
+      const left = maintenanceUntil ? formatMaintenanceCountdown(maintenanceUntil) : '';
+      if(!left){
+        count.hidden = true;
+        count.textContent = '';
+      } else {
+        count.hidden = false;
+        if(count.textContent !== left) count.textContent = left;
+      }
+    }
+    const sr = $('maintenance-text-sr');
+    if(sr){
+      const msg = buildMaintenanceAccessibleText();
+      // 分钟级文案多数秒不变，命中缓存就不动 DOM，读屏不会被每秒打断。
+      if(msg !== maintenanceSrCache){
+        sr.textContent = msg;
+        maintenanceSrCache = msg;
+      }
     }
   }
 
   function startMaintenanceEtaTicker(){
     if(maintenanceEtaTimer) return;
+    // 秒级倒计时需要每秒刷新；只在横幅可见时更新，收起后立即停。
     maintenanceEtaTimer = setInterval(()=>{
       const box = $('maintenance-notice');
       if(!box || box.hidden) return;
       renderMaintenanceText();
-    }, 20000);
+    }, 1000);
   }
 
   function showMaintenanceNotice(retryAfter){
@@ -225,8 +267,10 @@
       ? Date.now() + seconds * 1000
       : 0;
     maintenanceTextCache = '';
-    renderMaintenanceText();
+    maintenanceSrCache = '';
+    // 先显示横幅再写读屏文案：live region 隐藏时的变更不会被播报。
     box.hidden = false;
+    renderMaintenanceText();
     startMaintenanceEtaTicker();
     if(!maintenanceTimer){
       // 维护期间每分钟重试一次；恢复后自动收起，不需要玩家刷新页面。
@@ -247,6 +291,9 @@
     }
     maintenanceUntil = 0;
     maintenanceTextCache = '';
+    maintenanceSrCache = '';
+    const count = $('maintenance-countdown');
+    if(count){ count.hidden = true; count.textContent = ''; }
   }
 
   async function checkMaintenanceNotice(){
