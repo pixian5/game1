@@ -39,15 +39,26 @@ function gitShortCommit() {
   return result.status === 0 ? result.stdout.trim() : 'unknown';
 }
 
-// 站点绝对地址唯一入口：SITE_ORIGIN 环境变量；未设置时回退当前 Instabox 入口。
-// 迁移到正式域名时不需要改 index.html / robots.txt / sitemap.xml：
-//   SITE_ORIGIN=https://neon.sbbz.tech npm run build
+// 站点绝对地址唯一入口：SITE_ORIGIN 环境变量 > 根目录 site.config.json 的 origin。
+// 迁移到正式域名时不需要改 index.html / robots.txt / sitemap.xml，也不需要改构建脚本：
+//   只改 site.config.json 一处；临时覆盖用 SITE_ORIGIN=https://neon.sbbz.tech npm run build
 // 源码里只保留 __SITE_ORIGIN__ 占位符，构建后必须全部被替换。
-const DEFAULT_SITE_ORIGIN = 'https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech';
+const SITE_CONFIG_PATH = path.join(ROOT, 'site.config.json');
+function loadConfiguredOrigin() {
+  let config;
+  try {
+    config = JSON.parse(fs.readFileSync(SITE_CONFIG_PATH, 'utf8'));
+  } catch (err) {
+    throw new Error(`读取 site.config.json 失败：${err.message}`);
+  }
+  const origin = config && typeof config.origin === 'string' ? config.origin.trim() : '';
+  if (!origin) throw new Error('site.config.json 缺少 origin 字段');
+  return origin;
+}
 function resolveSiteOrigin(raw) {
   let url;
   try {
-    url = new URL(String(raw || '').trim() || DEFAULT_SITE_ORIGIN);
+    url = new URL(String(raw || '').trim() || loadConfiguredOrigin());
   } catch (_) {
     throw new Error(`SITE_ORIGIN 不是合法 URL：${raw}`);
   }

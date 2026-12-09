@@ -1,0 +1,4 @@
+{
+  "origin": "https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech",
+  "note": "站点绝对地址唯一来源：构建时 SITE_ORIGIN 环境变量优先，未设置则读本文件。换域名只改 origin 一处，index.html / robots.txt / sitemap.xml 均无需改动。"
+}
