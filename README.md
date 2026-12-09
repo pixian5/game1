@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
+**2026-12-09 17:25 release-chain 站址解耦 PASS（v0.9.105，未发布）**：`tools/release-chain.mjs` 删除写死的 8081 `DEFAULT_BASE`，改为 `PROD_BASE` > `tools/site-origin.mjs`（`SITE_ORIGIN` > `site.config.json`）并补尾斜杠；解析失败明确报错退出 2，六步流程与 `--base`/`--preview`/`--rollback` 语义不变。验证：`SITE_ORIGIN=https://probe.invalid ... --rollback 0.9.104 --dry` 输出 target `https://probe.invalid/`、`touches-online n`，随后在 Instabox SDK wake 处报箱子冷却（环境问题，未写线上）。**未部署、未改域名**。报告见 [release-chain 站址解耦](docs/20261209-1725-release-chain站址解耦-豆包.md)。
+
 **2026-12-09 17:10 回滚脚本站址解耦 PASS（v0.9.104，未发布）**：接续 0.9.102/0.9.103 的监控脚本收敛，本轮处理最后一个 shell 脚本 `scripts/rollback-online.sh`：删除写死的 8081 默认 BASE，仅在 `--env prod` 路径下、未显式传 `--base`/`PROD_BASE` 时调用 `tools/site-origin.mjs` 解析站址（`SITE_ORIGIN` > `site.config.json`），失败 exit 64；预览路径原样转交 `rollback-online.mjs`，不受影响。验证：`bash -x` 追踪确认 BASE 由配置解析并补尾斜杠后传给 `release-chain --dry`；prod dry 实跑在 release-chain 内部因 Instabox SDK wake 报错中止（rc=2，未写线上），属箱子冷却环境问题。**未部署、未改域名**。报告见 [回滚脚本站址解耦](docs/20261209-1710-回滚脚本站址解耦-豆包.md)。
 
 **2026-12-09 15:08 探针与冒烟工具域名收敛 PASS（v0.9.101，未发布）**：新增 `tools/site-origin.mjs` 作为脚本侧唯一取值入口（`SITE_ORIGIN` 环境变量 > `site.config.json`，兼作 CLI 输出 origin）；`release-drift`、`public-probe-0957`、`perf-public-cold`、`perf-public-0958`、`perf-4g-public`、`errors_tail`、`online-smoke` 七个只读工具删除 8081 字面量并改用该入口，原环境变量覆盖保留。验证：配置文件与 `SITE_ORIGIN` 两种取值均正确；8 文件 `node --check`、eslint 全过、目标文件 8081 残留 0；`errors_tail --limit 1` 真实拉取成功（表头显示线上入口与 `v=0.9.100`）、`online-smoke --help` 正常；`check:version` 8 项、`check-sw-version`、构建、`check:static-preflight` 26 项全过，`dist/VERSION=0.9.101`。**未部署、未改域名**。报告见 [探针与冒烟工具域名收敛](docs/20261209-1508-探针与冒烟工具域名收敛-豆包.md)。
@@ -459,7 +461,6 @@ v0.9.55（0.9.54 上线 + 图鉴未解锁提示 + 三条性能硬门）：0.9.54
 v0.9.54（0.9.53 上线 + 320 三次量化 + 冷启/热读 P95）：0.9.53 已部署，线上 **0.9.53**（备份 395,295B、六文件远程与公网 md5/字节均 6/6、SW `neon-heart-v0.9.53`、health 0.9.53/database ok）。0.9.53 证据链：双推 commit **bc342b7**（GitHub/GitCode 一致）、`gate:full` **9/9**、三视口问题 **0**。320×568 用 17 张全解锁图鉴三次测量：图鉴 maxScroll **1240→800px（-35.48%）**、统计 **211→0px（-100%）**、两页合计 **1451→800px（-44.87%）**；首屏完整可见图鉴 **4** 张、统计 **5** 张。冷启读档 3 轮 ×10 个全新上下文，P95 最差 **251.5ms**（≤800ms）、30 样本合并 P95 **189.4ms**；热读 3 轮 ×100 次 P95 最差 **1.70ms**；0.9.52 同口径 255.8ms / 1.6ms，无回退。0.9.54 已 bump/build、`verify:offline` 通过、`gate:full` **9/9**，已提交并双推；并已在 0.9.55 轮次部署，线上 **0.9.54**（备份 396,537B、公网六文件 md5 6/6、首页 37,550B）。
 
 v0.9.53（0.9.52 上线 + 320 紧凑图鉴 + 存档 P95）：0.9.52 已部署，线上 **0.9.52**（备份 395,297B、六文件 md5 6/6、SW `neon-heart-v0.9.52`、公网六文件 md5 6/6、health 0.9.52/database ok）。320×568 下图鉴/统计改为紧凑卡片：图鉴首屏完整可见 **4** 张、最大滚动 **1044→667px（-36.1%）**；统计 **5** 张、**206→0px（-100%）**；390/768 与 0.9.52 完全一致，三视口问题 **0**。存档/读档 P95（3 轮 ×100 次）最差 **写 2.8ms / 读 2.7ms**，低于 800ms。0.9.53 `verify:offline` 通过、`gate:full` **9/9**，已提交并双推 GitCode/GitHub；0.9.53 随后在 0.9.54 轮次上线。
-
 
 v0.9.52（solo_hidden 纳入 17 条断言 + 三视口截图）：0.9.51 已部署，线上 **0.9.51**（备份 395,292B、六文件 md5 6/6、SW `neon-heart-v0.9.51`、公网六文件 md5 6/6）。`test_ending_assertions.js` 扩到 **17/17**，新增 `solo_hidden`：使用文档列出的 10 件真实收集品，逐件校验存在、不重复、恰好 10 件，再核对 computeEnding/triggerEnding/图鉴。图鉴与统计在 320×568、390×844、768×1024 各截 1 张，共 6 张；横向溢出、头部遮挡、卡片溢出、角标文字重叠、脚本错误均为 **0**，视口问题 **0 项**。`verify:offline` 通过；0.9.52 `gate:full` **9/9**；0.9.52 随后在 0.9.53 轮次上线。
 
@@ -844,7 +845,7 @@ v0.9.10：账号服务「一个畸形请求即崩溃」缺陷修复。v0.9.9：�
 
 ## 下一步待实现
 
-- **8081 硬编码收尾（0.9.104 起）**：构建入口、7 个只读工具（drift/probe/perf×3/errors/smoke）与三个 shell 脚本（`live-monitor.sh`、`post-release-watch.sh`、`rollback-online.sh`）已全部收敛到 `site.config.json` / `tools/site-origin.mjs`；剩余发布链路（`release-chain`、`release-deploy`、`release-final`、`sw-switch`、`deploy-0957.cjs`、`rollback-online.mjs`）待迁移，之后评估 robots/sitemap 是否需要在服务端按 Host 动态注入。域名切换仍按 [交接文档](docs/HANDOFF.md) 四条硬证据搁置。
+- **8081 硬编码收尾（0.9.105 起）**：构建入口、7 个只读工具（drift/probe/perf×3/errors/smoke）、`tools/release-chain.mjs` 与三个 shell 脚本（`live-monitor.sh`、`post-release-watch.sh`、`rollback-online.sh`）已全部收敛到 `site.config.json` / `tools/site-origin.mjs`；剩余发布链路（`release-deploy`、`release-final`、`sw-switch`、`deploy-0957.cjs`、`rollback-online.mjs`）待迁移，之后评估 robots/sitemap 是否需要在服务端按 Host 动态注入。域名切换仍按 [交接文档](docs/HANDOFF.md) 四条硬证据搁置。
 - **0.9.53 上线决策**：本地 0.9.53 已过 `gate:full` 9/9，线上仍是 0.9.52；本轮按用户要求只部署 0.9.52。若要上线 0.9.53，必须带新 `bundle.js` 与 `sw.js`，按六文件清单部署并做公网 md5 验收。
 - **320 真机复测**：当前 320 数据来自无头 Chromium；在真实窄屏手机上复测首屏卡片数、展开态和 200% 字号，确认按钮不遮挡标题、展开后无横向溢出。
 - **读档 P95 真机复测**：当前 2.7ms 为 VM 无头环境、清缓存后的 localStorage 解析；建议在低端真机上用同一口径复测，保留 3 轮 ×100 次样本。

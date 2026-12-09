@@ -25,12 +25,19 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { getSiteOrigin } from './site-origin.mjs'; // 站址唯一入口：SITE_ORIGIN > site.config.json
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();
 const DIST = path.join(ROOT, 'dist');
 const REMOTE = '/data/neon-heart';
-const DEFAULT_BASE = process.env.PROD_BASE || 'https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/';
+// 正式站地址：PROD_BASE 优先，否则读 site.config.json（不再写死 8081）
+let DEFAULT_BASE;
+try {
+  DEFAULT_BASE = process.env.PROD_BASE || `${getSiteOrigin()}/`;
+} catch (err) {
+  die(`无法确定正式站地址：${err.message}（可设 PROD_BASE，或检查 site.config.json）`);
+}
 const DEFAULT_PREVIEW = process.env.PREVIEW_BASE || 'https://pixian5.github.io/game1/';
 const BOX = process.env.INSTABOX_BOX || 'm_agqxoy6u363jxgfufg2onqxbm4';
 const SDK_PATH = process.env.INSTABOX_SDK || '/home/user/instabox-cli/node_modules/@insforge/instabox-sdk';
