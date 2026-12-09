@@ -13,7 +13,7 @@ GO="0"
 DRY="0"
 FORCE="0"
 TARGET="0.9.62"
-BASE="${PROD_BASE:-https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/}"
+BASE="${PROD_BASE:-}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -59,6 +59,14 @@ fi
 
 if [[ "$ENV_NAME" != "prod" ]]; then
   exec node "$ROOT/scripts/rollback-online.mjs" "${ORIG_ARGS[@]}"
+fi
+
+# 未显式指定时，从站点唯一配置解析（SITE_ORIGIN 环境变量 > site.config.json），不再写死 8081。
+if [[ -z "$BASE" ]]; then
+  if ! BASE="$(node "$ROOT/tools/site-origin.mjs" 2>/dev/null)" || [[ -z "$BASE" ]]; then
+    echo "无法解析站点地址：请用 --base/PROD_BASE 指定，或检查 site.config.json" >&2
+    exit 64
+  fi
 fi
 
 [[ "$BASE" == */ ]] || BASE="$BASE/"
