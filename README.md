@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
+**2026-12-09 19:25 浏览器全量回归基线（v0.9.109，未改源码）**：`npm run test:browser` 跑完 15.8 分钟，158 passed / 2 failed / 1 skipped。失败集中在 `sw-update.spec.js` 两条 0.9.48 用例，已定位为 0.9.87 在 load 分支加 `markCheck()` 消费了每小时配额，用例未同步；可稳定复现，非抖动。详见 [浏览器全量回归基线](docs/20261209-1925-浏览器全量回归基线0.9.109-豆包.md)。
+
 **2026-12-09 18:55 ending-paths 生成幂等（v0.9.109）**：`tools/ending_paths.mjs` 改为 `writeIfChanged` 写入，`docs/ending-paths.md` 与 `qa-shots/ending-paths/summary.json` 内容未变即跳过落盘，预检/回归不再因刷新时间戳弄脏工作区。连跑两次验证均跳过、人工改坏后能正常重写。详见 [ending-paths 生成幂等](docs/20261209-1855-ending-paths生成幂等-豆包.md)。
 
 **2026-12-09 18:35 常规回归基线 PASS（v0.9.108，未改源码）**：给 0.9.99 之后的 9 个工具/站址改动补离线回归。`npm run verify:offline` 退出码 0、全绿（23 个离线子套件，47 条 PASS 断言，含 keepalive、release 自动回滚/回滚切换、previous-rollback 负例）；`npm run check:static-preflight` 通过（7 个头一致、404 body 1349B、`SITE_ORIGIN` 与 `VERSION` 正确）。未跑 Playwright 全量与 DB 测试。报告见 [常规回归基线 0.9.108](docs/20261209-1835-常规回归基线0.9.108-豆包.md)。
