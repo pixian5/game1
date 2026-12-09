@@ -122,6 +122,20 @@
     inspectWaiting(swRegistration);
     return true;
   };
+  // 本机/Playwright 专用：清空「每小时一次」节流戳，便于验证 resume 检查。
+  // 只监听 localhost / 127.0.0.1，线上不挂这个钩子。
+  const isLocalDev = typeof location !== 'undefined'
+    && (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+  if(isLocalDev){
+    window.__neonSwTest = {
+      resetThrottle(){
+        lastUpdateCheckAt = 0;
+        try { sessionStorage.removeItem(LAST_CHECK_KEY); } catch(_) {}
+      },
+      state(){ return { lastUpdateCheckAt, updatePrompted }; },
+    };
+  }
+
   const watchRegistration = reg => {
     swRegistration = reg;
     lastUpdateCheckAt = readLastCheck();

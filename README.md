@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
+**2026-12-09 19:50 SW 更新提示用例修复（v0.9.110）**：`pwa.js` 增 localhost 测试钩子 `__neonSwTest.resetThrottle()`（线上不挂），`sw-update.spec.js` 在 load 那次 update 落地后清零节流与计数，复现「过了一小时再 resume」。该 spec 3 passed；生产「每小时只查一次」语义不变。详见 [SW 更新提示用例修复](docs/20261209-1950-sw更新提示用例修复-豆包.md)。
+
 **2026-12-09 19:25 浏览器全量回归基线（v0.9.109，未改源码）**：`npm run test:browser` 跑完 15.8 分钟，158 passed / 2 failed / 1 skipped。失败集中在 `sw-update.spec.js` 两条 0.9.48 用例，已定位为 0.9.87 在 load 分支加 `markCheck()` 消费了每小时配额，用例未同步；可稳定复现，非抖动。详见 [浏览器全量回归基线](docs/20261209-1925-浏览器全量回归基线0.9.109-豆包.md)。
 
 **2026-12-09 18:55 ending-paths 生成幂等（v0.9.109）**：`tools/ending_paths.mjs` 改为 `writeIfChanged` 写入，`docs/ending-paths.md` 与 `qa-shots/ending-paths/summary.json` 内容未变即跳过落盘，预检/回归不再因刷新时间戳弄脏工作区。连跑两次验证均跳过、人工改坏后能正常重写。详见 [ending-paths 生成幂等](docs/20261209-1855-ending-paths生成幂等-豆包.md)。

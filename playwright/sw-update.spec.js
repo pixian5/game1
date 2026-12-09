@@ -52,6 +52,13 @@ test.describe('SW 更新提示（v0.9.48）', () => {
     });
     await page.goto('/');
     await page.waitForFunction(() => window.__swRegistered === true && !!window.__fakeSwRegistration);
+    // load 分支自己会 update 一次并写下节流戳（v0.9.87 起），先等它落地，
+    // 再把计数与节流清零，模拟「距上次检查已过一小时」的 resume 场景。
+    await page.waitForFunction(() => window.__swUpdateCalls >= 1);
+    await page.evaluate(() => {
+      window.__neonSwTest.resetThrottle();
+      window.__swUpdateCalls = 0;
+    });
   });
 
   test('发现新版本：出现提示且更新检查只发一次', async ({ page }) => {
