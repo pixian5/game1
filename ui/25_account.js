@@ -15,6 +15,10 @@
   // v0.9.117：失败态按用户名存本地，刷新/关页后角标仍然在（否则重开游戏就“假装没事”了）
   const SYNCFAIL_KEY = username => `neon_sync_fail:${username}`;
   const SYNCFAIL_TTL_MS = 7 * 24 * 3600 * 1000;   // 超过 7 天的旧失败不再提示
+  // v0.9.119：云端冲突（revision 不一致）同样要跨刷新保留，否则重开页面就以为没事了，
+  // 自动同步还会拿着旧的 baseRevision 反复撞冲突、反复弹 toast。
+  const SYNCCONFLICT_KEY = username => `neon_sync_conflict:${username}`;
+  const SYNCCONFLICT_TTL_MS = 7 * 24 * 3600 * 1000;
 
   const state = {
     root: null,
@@ -38,7 +42,10 @@
     autoPaused: false,
     // v0.9.116：自动同步失败不再静默——记下失败原因/次数/下次重试时间，设置图标挂角标
     syncFail: null,         // { code, at, tries, nextAt }
-    syncRetryTimer: null
+    syncRetryTimer: null,
+    // v0.9.119：冲突提示只弹一次；冲突期间自动同步保持暂停，等玩家选边
+    conflictToastShown: false,
+    conflictDismissed: false
   };
 
   // v0.9.116：自动同步失败后的重试梯度（1 分钟 → 3 分钟 → 10 分钟封顶）
@@ -183,18 +190,27 @@
    * 1) 设置图标挂 “!” 角标；2) 首次失败 toast 一次（连续失败不重复刷屏）；
    * 3) 设置页云存档区显示失败原因、时间、已尝试次数和下次重试时间，并给「立即重试」。
    */
-  function setSyncBadge(on){
+  // v0.9.119：角标改为「按当前状态重算」——失败和冲突都要亮，先清一个不能把另一个盖掉
+  function refreshSyncBadge(){
     const badge = document.getElementById('badge-settings');
     if(!badge) return;
+    const on = !!(state.me && (state.syncFail || state.conflict));
     badge.hidden = !on;
     if(on) badge.textContent = '!';
   }
+  function setSyncBadge(){ refreshSyncBadge(); }
 
   // v0.9.118：把「云存档是否在失败」广播给其它界面（消息列表顶部的提示条靠它同步）
+  // v0.9.119：冲突也算异常态，一起广播，否则消息页的提示条不知道该换成“去处理”
   function emitSyncState(){
     try {
       window.dispatchEvent(new CustomEvent('neonsyncstate', {
-        detail: { failing: !!state.syncFail, code: state.syncFail ? state.syncFail.code : null }
+        detail: {
+          failing: !!state.syncFail,
+          code: state.syncFail ? state.syncFail.code : null,
+          conflict: !!state.conflict,
+          conflictRevision: state.conflict ? state.conflict.serverRevision : null
+        }
       }));
     } catch(_) {}
   }
@@ -252,6 +268,91 @@
     setSyncBadge(true);
     emitSyncState();
     return state.syncFail;
+  }
+
+  /* v0.9.119：冲突态持久化。
+   * 只存云端 revision / 更新时间 / 发现时间，不存存档内容，按用户名分键。
+   * 冲突期间必须暂停自动同步：继续拿旧 baseRevision 上传只会再撞一次，
+   * 玩家看到的就是「每 30 秒一个冲突 toast」，而云端永远停在旧版本。
+   */
+  function syncConflictUser(username){
+    const u = username || (state.me && state.me.username);
+    return u || null;
+  }
+
+  function removeStoredSyncConflict(username){
+    const u = syncConflictUser(username);
+    if(!u) return;
+    try { localStorage.removeItem(SYNCCONFLICT_KEY(u)); } catch(_) {}
+  }
+
+  function persistSyncConflict(){
+    const u = syncConflictUser();
+    if(!u) return;
+    if(!state.conflict){ removeStoredSyncConflict(u); return; }
+    try {
+      localStorage.setItem(SYNCCONFLICT_KEY(u), JSON.stringify({
+        serverRevision: state.conflict.serverRevision || 0,
+        serverUpdatedAt: state.conflict.serverUpdatedAt || null,
+        at: state.conflict.at || Date.now(),
+        dismissed: !!state.conflictDismissed
+      }));
+    } catch(_) {}
+  }
+
+  function restoreSyncConflict(){
+    const u = syncConflictUser();
+    if(!u) return null;
+    let rec = null;
+    try { const raw = localStorage.getItem(SYNCCONFLICT_KEY(u)); rec = raw ? JSON.parse(raw) : null; } catch(_){ rec = null; }
+    if(!rec) return null;
+    const at = Number(rec.at) || 0;
+    if(!at || Date.now() - at > SYNCCONFLICT_TTL_MS){ removeStoredSyncConflict(u); return null; }
+    // 自动同步已经关掉、也从没手动处理过，就没必要一直挂着这条冲突
+    if(!state.autoSync && !rec.dismissed){ removeStoredSyncConflict(u); return null; }
+    state.conflict = {
+      serverRevision: rec.serverRevision || '?',
+      serverUpdatedAt: rec.serverUpdatedAt || null,
+      at
+    };
+    state.conflictDismissed = !!rec.dismissed;
+    state.autoPaused = true;
+    refreshSyncBadge();
+    emitSyncState();
+    return state.conflict;
+  }
+
+  function noteConflict(data, options = {}){
+    const isAuto = !!options.auto;
+    const had = !!state.conflict;
+    state.conflict = {
+      serverRevision: (data && data.serverRevision) || '?',
+      serverUpdatedAt: (data && data.serverUpdatedAt) || null,
+      at: Date.now()
+    };
+    state.conflictDismissed = false;
+    state.autoPaused = true;          // 冲突未决，停止自动上传
+    state.syncFail = null;            // 冲突不是网络故障，别两个提示同时挂
+    removeStoredSyncFailure();
+    persistSyncConflict();
+    refreshSyncBadge();
+    if(isAuto && !had && !state.conflictToastShown && typeof toast === 'function'){
+      state.conflictToastShown = true;
+      toast(t('云端存档已被其它设备更新，请到设置里选择保留哪一份'));
+    }
+    if(state.root && state.root.isConnected) render();
+    emitSyncState();
+  }
+
+  function clearSyncConflict(username){
+    const had = !!state.conflict;
+    state.conflict = null;
+    state.conflictDismissed = false;
+    removeStoredSyncConflict(username);
+    refreshSyncBadge();
+    if(had && state.root && state.root.isConnected) render();
+    if(had) emitSyncState();
+    return had;
   }
 
   function scheduleSyncRetry(){
@@ -422,10 +523,11 @@
 
         ${conflict ? `<div class="acct-conflict">
           <div>${t('云端存档已被其它设备更新（rev {rev} · {time}）。请选择保留哪一份：') .replace('{rev}', String(conflict.serverRevision || '?')) .replace('{time}', escapeHtml(fmtTime(conflict.serverUpdatedAt)))}</div>
+          ${state.conflictDismissed ? `<div class="acct-note">${t('自动同步已暂停，等你选择后才会继续')}</div>` : ''}
           <div class="acct-actions">
             <button class="save-btn danger" data-acct-action="download" ${state.busy ? 'disabled' : ''}>${t('用云端覆盖本机')}</button>
             <button class="save-btn" data-acct-action="upload-force" ${state.busy ? 'disabled' : ''}>${t('用本机覆盖云端')}</button>
-            <button class="save-btn" data-acct-action="dismiss-conflict">${t('暂不处理')}</button>
+            <button class="save-btn" data-acct-action="dismiss-conflict">${t('先暂停自动同步')}</button>
           </div>
         </div>` : ''}
 
@@ -547,8 +649,10 @@
         state.view = 'account';
         // v0.9.117：上次关页前的失败态接着显示；开页即补传一次，别让云端一直停在旧版本
         const restoredFail = restoreSyncFailure();
+        // v0.9.119：未决冲突比失败更优先——先让玩家选，不能拿旧 revision 继续撞
+        const restoredConflict = restoreSyncConflict();
         await refreshSessions();
-        if(restoredFail) doUpload(false, { auto: true });
+        if(!restoredConflict && restoredFail) doUpload(false, { auto: true });
       }
     } catch(e){
       if(bootId !== state.booted) return;
@@ -599,10 +703,13 @@
       state.autoSync = autoSyncEnabled();
       state.view = 'account';
       state.conflict = null;
+      state.conflictDismissed = false;
       const restoredFail = restoreSyncFailure();
+      const restoredConflict = restoreSyncConflict();
       await refreshSessions();
       render();
-      if(restoredFail) doUpload(false, { auto: true });
+      // v0.9.119：有未决冲突时不要自动补传，否则又是一次必然失败的 409
+      if(!restoredConflict && restoredFail) doUpload(false, { auto: true });
       setMessage(t('登录成功'), 'ok');
     } catch(e){
       setMessage(errText(e.code));
@@ -680,20 +787,19 @@
         timeout: 25000
       });
       state.conflict = null;
+      state.conflictDismissed = false;
       state.cloud = data.save;
       saveLocalMeta({ revision: data.save.revision, updatedAt: data.save.updatedAt, saveTime: local.latestTime, syncedAt: new Date().toISOString() });
+      removeStoredSyncConflict();
       clearSyncFailure();
       render();
       // 自动同步恢复时给一句明确反馈，否则用户永远不知道“刚才其实失败过”
       setMessage(hadFailure && isAuto ? t('云存档已恢复同步') : t('已上传到云端'), 'ok');
     } catch(e){
       if(e.code === 'save_conflict'){
-        state.conflict = e.data || { serverRevision: '?', serverUpdatedAt: null };
-        state.autoPaused = true;
-        clearSyncFailure();
-        render();
-        setMessage(t('检测到云端更新，请选择保留哪一份'));
-        if(isAuto && typeof toast === 'function') toast(t('云端存档已被其它设备更新，请到设置里选择保留哪一份'));
+        // v0.9.119：冲突持久化 + 暂停自动同步，消息页/角标都能自己亮起来
+        noteConflict(e.data || {}, { auto: isAuto });
+        if(!isAuto) setMessage(t('检测到云端有新存档，请选择保留哪一份'));
       } else if(isAuto){
         noteSyncFailure(e.code);
       } else {
@@ -728,6 +834,10 @@
       state.confirmDownload = false;
       state.cloud = data.save || state.cloud;
       state.conflict = null;
+      state.conflictDismissed = false;
+      removeStoredSyncConflict();
+      state.autoPaused = false;   // 玩家已经做了选择，自动同步可以继续跑
+      refreshSyncBadge();
       saveLocalMeta({ revision: data.save ? data.save.revision : 0, updatedAt: data.save ? data.save.updatedAt : null, saveTime: localSaveInfo().latestTime, syncedAt: new Date().toISOString() });
       render();
       setMessage(t('已用云端存档覆盖本机'), 'ok');
@@ -795,7 +905,9 @@
     try { await request('/api/auth/logout', { method: 'POST', body: {} }); } catch(_) {}
     state.me = null; state.session = null; state.sessions = []; state.cloud = null;
     state.localMeta = null; state.recoveryCode = null; state.view = 'login'; state.conflict = null;
-    state.autoSync = false; state.autoPaused = false; clearSyncFailure(leaving);
+    state.autoSync = false; state.autoPaused = false;
+    state.conflictToastShown = false; state.conflictDismissed = false;
+    clearSyncFailure(leaving); removeStoredSyncConflict(leaving); refreshSyncBadge();
     state.busy = false;
     render();
     setMessage(t('已退出登录'), 'ok');
@@ -811,7 +923,7 @@
         body: { password: String(fd.get('password') || '') }
       });
       const username = state.me ? state.me.username : null;
-      if(username){ try { localStorage.removeItem(META_KEY(username)); } catch(_) {} removeStoredSyncFailure(username); }
+      if(username){ try { localStorage.removeItem(META_KEY(username)); } catch(_) {} removeStoredSyncFailure(username); removeStoredSyncConflict(username); }
       state.me = null; state.session = null; state.sessions = []; state.cloud = null;
       state.localMeta = null; state.view = 'login'; state.conflict = null;
       render();
@@ -896,7 +1008,15 @@
       else if(action === 'download'){ state.confirmDownload = true; render(); }
       else if(action === 'download-confirm') doDownload();
       else if(action === 'download-cancel'){ state.confirmDownload = false; render(); }
-      else if(action === 'dismiss-conflict'){ state.conflict = null; render(); }
+      else if(action === 'dismiss-conflict'){
+        // v0.9.119：原来的“暂不处理”只清了界面状态，重开页面自动同步又撞回来；
+        // 现在明确暂停自动同步、保留冲突记录，玩家想处理时入口一直在
+        state.conflictDismissed = true;
+        state.autoPaused = true;
+        persistSyncConflict();
+        render();
+        setMessage(t('已暂停自动同步，云端与本机都没有被覆盖'));
+      }
       else if(action === 'refresh-cloud') doRefreshCloud();
       else if(action === 'sync-retry') doUpload(false, { auto: true });
       else if(action === 'logout') doLogout();
@@ -911,7 +1031,7 @@
       state.autoSync = !!box.checked;
       try { localStorage.setItem(AUTOSYNC_KEY, state.autoSync ? '1' : '0'); } catch(_) {}
       if(state.autoSync){ state.autoPaused = false; scheduleAutoUpload(); }
-      else clearSyncFailure();
+      else { clearSyncFailure(); clearSyncConflict(); }   // v0.9.119：主动关同步就不留冲突角标
     });
 
     // 手动存档后 6 秒自动上传；自动存档没有 gameSaved 事件，由 30 秒轮询兜底
@@ -928,7 +1048,8 @@
     const data = await fetchCloud();
     if(!data) return;
     if(state.localMeta && data.save && data.save.revision > state.localMeta.revision){
-      state.conflict = { serverRevision: data.save.revision, serverUpdatedAt: data.save.updatedAt };
+      // v0.9.119：刷新发现的冲突也要落盘，否则关页就丢，自动同步还会继续撞
+      noteConflict({ serverRevision: data.save.revision, serverUpdatedAt: data.save.updatedAt }, {});
     }
     render();
     setMessage(t('云端状态已刷新'), 'ok');
@@ -939,7 +1060,14 @@
     if(state.root && state.root.isConnected) render();
   });
 
-  window.AccountUI = { mount, state, retryNow: () => doUpload(false, { auto: true }), retryDelayMs: syncRetryDelayMs };
+  window.AccountUI = {
+    mount, state,
+    retryNow: () => doUpload(false, { auto: true }),
+    retryDelayMs: syncRetryDelayMs,
+    // v0.9.119：冲突的“让玩家选边”入口与“真的继续同步”入口分开，别把冲突当成网络失败重试
+    hasConflict: () => !!state.conflict,
+    resolveConflictByUpload: () => doUpload(true)
+  };
   bind();
 
   // v0.9.117：只要本地存着失败记录，就在启动时先探一次账号态——把角标和补传提前到
@@ -949,7 +1077,7 @@
     try {
       for(let i = 0; i < localStorage.length; i++){
         const k = localStorage.key(i);
-        if(k && k.indexOf('neon_sync_fail:') === 0){ has = true; break; }
+        if(k && (k.indexOf('neon_sync_fail:') === 0 || k.indexOf('neon_sync_conflict:') === 0)){ has = true; break; }
       }
     } catch(_) {}
     if(!has) return;

@@ -108,6 +108,11 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
   border:1px solid rgba(255,178,86,.45);
 }
 .sync-hint[hidden]{display:none;}
+/* v0.9.119：冲突态用蓝紫，和“网络失败可重试”的暖橙区分开 */
+.sync-hint[data-mode="conflict"]{
+  color:#e6e2ff;background:rgba(64,48,140,.6);
+  border-color:rgba(150,130,255,.5);
+}
 .sync-hint-text{flex:1;min-width:0;}
 .sync-hint-btn{
   flex:0 0 auto;min-height:28px;padding:0 12px;border-radius:999px;
