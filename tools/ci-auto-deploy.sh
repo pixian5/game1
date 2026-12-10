@@ -5,7 +5,8 @@
 # 背景（0.9.115）：旧逻辑只要正式站 /VERSION 探不到就打印 AUTO DEPLOY SKIP 并 exit 0，
 # 结果是箱子冷却期推送的版本永远发不出去，Actions 却是绿的（0.9.111–0.9.113 连丢三次）。
 # 现在的行为：
-#   1. 每 PROBE_INTERVAL_SECONDS 秒探一次，最多等 WAIT_MINUTES 分钟（冷却可长达数小时）；
+#   1. 每 PROBE_INTERVAL_SECONDS 秒探一次；首次窗口 WAIT_MINUTES 分钟，
+#      若响应带 retryAfterSeconds（Instabox 冷却）就按提示延长，但不超过 MAX_WAIT_MINUTES；
 #   2. 探到 200 且是纯 x.y.z 就继续走版本比对；
 #   3. 等满仍探不到 → 报错退出（非 0），让“线上没发出去”在 Actions 里是红的；
 #   4. 发布前再看一眼远端 main 的 VERSION，若已前进（比如等待期间又推了新版本），
@@ -13,8 +14,10 @@
 #
 # 环境变量：
 #   PROD_BASE                 正式站根地址（必填）
-#   WAIT_MINUTES              最长等待分钟数，默认 20
-#   WAIT_SECONDS              直接指定最长等待秒数（自测用，优先于 WAIT_MINUTES）
+#   WAIT_MINUTES              首次等待窗口（分钟），默认 20
+#   MAX_WAIT_MINUTES          冷却提示允许延长到的上限（分钟），默认 170
+#   WAIT_SECONDS              直接指定首次等待秒数（自测用，优先于 WAIT_MINUTES）
+#   MAX_WAIT_SECONDS          直接指定总上限秒数（自测用，优先于 MAX_WAIT_MINUTES）
 #   PROBE_INTERVAL_SECONDS    探测间隔秒数，默认 60
 #   MAIN_VERSION_URL          远端 main 的 VERSION 地址（自测时可指向本地假服务）
 #   AUTO_DEPLOY_DRY_RUN=1     只打印“将要发布”，不真的装 SDK / 跑发布链（自测用）
@@ -26,7 +29,9 @@ PROD_BASE="${PROD_BASE:?缺少 PROD_BASE}"
 PROBE_URL="${PROD_BASE%/}/VERSION"
 PROBE_INTERVAL="${PROBE_INTERVAL_SECONDS:-60}"
 WAIT_MINUTES="${WAIT_MINUTES:-20}"
+MAX_WAIT_MINUTES="${MAX_WAIT_MINUTES:-170}"
 WAIT_SECONDS="${WAIT_SECONDS:-$((WAIT_MINUTES * 60))}"
+MAX_WAIT_SECONDS="${MAX_WAIT_SECONDS:-$((MAX_WAIT_MINUTES * 60))}"
 MAIN_VERSION_URL="${MAIN_VERSION_URL:-https://raw.githubusercontent.com/pixian5/game1/main/VERSION}"
 DRY_RUN="${AUTO_DEPLOY_DRY_RUN:-0}"
 
@@ -34,30 +39,57 @@ is_version() {
   [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 }
 
+format_ts() {
+  date -u -d "@$1" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || echo "$1"
+}
+
 if ! is_version "$LOCAL"; then
   echo "::error::VERSION 内容非法：${LOCAL}"
   exit 1
 fi
 
-DEADLINE=$(( $(date +%s) + WAIT_SECONDS ))
+STARTED_AT=$(date +%s)
+DEADLINE=$(( STARTED_AT + WAIT_SECONDS ))
+HARD_CAP=$(( STARTED_AT + MAX_WAIT_SECONDS ))
 ATTEMPT=0
 ONLINE=""
 LAST_STATUS=""
+LAST_HINT=0
 
 # ---- 等待正式站可用 ----
 while : ; do
   ATTEMPT=$((ATTEMPT + 1))
   BODY_FILE="$(mktemp)"
   LAST_STATUS="$(curl -sS -o "$BODY_FILE" -w '%{http_code}' --max-time 15 "${PROBE_URL}?ts=$(date +%s)" 2>/dev/null || echo 000)"
-  BODY="$(tr -d '[:space:]' < "$BODY_FILE" | head -c 64)"
+  BODY_FULL="$(head -c 4096 "$BODY_FILE")"
+  BODY="$(printf '%s' "$BODY_FULL" | tr -d '[:space:]' | head -c 64)"
   rm -f "$BODY_FILE"
   if [ "$LAST_STATUS" = "200" ] && is_version "$BODY"; then
     ONLINE="$BODY"
     echo "AUTO DEPLOY | local ${LOCAL} | online ${ONLINE} | probe 第 ${ATTEMPT} 次命中"
     break
   fi
-  if [ "$(date +%s)" -ge "$DEADLINE" ]; then
-    echo "AUTO DEPLOY WAIT TIMEOUT | 第 ${ATTEMPT} 次探测 HTTP ${LAST_STATUS}，已等满 ${WAIT_SECONDS} 秒"
+  # v0.9.124：Instabox 冷却响应会带 retryAfterSeconds（实测可到 100+ 分钟）。
+  # 只固定等 20 分钟会把「已知何时恢复」的冷却误判成超时；这里按提示延长窗口，
+  # 但不超过 MAX_WAIT_SECONDS，防止异常响应把 job 拖死。
+  HINT="$(printf '%s' "$BODY_FULL" | sed -n 's/.*"retryAfterSeconds"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n 1)"
+  NOW=$(date +%s)
+  if [ -n "$HINT" ] && [ "$HINT" -gt 0 ] 2>/dev/null; then
+    LAST_HINT="$HINT"
+    HINT_DEADLINE=$(( NOW + HINT + 15 ))
+    if [ "$HINT_DEADLINE" -gt "$DEADLINE" ]; then
+      if [ "$HINT_DEADLINE" -le "$HARD_CAP" ]; then
+        DEADLINE="$HINT_DEADLINE"
+        echo "AUTO DEPLOY WAIT | 冷却提示 ${HINT}s，等待窗口延长至 $(format_ts "$DEADLINE")"
+      else
+        DEADLINE="$HARD_CAP"
+        echo "AUTO DEPLOY WAIT | 冷却提示 ${HINT}s，超过总上限 ${MAX_WAIT_SECONDS}s，按上限等到 $(format_ts "$HARD_CAP")"
+      fi
+    fi
+  fi
+  if [ "$NOW" -ge "$DEADLINE" ]; then
+    WAITED=$(( NOW - STARTED_AT ))
+    echo "AUTO DEPLOY WAIT TIMEOUT | 第 ${ATTEMPT} 次探测 HTTP ${LAST_STATUS}，已等 ${WAITED} 秒（上限 ${MAX_WAIT_SECONDS} 秒，最后冷却提示 ${LAST_HINT}s）"
     break
   fi
   echo "AUTO DEPLOY WAIT | 第 ${ATTEMPT} 次探测 HTTP ${LAST_STATUS}（冷却/不可达），${PROBE_INTERVAL} 秒后重试"
@@ -65,13 +97,14 @@ while : ; do
 done
 
 if [ -z "$ONLINE" ]; then
-  echo "::error::正式站 ${WAIT_SECONDS} 秒内仍不可达（最后 HTTP ${LAST_STATUS}），本次未发布；恢复后重跑本 job 或 workflow_dispatch 即可补发"
+  WAITED=$(( $(date +%s) - STARTED_AT ))
+  echo "::error::正式站 ${WAITED} 秒内仍不可达（最后 HTTP ${LAST_STATUS}），本次未发布；恢复后重跑本 job 或 workflow_dispatch 即可补发"
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     {
       echo '### 自动发布正式站：等待超时'
       echo ''
       echo '```'
-      echo "AUTO DEPLOY WAIT TIMEOUT | local ${LOCAL} | last-http ${LAST_STATUS} | waited ${WAIT_SECONDS}s"
+      echo "AUTO DEPLOY WAIT TIMEOUT | local ${LOCAL} | last-http ${LAST_STATUS} | waited ${WAITED}s | last-hint ${LAST_HINT}s"
       echo '```'
       echo ''
       echo '箱子冷却没有在等待窗口内结束，线上仍是旧版本。恢复后重跑本 job 或 workflow_dispatch。'

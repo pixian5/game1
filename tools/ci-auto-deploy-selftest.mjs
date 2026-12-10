@@ -52,13 +52,14 @@ const COOL = {status: 409, body: JSON.stringify({error: 'machine_cooldown'})};
 const HTML = {status: 200, body: '<!doctype html><html>edge error</html>'};
 const ver = v => ({status: 200, body: v});
 
-async function scenario(name, {sequence, mainVersion, local, waitSeconds = 0}, expect){
+async function scenario(name, {sequence, mainVersion, local, waitSeconds = 0, maxWaitSeconds = null}, expect){
   const {server, port} = await startMock(sequence, mainVersion);
   try{
     const {code, out} = await runScript({
       PROD_BASE: `http://127.0.0.1:${port}`,
       PROBE_INTERVAL_SECONDS: '0',
       WAIT_SECONDS: String(waitSeconds),
+      MAX_WAIT_SECONDS: String(maxWaitSeconds == null ? waitSeconds : maxWaitSeconds),
       LOCAL_VERSION: local,
       MAIN_VERSION_URL: `http://127.0.0.1:${port}/main-version`,
       AUTO_DEPLOY_DRY_RUN: '1',
@@ -101,6 +102,17 @@ await scenario('main 前进则让位', {
 await scenario('错误页不算版本', {
   sequence: [HTML], local: '0.9.115', waitSeconds: 2,
 }, {code: 1, match: /WAIT TIMEOUT/});
+
+// 7) 409 带 retryAfterSeconds：首次窗口已到，但按提示延长后恢复 → 不应超时
+const COOL_HINT = (sec) => ({status: 409, body: JSON.stringify({error: 'machine_cooldown', retryAfterSeconds: sec})});
+await scenario('冷却提示延长窗口后恢复', {
+  sequence: [COOL_HINT(3), ver('0.9.114')], local: '0.9.114', waitSeconds: 1, maxWaitSeconds: 30,
+}, {code: 0, match: /冷却提示 3s，等待窗口延长/});
+
+// 8) 冷却提示超过总上限 → 按上限等待并超时报错，不能把 job 拖死
+await scenario('冷却提示超过上限', {
+  sequence: [COOL_HINT(600)], local: '0.9.115', waitSeconds: 1, maxWaitSeconds: 3,
+}, {code: 1, match: /超过总上限 3s/});
 
 console.log(failures ? `\n${failures}/${checks} 条断言失败` : `\n${checks} 条断言全过`);
 process.exit(failures ? 1 : 0);

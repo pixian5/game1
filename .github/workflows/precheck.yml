@@ -183,7 +183,9 @@ jobs:
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # 0.9.124：冷却响应可带 100+ 分钟的 retryAfterSeconds，自动发布步骤会按提示等待；
+    # job 超时必须覆盖 170 分钟等待上限 + 构建/门禁/发布本身的时间。
+    timeout-minutes: 200
     # 预览发布要写 gh-pages；artifact 下载仍只需要读 actions。
     # 只给 release job 提权，precheck job 仍沿用顶层的只读权限。
     permissions:
@@ -475,7 +477,7 @@ jobs:
           exit "$STATUS"
 
       # 自动发布正式站：只在 main push 且本地 VERSION 领先线上时执行。
-      # 同版本跳过；线上落后时按 60 秒一次等待冷却结束（最多 20 分钟）再发布；
+      # 同版本跳过；线上落后时按 60 秒一次等待冷却结束（首次 20 分钟，按 retryAfterSeconds 可延长到 170 分钟）再发布；
       # 等不满就报错退出，不再“不可达即 SKIP”（0.9.115）。逻辑见 tools/ci-auto-deploy.sh。
       - name: 自动发布正式站（VERSION 领先线上时）
         if: github.event_name == 'push'
@@ -484,6 +486,7 @@ jobs:
           INSTABOX_SDK: ${{ github.workspace }}/node_modules/@insforge/instabox-sdk
           PROD_BASE: https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/
           WAIT_MINUTES: "20"
+          MAX_WAIT_MINUTES: "170"
           PROBE_INTERVAL_SECONDS: "60"
         run: bash tools/ci-auto-deploy.sh
 
