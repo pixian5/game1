@@ -6,8 +6,9 @@ const os = require('os');
 const path = require('path');
 
 /* v0.9.116：云存档自动同步失败的可见化回归。
- * 覆盖三件事：失败当次给 toast + 设置图标角标 + 设置页失败块；自动重试到点后能自己恢复；
+ * 0.9.116：失败当次给 toast + 设置图标角标 + 设置页失败块；自动重试到点后能自己恢复；
  * 手动「立即重试」成功后失败块与角标一起消失。
+ * 0.9.117：失败态写进 localStorage，刷新后不打开设置也能看到角标，开页即补传一次。
  * 账号服务单独起一个临时库，和 account.spec.js 同款骨架。
  */
 const PORT = Number(process.env.NH_SYNC_E2E_PORT || 4191);
@@ -125,5 +126,74 @@ test.describe('云存档自动同步失败可见化', () => {
     await page.locator('[data-acct-action="sync-retry"]').click();
     await expect(page.locator('#acct-sync-fail')).toBeHidden({ timeout: 8000 });
     expect(await page.evaluate(() => document.getElementById('badge-settings').hidden)).toBe(true);
+  });
+
+  test('失败态跨刷新保留，重开游戏就补传一次', async ({ page }) => {
+    test.setTimeout(120000);
+    const username = `sync_keep_${Date.now().toString(36)}`;
+    // 重试梯度拉长到 1 分钟，本轮只验证“刷新恢复 + 开页补传”，不让定时器插手
+    await page.addInitScript(() => { window.NEON_SYNC_RETRY_STEPS_MS = [60000, 60000, 60000]; });
+
+    const reg = await page.request.post(`${BASE}/api/auth/register`, {
+      headers: { 'X-Requested-With': 'neon-account', 'Content-Type': 'application/json' },
+      data: { username, password: 'abc12345', nickname: '续传测试' }
+    });
+    expect(reg.ok()).toBeTruthy();
+
+    await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+    await page.evaluate(() => window.__neonTest.engine.autoSave(true));
+
+    await page.locator('#lock-screen').click();
+    await page.evaluate(() => openApp('settings'));
+    await expect(page.locator('#account-root .acct-head')).toContainText('@' + username, { timeout: 15000 });
+    await page.locator('[data-acct-auto]').check();
+    await expect(page.locator('[data-acct-auto]')).toBeChecked();
+
+    let failUploads = true;
+    await page.route('**/api/saves', route => {
+      if(route.request().method() !== 'PUT') return route.continue();
+      if(!failUploads) return route.continue();
+      return route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: { code: 'internal_error' } })
+      });
+    });
+
+    await page.evaluate(() => window.AccountUI.retryNow());
+    await expect(page.locator('#acct-sync-fail')).toBeVisible({ timeout: 8000 });
+
+    // 1) 失败记录落盘（按用户名分键）
+    expect(await page.evaluate(u => {
+      const raw = localStorage.getItem('neon_sync_fail:' + u);
+      if(!raw) return null;
+      const r = JSON.parse(raw);
+      return { code: r.code, tries: r.tries };
+    }, username)).toEqual({ code: 'internal_error', tries: 1 });
+
+    // 2) 刷新：不打开设置也应该看到角标（启动时自己探一次账号态）
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+    await expect.poll(() => page.evaluate(() => {
+      const el = document.getElementById('badge-settings');
+      return el ? !el.hidden : false;
+    }), { timeout: 20000 }).toBe(true);
+
+    // 3) 打开设置：失败块在，且启动补传又失败一次（tries 递增），原因还在
+    await page.locator('#lock-screen').click();
+    await page.evaluate(() => openApp('settings'));
+    await expect(page.locator('#acct-sync-fail')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('#acct-sync-fail')).toContainText('服务器开小差了');
+    await expect.poll(() => page.evaluate(u => {
+      const raw = localStorage.getItem('neon_sync_fail:' + u);
+      return raw ? JSON.parse(raw).tries : 0;
+    }, username), { timeout: 10000 }).toBeGreaterThanOrEqual(2);
+
+    // 4) 放行后手动重试：块消失、本地记录清空
+    failUploads = false;
+    await page.locator('[data-acct-action="sync-retry"]').click();
+    await expect(page.locator('#acct-sync-fail')).toBeHidden({ timeout: 10000 });
+    expect(await page.evaluate(u => localStorage.getItem('neon_sync_fail:' + u), username)).toBe(null);
   });
 });

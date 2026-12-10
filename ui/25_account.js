@@ -12,6 +12,9 @@
   const API_PREFIX = rootMeta && rootMeta.content ? String(rootMeta.content).replace(/\/+$/, '') : '';
   const META_KEY = username => `neon_cloud_meta:${username}`;
   const AUTOSYNC_KEY = 'neon_account_autosync';
+  // v0.9.117：失败态按用户名存本地，刷新/关页后角标仍然在（否则重开游戏就“假装没事”了）
+  const SYNCFAIL_KEY = username => `neon_sync_fail:${username}`;
+  const SYNCFAIL_TTL_MS = 7 * 24 * 3600 * 1000;   // 超过 7 天的旧失败不再提示
 
   const state = {
     root: null,
@@ -187,13 +190,57 @@
     if(on) badge.textContent = '!';
   }
 
-  function clearSyncFailure(){
+  function clearSyncFailure(username){
     const had = !!state.syncFail;
     if(state.syncRetryTimer){ clearTimeout(state.syncRetryTimer); state.syncRetryTimer = null; }
     state.syncFail = null;
+    removeStoredSyncFailure(username);
     setSyncBadge(false);
     if(had && state.root && state.root.isConnected) render();
     return had;
+  }
+
+  /* v0.9.117：失败态持久化。
+   * 只存原因/时间/次数，不存存档内容；按用户名分开，换账号不串。
+   * 恢复时机：启动或登录后拿到 me，紧接着重新上传一次——玩家关掉页面这段时间
+   * 云存档可能一直是旧的，重开就应该立刻补传，而不是等 6 秒或上一轮的定时器。
+   */
+  function syncFailureUser(username){
+    const u = username || (state.me && state.me.username);
+    return u || null;
+  }
+
+  function removeStoredSyncFailure(username){
+    const u = syncFailureUser(username);
+    if(!u) return;
+    try { localStorage.removeItem(SYNCFAIL_KEY(u)); } catch(_) {}
+  }
+
+  function persistSyncFailure(){
+    const u = syncFailureUser();
+    if(!u) return;
+    if(!state.syncFail){ removeStoredSyncFailure(u); return; }
+    try {
+      localStorage.setItem(SYNCFAIL_KEY(u), JSON.stringify({
+        code: state.syncFail.code, at: state.syncFail.at, tries: state.syncFail.tries
+      }));
+    } catch(_) {}
+  }
+
+  function restoreSyncFailure(){
+    const u = syncFailureUser();
+    if(!u) return null;
+    let rec = null;
+    try { const raw = localStorage.getItem(SYNCFAIL_KEY(u)); rec = raw ? JSON.parse(raw) : null; } catch(_){ rec = null; }
+    if(!rec || !rec.code){ return null; }
+    const at = Number(rec.at) || 0;
+    if(!at || Date.now() - at > SYNCFAIL_TTL_MS){ removeStoredSyncFailure(u); return null; }
+    // 自动同步已关时不留失败态：那是用户主动停的，不是故障
+    if(!state.autoSync){ removeStoredSyncFailure(u); return null; }
+    const tries = Math.max(1, Number(rec.tries) || 1);
+    state.syncFail = { code: rec.code, at, tries, nextAt: Date.now() + syncRetryDelayMs(tries) };
+    setSyncBadge(true);
+    return state.syncFail;
   }
 
   function scheduleSyncRetry(){
@@ -211,6 +258,7 @@
     const tries = prevTries + 1;
     state.syncFail = { code: code || 'network', at: Date.now(), tries };
     state.syncFail.nextAt = Date.now() + syncRetryDelayMs(tries);
+    persistSyncFailure();
     setSyncBadge(true);
     // 只在本轮第一次失败时提示，避免冷却/离线时每 30 秒弹一次
     if(tries === 1 && typeof toast === 'function'){
@@ -485,7 +533,10 @@
         state.localMeta = loadLocalMeta();
         state.autoSync = autoSyncEnabled();
         state.view = 'account';
+        // v0.9.117：上次关页前的失败态接着显示；开页即补传一次，别让云端一直停在旧版本
+        const restoredFail = restoreSyncFailure();
         await refreshSessions();
+        if(restoredFail) doUpload(false, { auto: true });
       }
     } catch(e){
       if(bootId !== state.booted) return;
@@ -536,8 +587,10 @@
       state.autoSync = autoSyncEnabled();
       state.view = 'account';
       state.conflict = null;
+      const restoredFail = restoreSyncFailure();
       await refreshSessions();
       render();
+      if(restoredFail) doUpload(false, { auto: true });
       setMessage(t('登录成功'), 'ok');
     } catch(e){
       setMessage(errText(e.code));
@@ -726,10 +779,11 @@
   async function doLogout(){
     state.authRev += 1;
     setBusy(true);
+    const leaving = state.me && state.me.username;
     try { await request('/api/auth/logout', { method: 'POST', body: {} }); } catch(_) {}
     state.me = null; state.session = null; state.sessions = []; state.cloud = null;
     state.localMeta = null; state.recoveryCode = null; state.view = 'login'; state.conflict = null;
-    state.autoSync = false; state.autoPaused = false; clearSyncFailure();
+    state.autoSync = false; state.autoPaused = false; clearSyncFailure(leaving);
     state.busy = false;
     render();
     setMessage(t('已退出登录'), 'ok');
@@ -745,7 +799,7 @@
         body: { password: String(fd.get('password') || '') }
       });
       const username = state.me ? state.me.username : null;
-      if(username){ try { localStorage.removeItem(META_KEY(username)); } catch(_) {} }
+      if(username){ try { localStorage.removeItem(META_KEY(username)); } catch(_) {} removeStoredSyncFailure(username); }
       state.me = null; state.session = null; state.sessions = []; state.cloud = null;
       state.localMeta = null; state.view = 'login'; state.conflict = null;
       render();
@@ -875,4 +929,21 @@
 
   window.AccountUI = { mount, state, retryNow: () => doUpload(false, { auto: true }), retryDelayMs: syncRetryDelayMs };
   bind();
+
+  // v0.9.117：只要本地存着失败记录，就在启动时先探一次账号态——把角标和补传提前到
+  // 玩家根本不用打开设置的时候；没有失败记录就不发这个请求，保持首屏零额外开销。
+  (function bootStoredFailure(){
+    let has = false;
+    try {
+      for(let i = 0; i < localStorage.length; i++){
+        const k = localStorage.key(i);
+        if(k && k.indexOf('neon_sync_fail:') === 0){ has = true; break; }
+      }
+    } catch(_) {}
+    if(!has) return;
+    // 等 load 再探：引擎与存档槽要先就绪，补传才不会读到空存档
+    const kick = () => setTimeout(() => { if(!state.me) boot(); }, 600);
+    if(document.readyState === 'complete') kick();
+    else window.addEventListener('load', kick, { once: true });
+  })();
 })();
