@@ -720,4 +720,5 @@ export {
   formatReleaseError,
   rollbackApply,
   rollbackGo,
+  smoke,
 };
