@@ -9,6 +9,7 @@ const path = require('path');
  * 0.9.116：失败当次给 toast + 设置图标角标 + 设置页失败块；自动重试到点后能自己恢复；
  * 手动「立即重试」成功后失败块与角标一起消失。
  * 0.9.117：失败态写进 localStorage，刷新后不打开设置也能看到角标，开页即补传一次。
+ * 0.9.118：消息列表顶部给一条提示，带「重试」，恢复后自己收起。
  * 账号服务单独起一个临时库，和 account.spec.js 同款骨架。
  */
 const PORT = Number(process.env.NH_SYNC_E2E_PORT || 4191);
@@ -195,5 +196,60 @@ test.describe('云存档自动同步失败可见化', () => {
     await page.locator('[data-acct-action="sync-retry"]').click();
     await expect(page.locator('#acct-sync-fail')).toBeHidden({ timeout: 10000 });
     expect(await page.evaluate(u => localStorage.getItem('neon_sync_fail:' + u), username)).toBe(null);
+  });
+
+  test('消息列表顶部能看到云存档提示并能直接重试', async ({ page }) => {
+    test.setTimeout(90000);
+    const username = `sync_msg_${Date.now().toString(36)}`;
+    await page.addInitScript(() => { window.NEON_SYNC_RETRY_STEPS_MS = [60000, 60000, 60000]; });
+
+    const reg = await page.request.post(`${BASE}/api/auth/register`, {
+      headers: { 'X-Requested-With': 'neon-account', 'Content-Type': 'application/json' },
+      data: { username, password: 'abc12345', nickname: '消息提示' }
+    });
+    expect(reg.ok()).toBeTruthy();
+
+    await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+    await page.evaluate(() => window.__neonTest.engine.autoSave(true));
+
+    await page.locator('#lock-screen').click();
+    await page.evaluate(() => openApp('settings'));
+    await expect(page.locator('#account-root .acct-head')).toContainText('@' + username, { timeout: 15000 });
+    await page.locator('[data-acct-auto]').check();
+
+    let failUploads = true;
+    await page.route('**/api/saves', route => {
+      if(route.request().method() !== 'PUT') return route.continue();
+      if(!failUploads) return route.continue();
+      return route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: { code: 'internal_error' } })
+      });
+    });
+    await page.evaluate(() => window.AccountUI.retryNow());
+    await expect(page.locator('#acct-sync-fail')).toBeVisible({ timeout: 8000 });
+
+    // 1) 消息列表顶部出现提示，文案与按钮都在（不打开设置也能看到）
+    await page.evaluate(() => openApp('messages'));
+    await expect(page.locator('#sync-hint')).toBeVisible({ timeout: 8000 });
+    await expect(page.locator('#sync-hint')).toContainText('云存档暂时没同步上');
+    await expect(page.locator('#sync-hint-retry')).toBeEnabled();
+
+    // 2) 仍然失败时点重试：按钮先禁用，失败后回到可点（不误锁死）
+    await page.locator('#sync-hint-retry').click();
+    await expect(page.locator('#sync-hint-retry')).toBeEnabled({ timeout: 10000 });
+
+    // 3) 放行后点重试：提示条自己收起，角标与本地失败记录一起清掉
+    failUploads = false;
+    await page.locator('#sync-hint-retry').click();
+    await expect(page.locator('#sync-hint')).toBeHidden({ timeout: 10000 });
+    expect(await page.evaluate(() => document.getElementById('badge-settings').hidden)).toBe(true);
+    expect(await page.evaluate(u => localStorage.getItem('neon_sync_fail:' + u), username)).toBe(null);
+
+    // 4) 回到设置：失败块也没了
+    await page.evaluate(() => openApp('settings'));
+    await expect(page.locator('#acct-sync-fail')).toBeHidden({ timeout: 8000 });
   });
 });

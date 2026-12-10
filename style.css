@@ -98,6 +98,25 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 }
 #maintenance-notice .mn-retry:focus-visible{outline:2px solid #fff;outline-offset:2px;}
 
+/* v0.9.118：消息列表顶部的云存档提示条。
+ * 只在自动同步失败时出现（hidden 由 JS 控制），不写进剧情会话，避免污染叙事记录。 */
+.sync-hint{
+  display:flex;align-items:center;gap:10px;
+  margin:10px 12px 0;padding:8px 12px;
+  border-radius:12px;font-size:12px;line-height:1.45;
+  color:#ffe6c9;background:rgba(122,64,12,.55);
+  border:1px solid rgba(255,178,86,.45);
+}
+.sync-hint[hidden]{display:none;}
+.sync-hint-text{flex:1;min-width:0;}
+.sync-hint-btn{
+  flex:0 0 auto;min-height:28px;padding:0 12px;border-radius:999px;
+  border:1px solid rgba(255,225,190,.6);background:rgba(255,255,255,.12);
+  color:#fff;font-size:12px;cursor:pointer;
+}
+.sync-hint-btn:focus-visible{outline:2px solid #fff;outline-offset:2px;}
+.sync-hint-btn[disabled]{opacity:.6;cursor:default;}
+
 /* 屏幕容器 */
 .screen{position:absolute;inset:0;display:none;flex-direction:column;}
 .screen.active{display:flex;animation:screenIn .35s ease;}

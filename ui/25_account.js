@@ -190,6 +190,15 @@
     if(on) badge.textContent = '!';
   }
 
+  // v0.9.118：把「云存档是否在失败」广播给其它界面（消息列表顶部的提示条靠它同步）
+  function emitSyncState(){
+    try {
+      window.dispatchEvent(new CustomEvent('neonsyncstate', {
+        detail: { failing: !!state.syncFail, code: state.syncFail ? state.syncFail.code : null }
+      }));
+    } catch(_) {}
+  }
+
   function clearSyncFailure(username){
     const had = !!state.syncFail;
     if(state.syncRetryTimer){ clearTimeout(state.syncRetryTimer); state.syncRetryTimer = null; }
@@ -197,6 +206,7 @@
     removeStoredSyncFailure(username);
     setSyncBadge(false);
     if(had && state.root && state.root.isConnected) render();
+    if(had) emitSyncState();
     return had;
   }
 
@@ -240,6 +250,7 @@
     const tries = Math.max(1, Number(rec.tries) || 1);
     state.syncFail = { code: rec.code, at, tries, nextAt: Date.now() + syncRetryDelayMs(tries) };
     setSyncBadge(true);
+    emitSyncState();
     return state.syncFail;
   }
 
@@ -265,6 +276,7 @@
       toast(t('云存档同步失败：{reason}；本机存档安全，稍后自动重试').replace('{reason}', errText(state.syncFail.code)));
     }
     if(state.root && state.root.isConnected) render();
+    emitSyncState();
     scheduleSyncRetry();
   }
 

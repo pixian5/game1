@@ -36,6 +36,7 @@
       list.appendChild(item);
     });
     updateBadges();
+    if(typeof refreshSyncHint === 'function') refreshSyncHint();
   }
 
   function updateBadges(){
@@ -169,6 +170,40 @@
     div.appendChild(time);
     body.appendChild(div);
   }
+
+  /* v0.9.118：消息列表顶部的云存档提示。
+   * 自动同步失败时出现，附带「重试」；恢复后自动收起。只读 AccountUI 的状态，
+   * 不往剧情会话里插系统消息，免得污染叙事记录、也不进存档。 */
+  function refreshSyncHint(){
+    const box = document.getElementById('sync-hint');
+    if(!box) return;
+    const st = window.AccountUI && window.AccountUI.state;
+    const failing = !!(st && st.me && st.autoSync && st.syncFail);
+    box.hidden = !failing;
+    if(!failing) return;
+    const text = document.getElementById('sync-hint-text');
+    if(text) text.textContent = window.t('云存档暂时没同步上 · 本机存档安全');
+    const btn = document.getElementById('sync-hint-retry');
+    if(btn){ btn.disabled = false; btn.textContent = window.t('重试'); }
+  }
+  window.refreshSyncHint = refreshSyncHint;
+
+  (function bindSyncHint(){
+    const box = document.getElementById('sync-hint');
+    const btn = document.getElementById('sync-hint-retry');
+    if(!box || !btn) return;
+    btn.addEventListener('click', () => {
+      if(!window.AccountUI || typeof window.AccountUI.retryNow !== 'function') return;
+      btn.disabled = true;
+      btn.textContent = window.t('正在重试…');
+      window.AccountUI.retryNow();
+      // 兜底：本机无存档等情况下不会走失败/成功分支，8 秒后恢复按钮可用
+      setTimeout(() => { btn.disabled = false; refreshSyncHint(); }, 8000);
+    });
+    window.addEventListener('neonsyncstate', refreshSyncHint);
+    window.addEventListener('i18nchange', refreshSyncHint);
+    refreshSyncHint();
+  })();
 
 // v0.9.6：一键已读（缓解消息过载）
 (function(){
