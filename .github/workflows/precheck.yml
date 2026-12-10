@@ -412,8 +412,11 @@ jobs:
           EXPECTED_SHORT_SHA="$(node -e 'const fs=require("fs"); const m=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); process.stdout.write(String(m.git_commit_short || ""));' "$MANIFEST")"
           echo "期望（manifest）：version=${EXPECTED_VERSION}，commit=${EXPECTED_SHORT_SHA}"
           URL='https://pixian5.github.io/game1/health.json'
-          for attempt in 1 2 3; do
-            echo "第 ${attempt}/3 次检查：${URL}"
+          # 0.9.125：Pages 构建完成后 CDN 仍可能几分钟才刷新（2026-12-11 实测 0.9.124
+          # 在 60 秒窗口内没对齐、几分钟后才对齐）。把窗口拉到 10×20 秒，避免假红。
+          ATTEMPTS=10
+          for attempt in $(seq 1 "$ATTEMPTS"); do
+            echo "第 ${attempt}/${ATTEMPTS} 次检查：${URL}"
             BODY="$(curl -fsS --max-time 20 "${URL}?ts=$(date +%s)" || true)"
             if [ -n "$BODY" ]; then
               printf '%s\n' "$BODY"
@@ -427,11 +430,11 @@ jobs:
             else
               echo "health.json 暂不可读（可能是 Pages 尚未构建完成）"
             fi
-            if [ "$attempt" -lt 3 ]; then
+            if [ "$attempt" -lt "$ATTEMPTS" ]; then
               sleep 20
             fi
           done
-          echo "::error::Pages health.json 在 3 次重试后仍未与发布包 manifest 对齐"
+          echo "::error::Pages health.json 在 ${ATTEMPTS} 次重试（约 $((ATTEMPTS * 20)) 秒）后仍未与发布包 manifest 对齐"
           exit 1
 
       # 工具从 workflow commit 取，而不是目标 commit；这样手动发历史 commit 时
