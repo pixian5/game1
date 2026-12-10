@@ -223,6 +223,25 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .home-dock .app-icon .app-emoji{width:48px;height:48px;}
 .home-dock .app-icon .app-name{display:none;}
 
+/* v0.9.127：320×568 等矮屏紧凑布局。
+ * 原布局 widget 158px + 三行图标 311px，内容高 633px，超出 566px 可视区；
+ * sticky dock（高 74px）会压住第三行「设置」图标的下半部分和文字。
+ * 矮屏下收紧留白与图标尺寸，让三行图标整体落在 dock 上方，无需滚动即可点齐全。
+ * 只按高度切换：375×667 及以上保持原尺寸，避免影响大屏观感。 */
+@media (max-height:640px){
+  #home-screen{padding:42px 0 8px;}
+  .home-widget{padding:14px 20px;}
+  .widget-time{font-size:46px;}
+  .widget-date{font-size:13px;}
+  .widget-weather{font-size:11px;margin-top:4px;}
+  .app-grid{gap:14px 8px;padding:12px 20px;}
+  .app-icon{gap:4px;}
+  .app-emoji{width:50px;height:50px;border-radius:12px;font-size:24px;}
+  .app-name{font-size:10px;}
+  .home-dock{margin:10px 12px 8px;padding:8px;border-radius:20px;}
+  .home-dock .app-icon .app-emoji{width:44px;height:44px;}
+}
+
 /* App header */
 .app-header{
   padding:36px 16px 12px;display:flex;align-items:center;gap:8px;
