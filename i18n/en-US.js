@@ -602,6 +602,17 @@
     '从云端恢复': 'Restore from cloud',
     '刷新云端状态': 'Refresh cloud status',
     '自动同步（存档变化后上传）': 'Auto-sync (upload after save changes)',
+    // v0.9.120：冲突页 4 槽对比
+    '槽位对比': 'Slot comparison',
+    '本机': 'This device',
+    '云端': 'Cloud',
+    '不同': 'Differs',
+    '仅本机': 'Local only',
+    '仅云端': 'Cloud only',
+    '正在对比本机与云端存档…': 'Comparing local and cloud saves…',
+    '暂时读不到云端槽位，可点「刷新云端状态」再试': 'Could not read cloud slots. Try “Refresh cloud status”.',
+    '本机 {a} 槽 · 云端 {b} 槽，{n} 个槽位不同': '{a} local slots · {b} cloud slots · {n} differ',
+    '4 个槽位内容一致，只是云端版本号更新了': 'All 4 slots match; only the cloud revision is newer',
     // v0.9.116：自动同步失败可见化
     '云存档同步失败：{reason}；本机存档安全，稍后自动重试': 'Cloud save sync failed: {reason}. Local saves are safe; retrying later.',
     '云存档已恢复同步': 'Cloud sync recovered',
