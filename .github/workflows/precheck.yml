@@ -486,3 +486,14 @@ jobs:
           WAIT_MINUTES: "20"
           PROBE_INTERVAL_SECONDS: "60"
         run: bash tools/ci-auto-deploy.sh
+
+      # 发布失败时匿名看不到 job 日志（要登录），这里把 release:deploy 的完整日志
+      # 传成 artifact，配合 Step Summary 里的失败步骤定位（0.9.122）。
+      - name: 上传发布日志（失败排查用）
+        if: always() && github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-deploy-log-${{ github.run_id }}
+          path: ${{ runner.temp }}/release-deploy.log
+          if-no-files-found: ignore
+          retention-days: 14

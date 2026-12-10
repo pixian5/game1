@@ -400,7 +400,9 @@ async function uploadWithRetry(base, deps = {}) {
   // 只包 upload 阶段：drift/gate/accept 是本地或预览只读检查，重试没有意义。
   // uploadGo 失败时若已切换线上会先自动回滚；回滚成功才允许重试，回滚失败（exitCode=3）直接抛。
   const upload = deps.uploadGo || uploadGo;
-  const attempts = retryInteger(deps.attempts ?? process.env.RELEASE_RETRY_ATTEMPTS, 2, 1, 5);
+  // 0.9.122：默认从 2 次提到 3 次。0.9.121 的 CI 与本地发布各有一次第 1 次上传失败，
+  // 上传瞬时抖动（fetch failed / 502）用尽 2 次就会把整个 job 判红。
+  const attempts = retryInteger(deps.attempts ?? process.env.RELEASE_RETRY_ATTEMPTS, 3, 1, 5);
   const delayMs = retryInteger(deps.delayMs ?? process.env.RELEASE_RETRY_DELAY_MS, 5000, 0, 60000);
   const log = deps.log || console.log;
   log(`RELEASE RETRY | upload v${VERSION} | attempts ${attempts} | base-delay ${delayMs}ms`);
@@ -581,8 +583,10 @@ async function rollbackGo(backup, stage, remote, base, opts = {}) {
   return served.output.trim();
 }
 
-function smoke(base) {
-  const result = spawnSync('bash', [path.join(ROOT, 'scripts/online-smoke.sh'), '--base', base, '--slow'], {
+function smoke(base, options = {}) {
+  const args = [path.join(ROOT, 'scripts/online-smoke.sh'), '--base', base, '--slow'];
+  for (const prefix of options.allowPaths || []) args.push('--allow-path', prefix);
+  const result = spawnSync('bash', args, {
     cwd: ROOT,
     encoding: 'utf8',
     maxBuffer: 16 * 1024 * 1024,
@@ -665,7 +669,9 @@ async function main() {
     await runStep(5, 'smoke 正式站 UI 冒烟', async () => {
       const target = options.go ? options.base : options.preview;
       console.log(`  smoke target: ${target}${options.go ? '' : '（dry-run 用预览候选）'}`);
-      return smoke(target);
+      // 预览是纯静态托管（GitHub Pages），页面自身 2.5 秒后的 /api/health 探测必然 404，
+      // 以前会把它算成页面错误让 dry-run 永远停在 5/6；只对预览放行该路径，正式站仍严格。
+      return options.go ? smoke(target) : smoke(target, { allowPaths: ['/api/health'] });
     });
 
     await runStep(6, 'rollback 失败自动回滚', async () => {

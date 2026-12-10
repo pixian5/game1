@@ -7,10 +7,14 @@
  * 用法：
  *   node scripts/online-smoke.mjs
  *   node scripts/online-smoke.mjs --base https://.../ --slow
+ *   node scripts/online-smoke.mjs --base <预览> --allow-path /api/health
  * 退出码：0=5/5 且无 pageerror/HTTP 4xx；1=有失败。
+ * `--allow-path` 只给纯静态预览用（没有后端，页面自身探 /api/health 必然 404）；
+ * 放行的请求仍会打印，但不计入失败。正式站冒烟不带该参数，仍然是严格口径。
  */
 import { launchBrowser } from '../tools/browser.mjs';
 import { getSiteOrigin } from '../tools/site-origin.mjs';
+import { normalizeAllowPaths, isAllowlistedUrl } from '../tools/smoke-allow.mjs';
 
 const DEFAULT_BASE = process.env.PROD_BASE || `${getSiteOrigin()}/`;
 const STEP_TOTAL = 5;
@@ -18,6 +22,7 @@ const errors = {
   page: [],
   console: [],
   http: [],
+  allowed: [],
   request: [],
 };
 
@@ -33,6 +38,8 @@ function normalizeBase(input) {
 function parseArgs(argv) {
   let base = DEFAULT_BASE;
   let slow = false;
+  let settleMs = 0;
+  const allowPaths = [];
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--base') {
@@ -43,15 +50,25 @@ function parseArgs(argv) {
       base = arg.slice('--base='.length);
     } else if (arg === '--slow') {
       slow = true;
+    } else if (arg === '--allow-path') {
+      if (!argv[i + 1]) throw new Error('--allow-path 缺少路径前缀');
+      allowPaths.push(argv[i + 1]);
+      i += 1;
+    } else if (arg.startsWith('--allow-path=')) {
+      allowPaths.push(arg.slice('--allow-path='.length));
+    } else if (arg === '--settle-ms') {
+      settleMs = Number(argv[i + 1]);
+      if (!Number.isFinite(settleMs) || settleMs < 0) throw new Error('--settle-ms 需要非负毫秒数');
+      i += 1;
     } else if (arg === '--help' || arg === '-h') {
-      console.log('用法：node scripts/online-smoke.mjs [--base <url>] [--slow]');
+      console.log('用法：node scripts/online-smoke.mjs [--base <url>] [--slow] [--allow-path <前缀>]... [--settle-ms <毫秒>]');
       console.log('线上 5 步：首页加载 / 开始游戏 / 存档写入 / 刷新后读档 / 退出；只写本机浏览器存档。');
       process.exit(0);
     } else {
       throw new Error(`未知参数：${arg}`);
     }
   }
-  return { base: normalizeBase(base), slow };
+  return { base: normalizeBase(base), slow, settleMs, allowPaths: normalizeAllowPaths(allowPaths) };
 }
 
 function short(text, max = 220) {
@@ -67,6 +84,10 @@ function record(kind, value) {
 function printProblems() {
   console.log('  pageerror:', errors.page.length ? '' : 'none');
   for (const item of errors.page) console.log(`    - ${item}`);
+  if (errors.allowed.length) {
+    console.log(`  http>=400（允许清单，不计失败）: ${errors.allowed.length}`);
+    for (const item of errors.allowed.slice(-5)) console.log(`    - ${item}`);
+  }
   const extra = [
     ['http>=400', errors.http],
     ['requestfailed', errors.request],
@@ -148,7 +169,8 @@ async function waitForServiceWorker(page) {
 }
 
 async function main() {
-  const { base, slow } = parseArgs(process.argv.slice(2));
+  const options = parseArgs(process.argv.slice(2));
+  const { base, slow, settleMs } = options;
   console.log(`ONLINE SMOKE 线上同源冒烟（只读 + 本机存档） | ${base}`);
   console.log(`模式：${slow ? 'mobile 390×844' : 'desktop 1280×800'}\n`);
 
@@ -166,8 +188,13 @@ async function main() {
   page.on('console', message => {
     if (message.type() === 'error') record('console', `${message.text()} @ ${message.location()?.url || ''}`);
   });
+  const allowPaths = options.allowPaths;
+  if (allowPaths.length) console.log(`ALLOW PATH | ${allowPaths.join(' , ')}（这些路径的 4xx/5xx 不计失败）`);
   page.on('response', response => {
-    if (response.status() >= 400) record('http', `${response.status()} ${response.url()}`);
+    if (response.status() < 400) return;
+    const entry = `${response.status()} ${response.url()}`;
+    if (isAllowlistedUrl(response.url(), allowPaths)) record('allowed', entry);
+    else record('http', entry);
   });
   page.on('requestfailed', request => {
     const text = request.failure()?.errorText || '';
@@ -249,6 +276,12 @@ async function main() {
       await waitForHome(page);
       console.log(`  reload ${beforeVersion} → ${afterVersion || '?'} | load ${slot} → home`);
     });
+
+    // 调试/验收用：默认不等待；排查「页面自身的延迟请求」时用 --settle-ms 让它落地。
+    if (settleMs) {
+      console.log(`  settle ${settleMs}ms（等待延迟请求落地后再退出）`);
+      await page.waitForTimeout(settleMs);
+    }
 
     await step(5, '退出', async () => {
       if (page.isClosed()) throw new Error('页面已提前关闭');

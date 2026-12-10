@@ -116,10 +116,27 @@ fi
 # SDK 不进 package.json，避免为 CI 改运行时依赖；固定版本临时安装。
 npm install --no-save --no-audit --no-fund @insforge/instabox-sdk@0.5.3
 # 不用 set -e（前面要捕获 curl 失败），这里显式把发布链退出码透传出去。
-npm run release:deploy -- --go
-RC=$?
+#
+# 0.9.122：日志落盘并 tee 出来（以前只进 job 日志，匿名看不到，页面上只剩退出码），
+# 失败时解析出「哪一步 / 为什么 / 重试了几次」写进 Step Summary，日志本身由 workflow 传成 artifact。
+DEPLOY_LOG="${RELEASE_DEPLOY_LOG:-${RUNNER_TEMP:-/tmp}/release-deploy.log}"
+mkdir -p "$(dirname "$DEPLOY_LOG")" 2>/dev/null || true
+echo "AUTO DEPLOY | release:deploy 日志：${DEPLOY_LOG}"
+npm run release:deploy -- --go 2>&1 | tee "$DEPLOY_LOG"
+RC=${PIPESTATUS[0]}
 if [ "$RC" -ne 0 ]; then
-  echo "::error::自动发布失败，release:deploy 退出码 ${RC}"
+  FAILED_LINE="$(node tools/ci-deploy-summary.mjs "$DEPLOY_LOG" "$RC" 2>&1 >/dev/null | grep -m1 '^FAILED STEP |' || true)"
+  echo "::error::自动发布失败，release:deploy 退出码 ${RC}${FAILED_LINE:+；${FAILED_LINE}}"
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    node tools/ci-deploy-summary.mjs "$DEPLOY_LOG" "$RC" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || {
+      echo '' >> "$GITHUB_STEP_SUMMARY"
+      echo "摘要生成失败，完整日志见 artifact：${DEPLOY_LOG}" >> "$GITHUB_STEP_SUMMARY"
+    }
+    {
+      echo ''
+      echo "完整日志：artifact release-deploy-log（${DEPLOY_LOG}）"
+    } >> "$GITHUB_STEP_SUMMARY"
+  fi
   exit "$RC"
 fi
 

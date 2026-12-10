@@ -114,14 +114,34 @@ async function run() {
     console.log('RELEASE RETRY TEST | attempts-1 | calls 1 | retry n');
   }
 
-  // 5) 分类函数本身的边界。
+  // 5) 默认次数：0.9.122 起是 3 次（不传 attempts，delayMs=1 避免等 5 秒）。
+  {
+    const { log } = capture();
+    let calls = 0;
+    await assert.rejects(
+      () => uploadWithRetry('https://example.invalid/', {
+        delayMs: 1,
+        sleep: async () => {},
+        log,
+        uploadGo: async () => {
+          calls += 1;
+          throw transientError();
+        },
+      }),
+      /fetch failed/,
+    );
+    assert.equal(calls, 3, `默认应重试到 3 次，实际 ${calls}`);
+    console.log('RELEASE RETRY TEST | default-attempts | calls 3 | retry y');
+  }
+
+  // 6) 分类函数本身的边界。
   assert.equal(isRetryableReleaseError(transientError()), true);
   assert.equal(isRetryableReleaseError(Object.assign(new Error('HTTP 503'), {})), true);
   assert.equal(isRetryableReleaseError(Object.assign(new Error('invalid API key'), {})), false);
   assert.equal(isRetryableReleaseError(Object.assign(transientError(), { exitCode: 3 })), false);
   console.log('RELEASE RETRY TEST | classifier | 502/503 y | auth n | exit-3 n');
 
-  console.log('RELEASE RETRY TEST | result pass | cases 5 | prod-touched n');
+  console.log('RELEASE RETRY TEST | result pass | cases 6 | prod-touched n');
 }
 
 run().catch((error) => {
