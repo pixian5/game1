@@ -91,6 +91,8 @@
     if(typeof stopVmPlayback === 'function') stopVmPlayback();
     Object.values(screens).forEach(s=>{ if(s) s.classList.remove('active'); });
     if(screens[name]) screens[name].classList.add('active');
+    // v0.9.126：切屏后重排通知横幅，避免它压在应用标题栏上
+    if(typeof positionNotifStack === 'function') positionNotifStack();
   }
 
   // ===== Toast =====
@@ -465,12 +467,30 @@
   let notifMuteUntil = 0;
   function muteNotifs(ms){ notifMuteUntil = Date.now() + ms; }
 
+  // v0.9.126：通知横幅原来固定 top:32px，而应用标题栏从屏幕顶部起、高约 77px，正好压住标题行；
+  // 玩家在消息页收到推送时，标题、返回键和「全部已读」都被盖住，5 秒内点不到。
+  // 改为跟随当前屏幕：有标题栏就贴在标题栏下方 4px，锁屏/主屏仍贴状态栏。
+  function positionNotifStack(){
+    const stack = $('notif-stack');
+    if(!stack) return;
+    const active = document.querySelector('.screen.active');
+    const header = active ? active.querySelector('.app-header') : null;
+    if(header && header.offsetHeight > 0){
+      // 用 offsetTop/offsetHeight 而不是 getBoundingClientRect：
+      // 切屏入场是 scale(1.03)→1 动画，动画中途 rect 会偏小/偏上，通知会停在半空。
+      stack.style.top = Math.round(header.offsetTop + header.offsetHeight + 4) + 'px';
+    } else {
+      stack.style.top = '32px';
+    }
+  }
+
   function showNotif(from, text, onClick){
     const char = STORY.characters[from];
     if(!char) return;
     if(Date.now() < notifMuteUntil) return;   // 静默窗口内不打扰
     AudioSys.play('msg');  // v0.1.7: 消息提示音
     const stack = $('notif-stack');
+    positionNotifStack();
     // v0.6.3：通知栈上限 3 条，避免一次性涌入叠成一堵墙
     while(stack.children.length >= 3) stack.firstElementChild?.remove();
     const n = document.createElement('div');
