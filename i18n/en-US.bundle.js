@@ -1,4 +1,4 @@
-/* neon-heart 英文译包 v0.9.117 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
+/* neon-heart 英文译包 v0.9.118 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
 
 /* ===== i18n/en-US.js ===== */
 /* ===== 霓虹心事 · English pack (en-US, v0.4.7 全量补完) =====
@@ -608,6 +608,9 @@
     // v0.9.116：自动同步失败可见化
     '云存档同步失败：{reason}；本机存档安全，稍后自动重试': 'Cloud save sync failed: {reason}. Local saves are safe; retrying later.',
     '云存档已恢复同步': 'Cloud sync recovered',
+    // v0.9.118：消息列表顶部的云存档提示
+    '云存档暂时没同步上 · 本机存档安全': 'Cloud save is not syncing · your local save is safe',
+    '正在重试…': 'Retrying…',
     '自动同步失败': 'Auto-sync failed',
     '自动同步失败 · 已尝试 {n} 次': 'Auto-sync failed · tried {n} time(s)',
     '原因：{reason}': 'Reason: {reason}',
