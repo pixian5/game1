@@ -83,11 +83,34 @@ test.describe('云存档冲突可见化', () => {
     await page.locator('[data-acct-auto]').check();
     await expect(page.locator('[data-acct-auto]')).toBeChecked();
 
-    // 模拟“别的设备先上传过”：PUT 一律 409 save_conflict，带上云端 revision
+    // 模拟“别的设备先上传过”：PUT 一律 409 save_conflict，带上云端 revision；
+    // v0.9.120：冲突页会 GET 一次云端 4 槽做对比，这里给一份「只有手动槽 1、第 9 天」的云端存档。
+    const cloudSaves = {
+      slot1: {
+        v: 5, slot: 'slot1',
+        state: { day: 9, minute: 540, player: { name: '林夏' }, route: 'luci', affection: {}, mood: 'calm' },
+        time: '2026-12-10T04:00:00.000Z',
+        label: '第9天 · 09:00',
+        summary: { day: 9, clock: '09:00', routeLabel: '陆辞' },
+        manual: true
+      }
+    };
     let putCount = 0;
     let conflictOn = true;
     await page.route('**/api/saves', route => {
-      if(route.request().method() !== 'PUT') return route.continue();
+      const method = route.request().method();
+      if(method === 'GET'){
+        if(!conflictOn) return route.continue();
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            save: { revision: 7, updatedAt: '2026-12-10T04:00:00.000Z', bytes: 1024 },
+            saves: cloudSaves
+          })
+        });
+      }
+      if(method !== 'PUT') return route.continue();
       putCount += 1;
       if(!conflictOn) return route.continue();
       return route.fulfill({
@@ -113,6 +136,20 @@ test.describe('云存档冲突可见化', () => {
     })).toEqual({ hidden: false, text: '!' });
     await expect(page.locator('.acct-conflict')).toBeVisible();
     await expect(page.locator('.acct-conflict')).toContainText('rev 7');
+
+    // 1b) v0.9.120：冲突页要说清「差在哪」——本机 auto 只在本地，云端另有 slot1（第 9 天 09:00）
+    await expect(page.locator('.acct-diff')).toBeVisible({ timeout: 8000 });
+    await expect(page.locator('.acct-diff-title')).toHaveText('槽位对比');
+    const localRow = page.locator('.acct-diff-row[data-slot="auto"]');
+    await expect(localRow).toHaveAttribute('data-state', 'local');
+    await expect(localRow).toContainText('仅本机');
+    // 本机的自动轮转也会写进 slot1，所以这一槽两边都有内容：判「不同」而不是「仅云端」
+    const diffRow = page.locator('.acct-diff-row[data-slot="slot1"]');
+    await expect(diffRow).toHaveAttribute('data-state', 'diff');
+    await expect(diffRow).toContainText('不同');
+    await expect(diffRow).toContainText('09:00');
+    await expect(diffRow).toContainText('陆辞');
+    await expect(page.locator('.acct-diff-head')).toContainText('槽位不同');
 
     // 2) 冲突记录落盘（只存 revision/时间，不存存档内容）
     expect(await page.evaluate(u => {
@@ -165,6 +202,7 @@ test.describe('云存档冲突可见化', () => {
     conflictOn = false;
     await page.locator('[data-acct-action="upload-force"]').click();
     await expect(page.locator('.acct-conflict')).toBeHidden({ timeout: 10000 });
+    await expect(page.locator('.acct-diff')).toHaveCount(0);
     expect(await page.evaluate(() => document.getElementById('badge-settings').hidden)).toBe(true);
     expect(await page.evaluate(u => localStorage.getItem('neon_sync_conflict:' + u), username)).toBe(null);
     await page.evaluate(() => openApp('messages'));

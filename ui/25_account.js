@@ -45,7 +45,16 @@
     syncRetryTimer: null,
     // v0.9.119：冲突提示只弹一次；冲突期间自动同步保持暂停，等玩家选边
     conflictToastShown: false,
-    conflictDismissed: false
+    conflictDismissed: false,
+    // v0.9.120：冲突页要能看清「本机 vs 云端 4 个槽」差在哪，别再让玩家盲选覆盖方向
+    conflictCloud: null,        // 冲突期间读到的云端 saves（只读，不落盘）
+    conflictCloudTried: false,
+    conflictCloudLoading: false,
+    conflictCloudError: false,
+    // v0.9.120：同一时刻只允许一个上传在飞。并发 PUT 会让“后到的旧结果”盖掉新状态：
+    // 例如自动上传成功晚于一次失败，就会把刚亮起的失败块清掉，玩家看到的和云端实际不一致。
+    uploading: false,
+    pendingUpload: null
   };
 
   // v0.9.116：自动同步失败后的重试梯度（1 分钟 → 3 分钟 → 10 分钟封顶）
@@ -137,6 +146,118 @@
     } catch(_){
       return { count: 0, latestTime: null };
     }
+  }
+
+  /* v0.9.120：冲突页「本机 vs 云端 4 槽对比」。
+   * 只读展示：把两边 4 个槽的内容指纹比一遍，告诉玩家哪几个槽不一样、各自是什么进度，
+   * 免得玩家在「云端覆盖本机 / 本机覆盖云端」之间盲选。指纹只在内存里算，不上传也不落盘。 */
+  const CONFLICT_SLOTS = ['auto', 'slot1', 'slot2', 'slot3'];
+
+  function slotTitle(slot, data){
+    if(slot === 'auto') return t('自动存档');
+    if(data && data.auto){
+      const idx = CONFLICT_SLOTS.indexOf(slot) - 1;
+      if(idx >= 0) return t('自动存档 {n}', { n: idx + 1 });
+    }
+    if(slot === 'slot1') return t('手动槽位 1');
+    if(slot === 'slot2') return t('手动槽位 2');
+    if(slot === 'slot3') return t('手动槽位 3');
+    return slot;
+  }
+
+  // FNV-1a + 长度：只用于判同，碰撞概率足够低；不用于校验或安全。
+  function saveFingerprint(item){
+    if(!item || !item.state) return '';
+    let text = '';
+    try { text = JSON.stringify(item.state); } catch(_){ return ''; }
+    let h = 0x811c9dc5;
+    for(let i = 0; i < text.length; i++){ h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return `${(h >>> 0).toString(16)}:${text.length}`;
+  }
+
+  function saveMetaLine(item){
+    if(!item) return '';
+    const sm = item.summary || {};
+    const day = Number.isFinite(Number(sm.day)) ? t('第 {day} 天', { day: sm.day }) : '';
+    const clock = sm.clock ? String(sm.clock) : '';
+    const route = sm.routeLabel ? t(sm.routeLabel) : '';
+    const when = item.time ? fmtTime(item.time) : '';
+    return [day, clock, route, when].filter(Boolean).join(' · ');
+  }
+
+  function localSavesMap(){
+    try { return (engine.getAllSaves && engine.getAllSaves()) || {}; } catch(_){ return {}; }
+  }
+
+  function countFilled(all){
+    return Object.keys(all || {}).filter(k => all[k] && all[k].state).length;
+  }
+
+  function renderConflictCompare(){
+    if(!state.conflict) return '';
+    if(state.conflictCloud == null){
+      if(!state.conflictCloudTried) scheduleConflictCloud();
+      const text = state.conflictCloudError ? t('暂时读不到云端槽位，可点「刷新云端状态」再试') : t('正在对比本机与云端存档…');
+      return `<div class="acct-diff"><div class="acct-diff-empty">${text}</div></div>`;
+    }
+    const localAll = localSavesMap();
+    const cloudAll = state.conflictCloud || {};
+    let diff = 0;
+    const rows = CONFLICT_SLOTS.map(slot => {
+      const l = localAll[slot], c = cloudAll[slot];
+      const hasL = !!(l && l.state), hasC = !!(c && c.state);
+      if(!hasL && !hasC) return '';
+      let mode = 'same';
+      if(hasL && hasC) mode = (saveFingerprint(l) === saveFingerprint(c)) ? 'same' : 'diff';
+      else if(hasL) mode = 'local';
+      else mode = 'cloud';
+      if(mode !== 'same') diff += 1;
+      if(mode === 'same') return '';      // 默认只列有差异的槽位，4 条全列反而看不清
+      const badge = mode === 'diff' ? t('不同') : (mode === 'local' ? t('仅本机') : t('仅云端'));
+      return `<div class="acct-diff-row" data-slot="${slot}" data-state="${mode}">
+        <div class="acct-diff-slot"><span>${escapeHtml(slotTitle(slot, hasL ? l : c))}</span><em>${badge}</em></div>
+        <div class="acct-diff-side"><b>${t('本机')}</b><span>${hasL ? escapeHtml(saveMetaLine(l)) : '—'}</span></div>
+        <div class="acct-diff-side"><b>${t('云端')}</b><span>${hasC ? escapeHtml(saveMetaLine(c)) : '—'}</span></div>
+      </div>`;
+    }).filter(Boolean);
+    const head = diff
+      ? t('本机 {a} 槽 · 云端 {b} 槽，{n} 个槽位不同', { a: countFilled(localAll), b: countFilled(cloudAll), n: diff })
+      : t('4 个槽位内容一致，只是云端版本号更新了');
+    return `<div class="acct-diff">
+      <div class="acct-diff-title">${t('槽位对比')}</div>
+      <div class="acct-diff-head">${head}</div>
+      ${rows.join('')}
+    </div>`;
+  }
+
+  function scheduleConflictCloud(){
+    if(state.conflictCloudTried) return;
+    state.conflictCloudTried = true;
+    setTimeout(() => { loadConflictCloud(); }, 0);
+  }
+
+  async function loadConflictCloud(){
+    if(!state.me || !state.conflict || state.conflictCloudLoading) return;
+    state.conflictCloudLoading = true;
+    try {
+      // 只读：GET 不推进 revision，也不会覆盖任何一边
+      const data = await request('/api/saves', { timeout: 10000 });
+      if(!state.conflict) return;
+      state.conflictCloud = (data && data.saves) || {};
+      state.conflictCloudError = false;
+    } catch(_){
+      state.conflictCloud = null;
+      state.conflictCloudError = true;
+    } finally {
+      state.conflictCloudLoading = false;
+      if(state.root && state.root.isConnected) render();
+    }
+  }
+
+  function resetConflictCompare(){
+    state.conflictCloud = null;
+    state.conflictCloudTried = false;
+    state.conflictCloudError = false;
   }
 
   function loadLocalMeta(){
@@ -317,6 +438,7 @@
     };
     state.conflictDismissed = !!rec.dismissed;
     state.autoPaused = true;
+    resetConflictCompare();           // v0.9.120：重开页面也重新对比一次
     refreshSyncBadge();
     emitSyncState();
     return state.conflict;
@@ -332,6 +454,7 @@
     };
     state.conflictDismissed = false;
     state.autoPaused = true;          // 冲突未决，停止自动上传
+    resetConflictCompare();           // v0.9.120：换了一次冲突就重新读云端槽位
     state.syncFail = null;            // 冲突不是网络故障，别两个提示同时挂
     removeStoredSyncFailure();
     persistSyncConflict();
@@ -348,6 +471,7 @@
     const had = !!state.conflict;
     state.conflict = null;
     state.conflictDismissed = false;
+    resetConflictCompare();
     removeStoredSyncConflict(username);
     refreshSyncBadge();
     if(had && state.root && state.root.isConnected) render();
@@ -524,6 +648,7 @@
         ${conflict ? `<div class="acct-conflict">
           <div>${t('云端存档已被其它设备更新（rev {rev} · {time}）。请选择保留哪一份：') .replace('{rev}', String(conflict.serverRevision || '?')) .replace('{time}', escapeHtml(fmtTime(conflict.serverUpdatedAt)))}</div>
           ${state.conflictDismissed ? `<div class="acct-note">${t('自动同步已暂停，等你选择后才会继续')}</div>` : ''}
+          ${renderConflictCompare()}
           <div class="acct-actions">
             <button class="save-btn danger" data-acct-action="download" ${state.busy ? 'disabled' : ''}>${t('用云端覆盖本机')}</button>
             <button class="save-btn" data-acct-action="upload-force" ${state.busy ? 'disabled' : ''}>${t('用本机覆盖云端')}</button>
@@ -761,7 +886,27 @@
   }
 
   /* ---------- 云存档 ---------- */
+  // v0.9.120：上传串行化。自动同步遇到在飞的请求直接跳过（下一轮轮询会补），
+  // 手动点按钮则排队等前一个结束后再发，保证玩家点的那次一定真的发出去。
   async function doUpload(force = false, options = {}){
+    const isAuto = !!(options && options.auto);
+    if(state.uploading){
+      if(isAuto) return;
+      state.pendingUpload = { force, options };
+      return;
+    }
+    state.uploading = true;
+    try {
+      await uploadOnce(force, options);
+    } finally {
+      state.uploading = false;
+      const pending = state.pendingUpload;
+      state.pendingUpload = null;
+      if(pending) doUpload(pending.force, pending.options);
+    }
+  }
+
+  async function uploadOnce(force = false, options = {}){
     const isAuto = !!(options && options.auto);
     if(!state.me) return;
     const saves = engine.getAllSaves ? engine.getAllSaves() : {};
@@ -1050,6 +1195,12 @@
     if(state.localMeta && data.save && data.save.revision > state.localMeta.revision){
       // v0.9.119：刷新发现的冲突也要落盘，否则关页就丢，自动同步还会继续撞
       noteConflict({ serverRevision: data.save.revision, serverUpdatedAt: data.save.updatedAt }, {});
+    }
+    // v0.9.120：这一次 GET 已经把云端 saves 拿回来了，顺手喂给对比区，省一次请求
+    if(state.conflict){
+      state.conflictCloud = data.saves || {};
+      state.conflictCloudTried = true;
+      state.conflictCloudError = false;
     }
     render();
     setMessage(t('云端状态已刷新'), 'ok');
