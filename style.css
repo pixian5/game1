@@ -1618,6 +1618,13 @@ html[lang="en-US"] .dream-opt, html[lang="en-US"] .chat-choice-btn{ overflow-wra
 .acct-diff-side{display:flex;gap:6px;font-size:10.5px;line-height:1.6;color:var(--ink-dim);margin-top:1px;}
 .acct-diff-side b{flex-shrink:0;font-weight:600;color:var(--ink-mute);}
 .acct-diff-side span{min-width:0;word-break:break-word;}
+/* v0.9.121：逐槽恢复——已恢复的槽给绿色徽章，确认条压在行底部 */
+.acct-diff-row[data-state="restored"] .acct-diff-slot em{color:#bff0d4;border-color:rgba(52,211,153,0.45);background:rgba(52,211,153,0.16);}
+.acct-diff-row .acct-actions{margin-top:5px;gap:6px;}
+.acct-diff-row .acct-actions .save-btn{font-size:10.5px;padding:3px 9px;min-height:0;}
+.acct-diff-confirm{margin-top:6px;padding:6px 8px;border-radius:8px;background:rgba(255,95,168,0.10);
+  border:1px solid rgba(255,95,168,0.30);font-size:10.5px;line-height:1.6;color:var(--ink-dim);}
+.acct-diff-confirm .acct-actions{margin-top:5px;}
 .acct-recovery-code{margin:10px 0;padding:12px;border-radius:10px;text-align:center;letter-spacing:2px;
   font-family:ui-monospace,Menlo,monospace;font-size:18px;font-weight:600;color:#fff;
   background:rgba(122,92,255,0.16);border:1px dashed rgba(255,95,168,0.45);user-select:text;}

@@ -54,7 +54,10 @@
     // v0.9.120：同一时刻只允许一个上传在飞。并发 PUT 会让“后到的旧结果”盖掉新状态：
     // 例如自动上传成功晚于一次失败，就会把刚亮起的失败块清掉，玩家看到的和云端实际不一致。
     uploading: false,
-    pendingUpload: null
+    pendingUpload: null,
+    // v0.9.121：逐槽恢复——玩家只把云端某一槽写回本机，其余槽不动
+    restoreSlotConfirm: null,   // 正在二次确认的槽位
+    restoredSlots: {}           // 本次冲突里已恢复的槽，界面给「已恢复」徽章
   };
 
   // v0.9.116：自动同步失败后的重试梯度（1 分钟 → 3 分钟 → 10 分钟封顶）
@@ -166,10 +169,19 @@
   }
 
   // FNV-1a + 长度：只用于判同，碰撞概率足够低；不用于校验或安全。
-  function saveFingerprint(item){
+  // v0.9.121：比对前先把云端槽按「恢复后会写进本机的样子」规范化一次——
+  // 否则云端原始 state 缺默认字段，恢复成功也会被误判成「不同」。
+  function saveFingerprint(item, slot){
     if(!item || !item.state) return '';
+    let src = item.state;
+    try {
+      if(slot && engine._normalizeSaveData){
+        const norm = engine._normalizeSaveData({ ...item, slot }, slot);
+        if(norm && norm.state) src = norm.state;
+      }
+    } catch(_) {}
     let text = '';
-    try { text = JSON.stringify(item.state); } catch(_){ return ''; }
+    try { text = JSON.stringify(src); } catch(_){ return ''; }
     let h = 0x811c9dc5;
     for(let i = 0; i < text.length; i++){ h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); }
     return `${(h >>> 0).toString(16)}:${text.length}`;
@@ -208,16 +220,33 @@
       const hasL = !!(l && l.state), hasC = !!(c && c.state);
       if(!hasL && !hasC) return '';
       let mode = 'same';
-      if(hasL && hasC) mode = (saveFingerprint(l) === saveFingerprint(c)) ? 'same' : 'diff';
+      if(hasL && hasC) mode = (saveFingerprint(l, slot) === saveFingerprint(c, slot)) ? 'same' : 'diff';
       else if(hasL) mode = 'local';
       else mode = 'cloud';
+      const restored = !!state.restoredSlots[slot];
+      // 已恢复的槽内容已经一样，但本次冲突内保留一行「已恢复」，让玩家看到刚才动了哪个槽
+      if(mode === 'same' && !restored) return '';
       if(mode !== 'same') diff += 1;
-      if(mode === 'same') return '';      // 默认只列有差异的槽位，4 条全列反而看不清
-      const badge = mode === 'diff' ? t('不同') : (mode === 'local' ? t('仅本机') : t('仅云端'));
-      return `<div class="acct-diff-row" data-slot="${slot}" data-state="${mode}">
+      const badge = restored ? t('已恢复')
+        : (mode === 'diff' ? t('不同') : (mode === 'local' ? t('仅本机') : t('仅云端')));
+      const rowState = restored ? 'restored' : mode;
+      const confirming = state.restoreSlotConfirm === slot;
+      const action = confirming
+        ? `<div class="acct-diff-confirm">
+            <span>${t('用云端这个槽覆盖本机？其它槽不动')}</span>
+            <div class="acct-actions">
+              <button class="save-btn danger" data-acct-action="restore-slot-confirm" data-slot="${slot}">${t('确认覆盖此槽')}</button>
+              <button class="save-btn" data-acct-action="restore-slot-cancel">${t('取消')}</button>
+            </div>
+          </div>`
+        : (hasC && !restored
+          ? `<div class="acct-actions"><button class="save-btn" data-acct-action="restore-slot" data-slot="${slot}">${t('恢复此槽')}</button></div>`
+          : '');
+      return `<div class="acct-diff-row" data-slot="${slot}" data-state="${rowState}">
         <div class="acct-diff-slot"><span>${escapeHtml(slotTitle(slot, hasL ? l : c))}</span><em>${badge}</em></div>
         <div class="acct-diff-side"><b>${t('本机')}</b><span>${hasL ? escapeHtml(saveMetaLine(l)) : '—'}</span></div>
         <div class="acct-diff-side"><b>${t('云端')}</b><span>${hasC ? escapeHtml(saveMetaLine(c)) : '—'}</span></div>
+        ${action}
       </div>`;
     }).filter(Boolean);
     const head = diff
@@ -258,6 +287,8 @@
     state.conflictCloud = null;
     state.conflictCloudTried = false;
     state.conflictCloudError = false;
+    state.restoreSlotConfirm = null;
+    state.restoredSlots = {};   // v0.9.121：换了冲突对象，旧的「已恢复」标记不能留
   }
 
   function loadLocalMeta(){
@@ -965,6 +996,30 @@
     } finally { setBusy(false); }
   }
 
+  /* v0.9.121：只恢复云端某一个槽。
+   * 冲突页已经能看出哪个槽不一样；玩家往往只想救回被覆盖的那一个，
+   * 而不是把另外几个还好的本地进度一起换掉。这里只写目标槽，不读档、不打断当前剧情。 */
+  function doRestoreSlot(slot){
+    if(!state.conflict || !state.conflictCloud) return;
+    const save = state.conflictCloud[slot];
+    state.restoreSlotConfirm = null;
+    if(!save || !save.state){
+      render();
+      return setMessage(t('云端这个槽是空的，没有可恢复的存档'));
+    }
+    const result = engine.applyCloudSaveSlot
+      ? engine.applyCloudSaveSlot(slot, save)
+      : { ok: false, reason: 'not supported' };
+    if(!result.ok){
+      render();
+      return setMessage(t('恢复失败：') + (result.reason || ''));
+    }
+    state.restoredSlots[slot] = true;
+    if(typeof renderSaves === 'function') renderSaves();
+    render();
+    setMessage(t('已把「{slot}」恢复到本机，其它槽位未动', { slot: slotTitle(slot, save) }), 'ok');
+  }
+
   async function doDownload(){
     const data = await fetchCloud();
     if(!data) return;
@@ -1152,6 +1207,9 @@
       else if(action === 'upload-force') doUpload(true);
       else if(action === 'download'){ state.confirmDownload = true; render(); }
       else if(action === 'download-confirm') doDownload();
+      else if(action === 'restore-slot'){ state.restoreSlotConfirm = btn.dataset.slot; render(); }
+      else if(action === 'restore-slot-cancel'){ state.restoreSlotConfirm = null; render(); }
+      else if(action === 'restore-slot-confirm') doRestoreSlot(btn.dataset.slot);
       else if(action === 'download-cancel'){ state.confirmDownload = false; render(); }
       else if(action === 'dismiss-conflict'){
         // v0.9.119：原来的“暂不处理”只清了界面状态，重开页面自动同步又撞回来；

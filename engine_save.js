@@ -963,6 +963,28 @@ Object.assign(PhoneEngine.prototype, {
     }
   },
 
+  /* v0.9.121：单槽恢复——只把云端某一个槽写回本机，其它槽原样保留。
+   * 冲突页能看清「哪几个槽不同」之后，玩家常见诉求是「只救回被覆盖的那个槽」；
+   * 整包覆盖会把另外几个还好的本地进度一起换掉。这里只动目标槽，
+   * 仍然走与整包恢复相同的迁移 + 清洗，写库仍是整包重写（保证备份/校验一致）。 */
+  applyCloudSaveSlot(slot, save){
+    try {
+      if(!this._isSaveSlot(slot)) return { ok: false, reason: '无效存档槽位' };
+      if(!save || typeof save !== 'object' || Array.isArray(save) || !save.state){
+        return { ok: false, reason: '云端该槽为空' };
+      }
+      const normalized = this._normalizeSaveData({ ...save, slot }, slot);
+      if(!normalized) return { ok: false, reason: '云端该槽不可用' };
+      const saves = this.getAllSaves();
+      saves[slot] = normalized;
+      if(!this._writeAllSaves(saves)) return { ok: false, reason: this.lastStorageError || '浏览器存储不可用' };
+      this.emit('cloudSavesApplied', { slots: [slot], partial: true });
+      return { ok: true, slot };
+    } catch(e){
+      return { ok: false, reason: e.message || '恢复失败' };
+    }
+  },
+
   _rehydrateDailyTaskChecks(){
     const pool = (this.story.dailyTasks && this.story.dailyTasks.pool) || [];
     const poolMap = {};

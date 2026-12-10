@@ -151,6 +151,29 @@ test.describe('云存档冲突可见化', () => {
     await expect(diffRow).toContainText('陆辞');
     await expect(page.locator('.acct-diff-head')).toContainText('槽位不同');
 
+    // 1c) v0.9.121：只把云端某一槽恢复回本机，其它本地槽不动、也不推云端
+    const putBeforeRestore = putCount;
+    const diffBefore = Number((await page.locator('.acct-diff-head').textContent()).match(/(\d+) 个槽位不同/)[1]);
+    const restoreBtn = page.locator('.acct-diff-row[data-slot="slot1"] [data-acct-action="restore-slot"]');
+    await expect(restoreBtn).toBeVisible();
+    await restoreBtn.click();
+    await expect(page.locator('.acct-diff-confirm')).toContainText('其它槽不动');
+    await page.locator('[data-acct-action="restore-slot-confirm"]').click();
+    await expect(page.locator('.acct-message')).toContainText('已把');
+    await expect(page.locator('.acct-diff-row[data-slot="slot1"]')).toHaveAttribute('data-state', 'restored');
+    await expect(page.locator('.acct-diff-row[data-slot="slot1"]')).toContainText('已恢复');
+    // 恢复后这一槽两边一致，差异数应比恢复前少 1（其余本地独有槽仍算差异）
+    await expect.poll(async () => {
+      const m = (await page.locator('.acct-diff-head').textContent()).match(/(\d+) 个槽位不同/);
+      return m ? Number(m[1]) : -1;
+    }).toBe(diffBefore - 1);
+    expect(await page.evaluate(() => {
+      const all = window.__neonTest.engine.getAllSaves();
+      return { day: all.slot1 && all.slot1.state.day, clock: all.slot1 && all.slot1.summary.clock, autoDay: all.auto && all.auto.state.day };
+    })).toEqual({ day: 9, clock: '09:00', autoDay: 1 });
+    expect(putCount).toBe(putBeforeRestore);   // 单槽恢复只写本机
+    await expect(page.locator('.acct-conflict')).toBeVisible();   // 冲突本身没解除，仍要选整包方向
+
     // 2) 冲突记录落盘（只存 revision/时间，不存存档内容）
     expect(await page.evaluate(u => {
       const raw = localStorage.getItem('neon_sync_conflict:' + u);
