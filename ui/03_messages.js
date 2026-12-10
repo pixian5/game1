@@ -49,6 +49,12 @@
     } else {
       badge.hidden = true;
     }
+    // v0.9.123：一键已读要连群聊一起清，所以按钮显隐按「会话 + 群聊」总未读算；
+    // 没有未读时按钮不再是一个点了没反应的死控件（只在消息页标题栏出现）。
+    let totalUnread = totalMsg;
+    Object.values(engine.state.groups || {}).forEach(g=> totalUnread += Number(g && g.unread) || 0);
+    const markAll = $('mark-all-read');
+    if(markAll) markAll.hidden = totalUnread === 0;
     // v0.0.15 结局图鉴/约会徽章
     updateEndingsBadge();
     updateDatesBadge();
@@ -228,12 +234,14 @@
   })();
 
 // v0.9.6：一键已读（缓解消息过载）
+// v0.9.123：原来调用的 renderConversations() 并不存在（typeof 兜底把问题吞了），
+// 改为真正的 renderConvList()；列表刷新本身也由 markAllRead 的 stateChange 触发，这里只做兜底。
 (function(){
   const btn = document.getElementById('mark-all-read');
   if(!btn) return;
   btn.addEventListener('click', ()=>{
     const n = engine.markAllRead();
-    if(typeof renderConversations === 'function') renderConversations();
+    if(typeof renderConvList === 'function') renderConvList();
     if(typeof toast === 'function') toast(n ? window.t('已全部标为已读') : window.t('没有未读消息'));
   });
 })();

@@ -236,6 +236,16 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
   min-width:32px;
 }
 .back-btn:active{opacity:.6;}
+/* v0.9.123：一键已读按钮自 v0.9.6 上线起一直没有任何样式，会退化成浏览器原生白色方钮，
+ * 在深色标题栏里非常突兀；这里补成与「重试」等次级按钮一致的胶囊样式，并靠右对齐。 */
+.mark-all-read{
+  margin-left:auto;flex:0 0 auto;white-space:nowrap;
+  min-height:28px;padding:0 10px;border-radius:999px;
+  border:1px solid rgba(255,95,168,0.45);background:rgba(255,95,168,0.12);
+  color:var(--accent);font-size:12px;font-family:var(--sans);cursor:pointer;
+}
+.mark-all-read:active{opacity:.65;}
+.mark-all-read[disabled]{opacity:.5;cursor:default;}
 
 /* 消息列表 */
 .conv-list{flex:1;overflow-y:auto;padding:8px 0;}
