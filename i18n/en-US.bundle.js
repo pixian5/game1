@@ -1,4 +1,4 @@
-/* neon-heart 英文译包 v0.9.118 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
+/* neon-heart 英文译包 v0.9.119 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
 
 /* ===== i18n/en-US.js ===== */
 /* ===== 霓虹心事 · English pack (en-US, v0.4.7 全量补完) =====
@@ -611,6 +611,13 @@
     // v0.9.118：消息列表顶部的云存档提示
     '云存档暂时没同步上 · 本机存档安全': 'Cloud save is not syncing · your local save is safe',
     '正在重试…': 'Retrying…',
+    // v0.9.119：冲突态（与“可重试的失败”区分）——必须由玩家选边
+    '云端存档有更新要你选一份 · 本机存档安全': 'Cloud save has a newer copy — pick one · your local save is safe',
+    '去设置处理': 'Open settings',
+    '检测到云端有新存档，请选择保留哪一份': 'A newer cloud save was found — choose which copy to keep',
+    '先暂停自动同步': 'Pause auto-sync for now',
+    '自动同步已暂停，等你选择后才会继续': 'Auto-sync is paused until you choose',
+    '已暂停自动同步，云端与本机都没有被覆盖': 'Auto-sync paused — neither the cloud nor this device was overwritten',
     '自动同步失败': 'Auto-sync failed',
     '自动同步失败 · 已尝试 {n} 次': 'Auto-sync failed · tried {n} time(s)',
     '原因：{reason}': 'Reason: {reason}',
