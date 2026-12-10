@@ -1,0 +1,129 @@
+const { test, expect } = require('@playwright/test');
+const { spawn } = require('child_process');
+const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+/* v0.9.116：云存档自动同步失败的可见化回归。
+ * 覆盖三件事：失败当次给 toast + 设置图标角标 + 设置页失败块；自动重试到点后能自己恢复；
+ * 手动「立即重试」成功后失败块与角标一起消失。
+ * 账号服务单独起一个临时库，和 account.spec.js 同款骨架。
+ */
+const PORT = Number(process.env.NH_SYNC_E2E_PORT || 4191);
+const BASE = `http://127.0.0.1:${PORT}`;
+const ROOT = path.resolve(__dirname, '..');
+let child = null;
+let childLog = '';
+let tmpDir = null;
+
+function probeHealth(){
+  return new Promise(resolve => {
+    const req = http.get(`${BASE}/api/health`, { timeout: 1500 }, res => {
+      res.resume();
+      resolve(res.statusCode === 200);
+    });
+    req.on('error', () => resolve(false));
+    req.on('timeout', () => { req.destroy(); resolve(false); });
+  });
+}
+async function waitHealth(){
+  for(let i = 0; i < 80; i++){
+    if(await probeHealth()) return;
+    await new Promise(r => setTimeout(r, 150));
+  }
+  throw new Error('account server did not start');
+}
+
+test.describe('云存档自动同步失败可见化', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test.beforeAll(async () => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nh-sync-'));
+    child = spawn(process.execPath, ['--no-warnings', 'server/index.mjs'], {
+      cwd: ROOT,
+      env: { ...process.env, NH_PORT: String(PORT), NH_DB: path.join(tmpDir, 'sync.db'), NH_HOST: '127.0.0.1' },
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+    child.stdout.on('data', d => { childLog += d; });
+    child.stderr.on('data', d => { childLog += d; });
+    try {
+      await waitHealth();
+    } catch(e){
+      throw new Error(e.message + '\n--- child log ---\n' + childLog);
+    }
+  });
+
+  test.afterAll(async () => {
+    if(child){ child.kill('SIGTERM'); await new Promise(r => setTimeout(r, 200)); }
+    if(tmpDir){ try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch(_) {} }
+  });
+
+  test('自动同步失败要能看见，重试后自己恢复', async ({ page }) => {
+    test.setTimeout(90000);
+    const username = `sync_${Date.now().toString(36)}`;
+
+    // 把重试梯度压到 700ms，测试才跑得动；生产仍是 1 分钟起
+    await page.addInitScript(() => { window.NEON_SYNC_RETRY_STEPS_MS = [700, 700, 700]; });
+
+    // 先注册：page.request 与浏览器上下文共用 cookie，后续 /api/auth/me 直接是登录态
+    const reg = await page.request.post(`${BASE}/api/auth/register`, {
+      headers: { 'X-Requested-With': 'neon-account', 'Content-Type': 'application/json' },
+      data: { username, password: 'abc12345', nickname: '同步测试' }
+    });
+    expect(reg.ok()).toBeTruthy();
+
+    await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+    // 确保本机至少有一份存档，否则自动上传会静默跳过
+    await page.evaluate(() => window.__neonTest.engine.autoSave(true));
+
+    await page.locator('#lock-screen').click();
+    await page.evaluate(() => openApp('settings'));
+    await expect(page.locator('#account-root .acct-head')).toContainText('@' + username, { timeout: 15000 });
+
+    // 打开自动同步（同时验证这次改动没把开关弄坏）
+    await page.locator('[data-acct-auto]').check();
+    await expect(page.locator('[data-acct-auto]')).toBeChecked();
+
+    // 让上传失败：503 + internal_error（真实里也可能是冷却 409 或断网）
+    let failUploads = true;
+    await page.route('**/api/saves', route => {
+      if(route.request().method() !== 'PUT') return route.continue();
+      if(!failUploads) return route.continue();
+      return route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: { code: 'internal_error' } })
+      });
+    });
+
+    await page.evaluate(() => window.AccountUI.retryNow());
+
+    // 1) 当次就能看见：toast + 设置图标角标 + 设置页失败块
+    await expect(page.locator('#toast')).toBeVisible({ timeout: 8000 });
+    await expect(page.locator('#toast')).toContainText('云存档同步失败');
+    // 设置页正开着，首页图标不可见，只能查 hidden 属性本身
+    expect(await page.evaluate(() => {
+      const el = document.getElementById('badge-settings');
+      return { hidden: el.hidden, text: el.textContent };
+    })).toEqual({ hidden: false, text: '!' });
+    await expect(page.locator('#acct-sync-fail')).toBeVisible();
+    await expect(page.locator('#acct-sync-fail')).toContainText('服务器开小差了');
+
+    // 2) 不点任何按钮，等自动重试；这次放行 -> 失败块与角标自己消失
+    failUploads = false;
+    await expect.poll(() => page.evaluate(() => document.getElementById('badge-settings') ? document.getElementById('badge-settings').hidden : true), { timeout: 8000 }).toBe(true);
+    await expect(page.locator('#acct-sync-fail')).toBeHidden();
+    await expect(page.locator('.acct-message.ok')).toContainText('云存档已恢复同步');
+
+    // 3) 再失败一次，用「立即重试」手动恢复，确认按钮路径也通
+    failUploads = true;
+    await page.evaluate(() => window.AccountUI.retryNow());
+    await expect(page.locator('#acct-sync-fail')).toBeVisible({ timeout: 8000 });
+    failUploads = false;
+    await page.locator('[data-acct-action="sync-retry"]').click();
+    await expect(page.locator('#acct-sync-fail')).toBeHidden({ timeout: 8000 });
+    expect(await page.evaluate(() => document.getElementById('badge-settings').hidden)).toBe(true);
+  });
+});

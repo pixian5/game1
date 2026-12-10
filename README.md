@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.115**（源码、正式 Instabox 与 GitHub Pages 三处同步；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.116**（源码、正式 Instabox 与 GitHub Pages 三处同步；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
+**2026-12-10 08:21 云存档自动同步失败可见化（v0.9.116）**：自动同步失败原来只在设置页的账号面板里 `setMessage` 一行，玩家不开设置完全看不到，容易误以为云存档已备份。现在三处兜底：设置图标挂 `!` 角标（`#badge-settings`）、本轮首次失败 toast 一次（连续失败不刷屏）、设置页新增失败块（原因/已尝试次数/下次重试时间/「立即重试」）。重试梯度 1 分钟→3 分钟→10 分钟封顶，成功后提示「云存档已恢复同步」并收起角标；后台重试不再 `setBusy` 抢按钮；自动同步撞上 `save_conflict` 也会 toast 提示去选保留哪一份。新增 `playwright/cloud-sync-failure.spec.js`（临时账号库 + `PUT /api/saves` 503）：失败三处可见、不点按钮自动恢复、手动立即重试三条路径 1 passed（9.3s）。顺带修掉 `tools/verify-endings.mjs` 把页面自己掐断的 `/api/health` 探测算成 `requestfailed` 的误报（17/17 PASS 却 exit 2）。`check:version` 9 项、`check:i18n-literals` 未翻译 0、`npm run gate` 10 步全过（离线集 118.6s）。报告见 [云存档同步失败可见化](docs/20261210-0821-云存档同步失败可见化-豆包.md)。
+
 **2026-12-10 07:14 冷却期不再跳过自动发布（v0.9.115）**：把「自动发布正式站」逻辑抽到 `tools/ci-auto-deploy.sh`——线上不可达（箱子冷却）时按 60 秒一次探测、最多等 20 分钟，期间恢复就继续发布；等满仍不可达则 `exit 1` 报红，**不再绿色 SKIP 假装没事**（0.9.111–0.9.113 就是这样连丢三次）。另加「让位保护」：发布前若远端 main 已前进就交给更新的运行，避免旧版本顶回线上。新增 `tools/ci-auto-deploy-selftest.mjs`，6 场景 **12 条断言**全过并并入 `verify:offline`；`npm run gate` 10 步全过（离线集 115.5 秒）。详见 [冷却期不再跳过自动发布](docs/20261210-0714-冷却期不再跳过自动发布-豆包.md)。
 
 **2026-12-10 06:12 版本校验覆盖 README（v0.9.114）**：`check:version` 从 8 项扩到 **9 项**，新增「README 顶部当前版本必须等于 `VERSION`」，`tools/bump_version.py` 发版时同步改写该行。此前 README 顶部停在 `v0.9.99`、正文表格已是 `v0.9.113`，漂了 15 个版本。负例验证：把该行改回 `v0.9.99` 后 `node check_version.js` 退出码 **1**；`npm run gate` **10 步全过**。详见 [版本校验补 README](docs/20261210-0612-版本校验补README-豆包.md)。
@@ -258,7 +260,7 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 **2026-12-08 06:31 监控配置自检 PASS**：新增 `scripts/check-live-monitor-config.sh` 与 `npm run check:monitor-config`，只读检查仓库模板、`/opt/gem/supervisord/` 部署一致性、两个 supervisor 服务、`.bashrc`/`.profile` 钩子、`monitor.env` 权限、关键阈值和 `current/status`+租约运行态，共 55 项。当前容器原本缺两份配置、两个服务不存在（`checks 48 | fail 4`），执行 `ensure-live-monitor.sh --once` 后复跑 `checks 55 | fail 0`；临时目录追加注释的漂移负例能被抓到并退出 1。本容器现为 standby（monitor PID 1030、selfheal PID 1031），`current/status` owner 仍属另一容器、未被覆盖。本轮只加自检和文档，不改产品源码，版本仍 `0.9.93`。报告见 [监控配置自检](docs/20261208-0631-监控配置自检-豆包.md)。
 
-**下一步待实现（2026-12-08 14:22）**：优先评估箱子外全站维护页（Cloudflare Worker / 反向代理 / 独立静态兜底页），解决无 SW 缓存玩家在冷却时直接看到 409 JSON 的问题；次要项为秒级倒计时、恢复时间来源继续兼容、发布后账号 DB 测试、旧 monitor 实例状态覆盖。详情见 [下一步待实现](docs/20261208-1422-下一步待实现-豆包.md)。
+**下一步待实现（2026-12-10 08:21）**：①云存档失败态跨刷新保留（现在只在当前页面内存里，刷新后角标消失，云端可能仍是旧的）；②自动同步失败时若在游戏内，考虑在消息列表顶部给一条系统提示（目前只有 toast + 设置角标）；③长期项不变：箱子外全站维护页、`test:db:instabox`（缺 CLI/密钥）、旧 monitor 实例状态覆盖。
 
 **下一步待实现（2026-12-08 01:57）**：跨容器监控租约已能选出唯一 owner，但旧版 monitor 仍可能忽略租约、覆盖 `current/status`；下一阶段按 [监控租约收尾与多容器迁移方案](docs/20261208-0157-监控租约收尾与多容器迁移方案-豆包.md) 做旧实例清零、`SIGSTOP` 恢复演练、真实两容器接管和状态防覆盖。该方案待拍板版本号与启动方式，本轮未执行迁移。
 

@@ -32,8 +32,23 @@
     booted: 0,
     authRev: 0,             // 登录态变更计数：防止启动探测的迟到响应覆盖用户刚完成的登录/注册
     autoTimer: null,
-    autoPaused: false
+    autoPaused: false,
+    // v0.9.116：自动同步失败不再静默——记下失败原因/次数/下次重试时间，设置图标挂角标
+    syncFail: null,         // { code, at, tries, nextAt }
+    syncRetryTimer: null
   };
+
+  // v0.9.116：自动同步失败后的重试梯度（1 分钟 → 3 分钟 → 10 分钟封顶）
+  // 观感上先快速补一次（多半是瞬时断网），连续失败再拉长间隔，避免冷却/离线时打满请求。
+  const SYNC_RETRY_STEPS_MS = [60 * 1000, 180 * 1000, 600 * 1000];
+
+  function syncRetryDelayMs(tries){
+    // 测试可在页面上覆写 window.NEON_SYNC_RETRY_STEPS_MS = [800] 把梯度缩到毫秒级
+    const override = typeof window !== 'undefined' ? window.NEON_SYNC_RETRY_STEPS_MS : null;
+    const steps = Array.isArray(override) && override.length ? override : SYNC_RETRY_STEPS_MS;
+    const n = Math.max(1, Number(tries) || 1);
+    return steps[Math.min(n - 1, steps.length - 1)];
+  }
 
   const ERR_TEXT = {
     invalid_username: '用户名需为 3-20 位字母、数字或下划线，且不能纯数字',
@@ -157,6 +172,52 @@
   function userInitial(name){
     const s = String(name || '?').trim();
     return escapeHtml([...s][0] || '?');
+  }
+
+  /* ---------- v0.9.116：自动同步失败的可见化 ----------
+   * 背景：自动同步失败原来只在设置页里 setMessage 一行，用户不开设置就完全看不到，
+   * 会误以为云存档是好的（换设备才发现丢了）。现在三处兜底：
+   * 1) 设置图标挂 “!” 角标；2) 首次失败 toast 一次（连续失败不重复刷屏）；
+   * 3) 设置页云存档区显示失败原因、时间、已尝试次数和下次重试时间，并给「立即重试」。
+   */
+  function setSyncBadge(on){
+    const badge = document.getElementById('badge-settings');
+    if(!badge) return;
+    badge.hidden = !on;
+    if(on) badge.textContent = '!';
+  }
+
+  function clearSyncFailure(){
+    const had = !!state.syncFail;
+    if(state.syncRetryTimer){ clearTimeout(state.syncRetryTimer); state.syncRetryTimer = null; }
+    state.syncFail = null;
+    setSyncBadge(false);
+    if(had && state.root && state.root.isConnected) render();
+    return had;
+  }
+
+  function scheduleSyncRetry(){
+    if(state.syncFail && state.syncFail.tries < 1) return;
+    if(state.syncRetryTimer) clearTimeout(state.syncRetryTimer);
+    state.syncRetryTimer = setTimeout(() => {
+      state.syncRetryTimer = null;
+      if(!state.me || !state.autoSync || state.autoPaused) return;
+      doUpload(false, { auto: true });
+    }, syncRetryDelayMs(state.syncFail && state.syncFail.tries));
+  }
+
+  function noteSyncFailure(code){
+    const prevTries = state.syncFail ? Number(state.syncFail.tries || 0) : 0;
+    const tries = prevTries + 1;
+    state.syncFail = { code: code || 'network', at: Date.now(), tries };
+    state.syncFail.nextAt = Date.now() + syncRetryDelayMs(tries);
+    setSyncBadge(true);
+    // 只在本轮第一次失败时提示，避免冷却/离线时每 30 秒弹一次
+    if(tries === 1 && typeof toast === 'function'){
+      toast(t('云存档同步失败：{reason}；本机存档安全，稍后自动重试').replace('{reason}', errText(state.syncFail.code)));
+    }
+    if(state.root && state.root.isConnected) render();
+    scheduleSyncRetry();
   }
 
   function shortUa(ua){
@@ -291,6 +352,13 @@
         <div class="acct-kv"><span>${t('云端更新时间')}</span><b>${escapeHtml(cloudTime)}</b></div>
         <div class="acct-kv"><span>${t('本机存档')}</span><b>${local.count ? `${local.count} / 4 · ${escapeHtml(fmtTime(local.latestTime))}` : t('还没有存档')}</b></div>
         <div class="acct-kv"><span>${t('上次同步')}</span><b>${escapeHtml(lastSync)}</b></div>
+
+        ${state.syncFail ? `<div class="acct-sync-fail" id="acct-sync-fail">
+          <div class="acct-sync-fail-title">${state.syncFail.tries > 1 ? t('自动同步失败 · 已尝试 {n} 次').replace('{n}', String(state.syncFail.tries)) : t('自动同步失败')}</div>
+          <div class="acct-sync-fail-line">${t('原因：{reason}').replace('{reason}', escapeHtml(errText(state.syncFail.code)))}</div>
+          <div class="acct-sync-fail-line">${t('本机存档安全；约 {time} 自动重试。').replace('{time}', escapeHtml(fmtTime(new Date(state.syncFail.nextAt || Date.now()).toISOString())))}</div>
+          <div class="acct-actions"><button class="save-btn" data-acct-action="sync-retry">${t('立即重试')}</button></div>
+        </div>` : ''}
 
         ${conflict ? `<div class="acct-conflict">
           <div>${t('云端存档已被其它设备更新（rev {rev} · {time}）。请选择保留哪一份：') .replace('{rev}', String(conflict.serverRevision || '?')) .replace('{time}', escapeHtml(fmtTime(conflict.serverUpdatedAt)))}</div>
@@ -521,13 +589,20 @@
   }
 
   /* ---------- 云存档 ---------- */
-  async function doUpload(force = false){
+  async function doUpload(force = false, options = {}){
+    const isAuto = !!(options && options.auto);
     if(!state.me) return;
     const saves = engine.getAllSaves ? engine.getAllSaves() : {};
     const filled = Object.keys(saves).filter(k => saves[k] && saves[k].state);
-    if(!filled.length) return setMessage(t('本机还没有存档，先玩一会儿再上传'));
+    if(!filled.length){
+      if(isAuto) return;
+      return setMessage(t('本机还没有存档，先玩一会儿再上传'));
+    }
     const local = localSaveInfo();
-    setBusy(true); setMessage('');
+    const hadFailure = !!state.syncFail;
+    // 后台自动上传不抢按钮：否则重试期间设置页的按钮会莫名变灰
+    if(!isAuto) setBusy(true);
+    if(!isAuto) setMessage('');
     try {
       const baseRevision = state.localMeta ? Number(state.localMeta.revision || 0) : 0;
       const data = await request('/api/saves', {
@@ -542,18 +617,24 @@
       state.conflict = null;
       state.cloud = data.save;
       saveLocalMeta({ revision: data.save.revision, updatedAt: data.save.updatedAt, saveTime: local.latestTime, syncedAt: new Date().toISOString() });
+      clearSyncFailure();
       render();
-      setMessage(t('已上传到云端'), 'ok');
+      // 自动同步恢复时给一句明确反馈，否则用户永远不知道“刚才其实失败过”
+      setMessage(hadFailure && isAuto ? t('云存档已恢复同步') : t('已上传到云端'), 'ok');
     } catch(e){
       if(e.code === 'save_conflict'){
         state.conflict = e.data || { serverRevision: '?', serverUpdatedAt: null };
         state.autoPaused = true;
+        clearSyncFailure();
         render();
         setMessage(t('检测到云端更新，请选择保留哪一份'));
+        if(isAuto && typeof toast === 'function') toast(t('云端存档已被其它设备更新，请到设置里选择保留哪一份'));
+      } else if(isAuto){
+        noteSyncFailure(e.code);
       } else {
         setMessage(errText(e.code));
       }
-    } finally { setBusy(false); }
+    } finally { if(!isAuto) setBusy(false); }
   }
 
   async function fetchCloud(){
@@ -596,7 +677,7 @@
       const local = localSaveInfo();
       const lastUploaded = state.localMeta && state.localMeta.saveTime;
       if(!local.latestTime || local.latestTime === lastUploaded) return;
-      doUpload(false);
+      doUpload(false, { auto: true });
     }, 6000);
   }
 
@@ -648,6 +729,7 @@
     try { await request('/api/auth/logout', { method: 'POST', body: {} }); } catch(_) {}
     state.me = null; state.session = null; state.sessions = []; state.cloud = null;
     state.localMeta = null; state.recoveryCode = null; state.view = 'login'; state.conflict = null;
+    state.autoSync = false; state.autoPaused = false; clearSyncFailure();
     state.busy = false;
     render();
     setMessage(t('已退出登录'), 'ok');
@@ -750,6 +832,7 @@
       else if(action === 'download-cancel'){ state.confirmDownload = false; render(); }
       else if(action === 'dismiss-conflict'){ state.conflict = null; render(); }
       else if(action === 'refresh-cloud') doRefreshCloud();
+      else if(action === 'sync-retry') doUpload(false, { auto: true });
       else if(action === 'logout') doLogout();
       else if(action === 'export-data') doExport();
       else if(action === 'revoke-session') revokeSession(btn.dataset.id);
@@ -762,6 +845,7 @@
       state.autoSync = !!box.checked;
       try { localStorage.setItem(AUTOSYNC_KEY, state.autoSync ? '1' : '0'); } catch(_) {}
       if(state.autoSync){ state.autoPaused = false; scheduleAutoUpload(); }
+      else clearSyncFailure();
     });
 
     // 手动存档后 6 秒自动上传；自动存档没有 gameSaved 事件，由 30 秒轮询兜底
@@ -789,6 +873,6 @@
     if(state.root && state.root.isConnected) render();
   });
 
-  window.AccountUI = { mount, state };
+  window.AccountUI = { mount, state, retryNow: () => doUpload(false, { auto: true }), retryDelayMs: syncRetryDelayMs };
   bind();
 })();

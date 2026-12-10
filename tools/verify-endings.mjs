@@ -32,7 +32,13 @@ const page = await context.newPage();
 const errors = [];
 page.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
 page.on('pageerror', e => errors.push(String(e).slice(0, 200)));
-page.on('requestfailed', r => errors.push('requestfailed ' + r.url()));
+// v0.9.116：维护探测（v0.9.96 起）是页面自己用 AbortController 掐断的；本用例每轮都 reload，
+// 会把在飞的 /api/health 探测掐成 net::ERR_ABORTED。那是预期中止，不是线上失败；真实错误仍报。
+page.on('requestfailed', r => {
+  const reason = (r.failure() && r.failure().errorText) || '';
+  if(reason === 'net::ERR_ABORTED' && /\/api\/health(\?|$)/.test(r.url())) return;
+  errors.push('requestfailed ' + r.url() + (reason ? ' :: ' + reason : ''));
+});
 
 const results = [];
 for (const c of CASES) {
