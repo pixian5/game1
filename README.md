@@ -19,8 +19,8 @@
 
 | 入口 | 地址 | 说明 |
 |---|---|---|
-| Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上 **v0.9.119**（2026-12-10 16:27 六处一致：`/VERSION`、`/api/health`、页面标题、`meta version`、`sw.js CACHE_VERSION`、Pages；14:27 曾因免费箱 `machine_cooldown`（至 `07:35Z`）未能随 Pages 一起发版，冷却恢复后由空提交 `dca97f2` 补触发，16:22 部署成功）；0.9.111–0.9.113 因箱子冷却期间推送被 CI 跳过，恢复后由 docs 提交补触发自动发布，未手工 deploy）；服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`）。历史：**2026-12-08 10:53–12:53 免费箱平台冷却**，期间 `/VERSION`、`/api/health` 返回 409 `machine_cooldown`；12:54 恢复，随后依次发布 0.9.96 / 0.9.97 / 0.9.98 / 0.9.99；已加 SDK 保活（每 5 分钟 `cat /data/neon-heart/VERSION`） |
-| GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；当前预览 **v0.9.119**（2026-12-10 14:23 复查 `/VERSION` = `0.9.119`），后续以 CI 实际构建的 `/VERSION` 为准；入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
+| Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上 **v0.9.120**（2026-12-10 18:33 六处一致：`/VERSION`、`/api/health`、页面标题、`meta version`、`sw.js CACHE_VERSION`、Pages；18:24 Pages 升级、18:28 正式站自动发布，一次跑通；此前 0.9.119 于 16:22 补发）；0.9.111–0.9.113 因箱子冷却期间推送被 CI 跳过，恢复后由 docs 提交补触发自动发布，未手工 deploy）；服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`）。历史：**2026-12-08 10:53–12:53 免费箱平台冷却**，期间 `/VERSION`、`/api/health` 返回 409 `machine_cooldown`；12:54 恢复，随后依次发布 0.9.96 / 0.9.97 / 0.9.98 / 0.9.99；已加 SDK 保活（每 5 分钟 `cat /data/neon-heart/VERSION`） |
+| GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；当前预览 **v0.9.120**（2026-12-10 18:24 复查 `/VERSION` = `0.9.120`），后续以 CI 实际构建的 `/VERSION` 为准；入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
 | 抱脸 Space | https://xbzsb-neon-heart.static.hf.space/index.html | 纯静态，**v0.9.0**，令牌失效待重签 |
 | 自有服务器 `uw` / `ue.sbbz.tech` | — | **2026-11-28 已由用户删除**，不再作为部署或备份目标 |
 
