@@ -1,4 +1,4 @@
-/* neon-heart 英文译包 v0.9.120 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
+/* neon-heart 英文译包 v0.9.121 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
 
 /* ===== i18n/en-US.js ===== */
 /* ===== 霓虹心事 · English pack (en-US, v0.4.7 全量补完) =====
@@ -616,6 +616,15 @@
     '暂时读不到云端槽位，可点「刷新云端状态」再试': 'Could not read cloud slots. Try “Refresh cloud status”.',
     '本机 {a} 槽 · 云端 {b} 槽，{n} 个槽位不同': '{a} local slots · {b} cloud slots · {n} differ',
     '4 个槽位内容一致，只是云端版本号更新了': 'All 4 slots match; only the cloud revision is newer',
+    // v0.9.121：逐槽恢复
+    '恢复此槽': 'Restore this slot',
+    '已恢复': 'Restored',
+    '用云端这个槽覆盖本机？其它槽不动': 'Replace this local slot with the cloud one? Other slots stay as they are.',
+    '确认覆盖此槽': 'Replace this slot',
+    '已把「{slot}」恢复到本机，其它槽位未动': 'Restored “{slot}” to this device; other slots untouched.',
+    '云端这个槽是空的，没有可恢复的存档': 'This cloud slot is empty; nothing to restore.',
+    '云端该槽为空': 'This cloud slot is empty',
+    '云端该槽不可用': 'This cloud slot is unusable',
     // v0.9.116：自动同步失败可见化
     '云存档同步失败：{reason}；本机存档安全，稍后自动重试': 'Cloud save sync failed: {reason}. Local saves are safe; retrying later.',
     '云存档已恢复同步': 'Cloud sync recovered',
