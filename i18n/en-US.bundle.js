@@ -1,4 +1,4 @@
-/* neon-heart 英文译包 v0.9.115 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
+/* neon-heart 英文译包 v0.9.116 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
 
 /* ===== i18n/en-US.js ===== */
 /* ===== 霓虹心事 · English pack (en-US, v0.4.7 全量补完) =====
@@ -605,6 +605,15 @@
     '从云端恢复': 'Restore from cloud',
     '刷新云端状态': 'Refresh cloud status',
     '自动同步（存档变化后上传）': 'Auto-sync (upload after save changes)',
+    // v0.9.116：自动同步失败可见化
+    '云存档同步失败：{reason}；本机存档安全，稍后自动重试': 'Cloud save sync failed: {reason}. Local saves are safe; retrying later.',
+    '云存档已恢复同步': 'Cloud sync recovered',
+    '自动同步失败': 'Auto-sync failed',
+    '自动同步失败 · 已尝试 {n} 次': 'Auto-sync failed · tried {n} time(s)',
+    '原因：{reason}': 'Reason: {reason}',
+    '本机存档安全；约 {time} 自动重试。': 'Local saves are safe; retrying around {time}.',
+    '立即重试': 'Retry now',
+    '云端存档已被其它设备更新，请到设置里选择保留哪一份': 'Cloud save was updated on another device. Choose which copy to keep in Settings.',
     '云存档按整包同步（自动 / 3 个手动槽）；同一账号最多保留 10 台登录设备。': 'Cloud saves sync as a package (auto + 3 manual slots). Up to 10 devices can stay signed in per account.',
     '昵称': 'Nickname',
     '保存昵称': 'Save nickname',

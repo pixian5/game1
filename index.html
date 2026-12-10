@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<link rel="preload" as="script" href="bundle.9cc8ae96.js?v=0.9.115" crossorigin fetchpriority="high">
+<link rel="preload" as="script" href="bundle.058bb2a1.js?v=0.9.116" crossorigin fetchpriority="high">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-3XS6/kTwiB/eNCmVA4J6vGCiK5L0E84PdVc/YN3cBvI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'">
-<title>霓虹心事 · 林夏的手机 · v0.9.115</title>
-<meta name="version" content="v0.9.115">
+<title>霓虹心事 · 林夏的手机 · v0.9.116</title>
+<meta name="version" content="v0.9.116">
 <script>
 (function(){
   'use strict';
@@ -253,6 +253,8 @@
         </button>
         <button class="app-icon" data-app="settings">
           <span class="app-emoji">⚙️</span><span class="app-name" data-i18n="设置">设置</span>
+          <!-- v0.9.116：云存档自动同步失败时在设置图标上挂角标，不再只藏在设置页里 -->
+          <span class="app-badge" id="badge-settings" hidden>!</span>
         </button>
       </div>
       <div class="home-dock">
@@ -829,6 +831,6 @@
   </div>
 </div>
 
-<script src="bundle.9cc8ae96.js?v=0.9.115" crossorigin></script>
+<script src="bundle.058bb2a1.js?v=0.9.116" crossorigin></script>
 </body>
 </html>
