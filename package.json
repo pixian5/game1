@@ -1,7 +1,7 @@
 {
   "name": "neon-heart-game",
   "private": true,
-  "version": "0.9.139",
+  "version": "0.9.140",
   "scripts": {
     "test:regressions": "node test_regressions.js",
     "test:story": "node test_story.js",
@@ -131,7 +131,8 @@
     "test:ci-deploy-summary": "node test_ci_deploy_summary.mjs",
     "test:neon-entry": "node deploy/cloudflare/neon-entry/worker.test.mjs",
     "test:neon-entry-deploy": "node deploy/cloudflare/neon-entry/deploy.test.mjs",
-    "check:precheck-order": "node tools/check-precheck-order.mjs"
+    "check:precheck-order": "node tools/check-precheck-order.mjs",
+    "test:pages-wait": "node tools/pages-wait-selftest.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.52.0",

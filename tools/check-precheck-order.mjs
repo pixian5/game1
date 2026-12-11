@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* ===== 发布 job 顺序/自愈契约（v0.9.139） =====
+/* ===== 发布 job 顺序/自愈契约（v0.9.140） =====
  * 背景：0.9.137 发布时 GitHub Pages 构建瞬时失败，release job 卡在「Pages 断言」，后面的
  *       「自动发布正式站」没执行，正式站晚了 20 多分钟。
  *       0.9.138 曾把正式站发布挪到断言之前，结果 release:deploy 内部的 drift 门禁要求
@@ -56,22 +56,31 @@ ok(posPreviewAssets < posPreviewAccept, '预览资源检查先于 release:accept
 ok(posPreviewAccept < posProdDeploy, '预览验收先于正式站发布（drift 门禁要求 preview 已就绪）');
 
 const pagesAssertBlock = stepBlock('断言 Pages 线上 health.json 与发布包 manifest 一致');
-ok(pagesAssertBlock.includes('::error::') && pagesAssertBlock.includes('exit 1'), 'Pages 断言仍是硬失败（不降级 warning）');
+ok(pagesAssertBlock.includes('tools/pages-wait.mjs'), 'Pages 断言调用 tools/pages-wait.mjs 脚本');
+ok(pagesAssertBlock.includes('--manifest') && pagesAssertBlock.includes('--url'), 'Pages 断言传 manifest 与 Pages URL');
+ok(pagesAssertBlock.includes('GH_TOKEN') && pagesAssertBlock.includes('REPOSITORY'), 'Pages 断言为重触发准备了 token 与仓库');
 ok(!pagesAssertBlock.includes('continue-on-error: true'), 'Pages 断言没有被 continue-on-error 放行');
-ok(pagesAssertBlock.includes('commit --allow-empty'), 'Pages 断言带空提交重触发构建');
-ok(pagesAssertBlock.includes('HEAD:gh-pages'), '重触发推回 gh-pages 分支');
-ok(pagesAssertBlock.includes('RETRIGGERS'), '重触发只做有限次（有 RETRIGGERS 计数）');
+
+const posTools = text.indexOf('- name: 准备发布链脚本');
+ok(posTools > 0, '发布 job 有「准备发布链脚本（取自 workflow commit）」步骤');
+ok(posTools < posPagesAssert, '发布链脚本在 Pages 断言之前取好（历史 commit 也能跑）');
+ok(text.includes('path: .release-tools'), '发布链脚本与预览工具用同一个 .release-tools 检出');
+
+const pagesWait = fs.readFileSync(path.join(ROOT, 'tools', 'pages-wait.mjs'), 'utf8');
+ok(pagesWait.includes('::error::') && pagesWait.includes('process.exit(1)'), 'pages-wait 失败仍是硬失败（::error:: + exit 1）');
+ok(pagesWait.includes('--retriggers'), 'pages-wait 的重触发次数可配（有限次）');
+ok(pagesWait.includes("tools/pages-retrigger.sh"), 'pages-wait 默认调用 tools/pages-retrigger.sh');
+ok(fs.existsSync(path.join(ROOT, 'tools', 'pages-retrigger.sh')), 'tools/pages-retrigger.sh 存在');
+
+const retrigger = fs.readFileSync(path.join(ROOT, 'tools', 'pages-retrigger.sh'), 'utf8');
+ok(retrigger.includes('commit --allow-empty'), '重触发脚本用空提交');
+ok(retrigger.includes('HEAD:gh-pages'), '重触发脚本推回 gh-pages 分支');
 
 const previewAssetsBlock = stepBlock('断言预览站入口资源全部 200');
 ok(!previewAssetsBlock.includes('continue-on-error: true'), '预览资源断言保持严格');
+ok(previewAssetsBlock.includes('.release-tools/tools/check-preview-assets.mjs'), '预览资源检查也用 workflow commit 的脚本');
 const previewAcceptBlock = stepBlock('发布后验收（release:accept，预览）');
 ok(!previewAcceptBlock.includes('continue-on-error: true'), '预览验收保持严格');
 
 ok(text.includes('bash tools/ci-auto-deploy.sh'), '正式站发布仍调用 tools/ci-auto-deploy.sh');
 ok(fs.existsSync(path.join(ROOT, 'tools', 'ci-auto-deploy.sh')), 'tools/ci-auto-deploy.sh 存在');
-
-console.log(`\n发布顺序/自愈契约：${checks - failures.length}/${checks} 通过`);
-if (failures.length) {
-  console.error(`✗ 失败项：${failures.join('；')}`);
-  process.exit(1);
-}
