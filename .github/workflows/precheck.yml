@@ -401,9 +401,24 @@ jobs:
           git -C "$PAGES_DIR" push "$REPO_URL" HEAD:gh-pages
           echo "✓ 已推送 gh-pages：v${VERSION} ${SHORT_SHA}"
 
+      # 自动发布正式站：只在 main push 且本地 VERSION 领先线上时执行。
+      # 同版本跳过；线上落后时按 60 秒一次等待冷却结束（首次 20 分钟，按 retryAfterSeconds 可延长到 170 分钟）再发布；
+      # 等不满就报错退出，不再“不可达即 SKIP”（0.9.115）。逻辑见 tools/ci-auto-deploy.sh。
+      - name: 自动发布正式站（VERSION 领先线上时）
+        if: github.event_name == 'push'
+        env:
+          INSTABOX_API_KEY: ${{ secrets.INSTABOX_API_KEY }}
+          INSTABOX_SDK: ${{ github.workspace }}/node_modules/@insforge/instabox-sdk
+          PROD_BASE: https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/
+          WAIT_MINUTES: "20"
+          MAX_WAIT_MINUTES: "170"
+          PROBE_INTERVAL_SECONDS: "60"
+        run: bash tools/ci-auto-deploy.sh
+
       # Pages 构建是异步的；用带时间戳的 URL 绕过 CDN 缓存，最多 3 次。
       # 期望值必须来自发布包 manifest，而不是触发 workflow 的分支 HEAD。
-      - name: 断言 Pages 线上 health.json 与发布包 manifest 一致
+      - name: 断言 Pages 线上 health.json 与发布包 manifest 一致（预览，不阻塞正式站）
+        continue-on-error: true
         env:
           MANIFEST: release/${{ steps.meta.outputs.version }}/manifest.json
         run: |
@@ -434,7 +449,7 @@ jobs:
               sleep 20
             fi
           done
-          echo "::error::Pages health.json 在 ${ATTEMPTS} 次重试（约 $((ATTEMPTS * 20)) 秒）后仍未与发布包 manifest 对齐"
+          echo "::warning::Pages health.json 在 ${ATTEMPTS} 次重试（约 $((ATTEMPTS * 20)) 秒）后仍未与发布包 manifest 对齐（只影响预览，不影响正式站）"
           exit 1
 
       # 工具从 workflow commit 取，而不是目标 commit；这样手动发历史 commit 时
@@ -446,7 +461,8 @@ jobs:
           path: .preview-tools
           fetch-depth: 1
 
-      - name: 断言预览站入口资源全部 200
+      - name: 断言预览站入口资源全部 200（预览，不阻塞正式站）
+        continue-on-error: true
         env:
           PREVIEW_BASE_URL: https://pixian5.github.io/game1/
         run: |
@@ -457,7 +473,8 @@ jobs:
             --base "$PREVIEW_BASE_URL"
 
       # 发布后验收：线上 smoke；失败只让 job 红，不会回滚已发布的预览。
-      - name: 发布后验收（release:accept，预览）
+      - name: 发布后验收（release:accept，预览，不阻塞正式站）
+        continue-on-error: true
         run: |
           set -uo pipefail
           LOG="$RUNNER_TEMP/release-accept.log"
@@ -478,20 +495,6 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$STATUS"
-
-      # 自动发布正式站：只在 main push 且本地 VERSION 领先线上时执行。
-      # 同版本跳过；线上落后时按 60 秒一次等待冷却结束（首次 20 分钟，按 retryAfterSeconds 可延长到 170 分钟）再发布；
-      # 等不满就报错退出，不再“不可达即 SKIP”（0.9.115）。逻辑见 tools/ci-auto-deploy.sh。
-      - name: 自动发布正式站（VERSION 领先线上时）
-        if: github.event_name == 'push'
-        env:
-          INSTABOX_API_KEY: ${{ secrets.INSTABOX_API_KEY }}
-          INSTABOX_SDK: ${{ github.workspace }}/node_modules/@insforge/instabox-sdk
-          PROD_BASE: https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/
-          WAIT_MINUTES: "20"
-          MAX_WAIT_MINUTES: "170"
-          PROBE_INTERVAL_SECONDS: "60"
-        run: bash tools/ci-auto-deploy.sh
 
       # 发布失败时匿名看不到 job 日志（要登录），这里把 release:deploy 的完整日志
       # 传成 artifact，配合 Step Summary 里的失败步骤定位（0.9.122）。
