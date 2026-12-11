@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.129**（源码与 GitHub Pages 随 CI 同步；正式 Instabox 本轮 CI 将发布 0.9.129，线上以 `/VERSION` 为准；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.129**（源码与 GitHub Pages 随 CI 同步；正式 Instabox 已于 2026-12-11 14:35 发布 0.9.129，线上以 `/VERSION` 为准；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -19,7 +19,7 @@
 
 | 入口 | 地址 | 说明 |
 |---|---|---|
-| Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上版本以 `/VERSION` 与 `/api/health` 为准，本表不再写死；**2026-12-11 14:24 源码 0.9.129，CI 发布后六处核对**。服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`）。本地每 5 分钟用 SDK 做一次真实机器活动；0.9.129 起在 run 剩余不足 20 分钟时主动 `pause+resume` 重置 max-run 计时（实测约 2.5–4 秒），避免免费箱 5–135 分钟冷却。GitHub Actions `schedule` 实测 0 次触发，只作 push 兜底；本地容器休眠后 box 空闲暂停**无冷却**，访问会唤醒 |
+| Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上版本以 `/VERSION` 与 `/api/health` 为准，本表不再写死；**2026-12-11 14:35 六处核对已发布 0.9.129**。服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`）。本地每 5 分钟用 SDK 做一次真实机器活动；0.9.129 起在 run 剩余不足 20 分钟时主动 `pause+resume` 重置 max-run 计时（实测约 2.5–4 秒），避免免费箱 5–135 分钟冷却。GitHub Actions `schedule` 实测 0 次触发，只作 push 兜底；本地容器休眠后 box 空闲暂停**无冷却**，访问会唤醒 |
 | GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；版本以线上 `/VERSION` 为准（本表不写死）；入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
 | 抱脸 Space | https://xbzsb-neon-heart.static.hf.space/index.html | 纯静态，**v0.9.0**，令牌失效待重签 |
 | 自有服务器 `uw` / `ue.sbbz.tech` | — | **2026-11-28 已由用户删除**，不再作为部署或备份目标 |

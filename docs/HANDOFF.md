@@ -2,7 +2,7 @@
 
 - 更新时间：2026-12-11 14:24（北京时间）
 - 当前版本：**v0.9.129**
-- 当前 HEAD：`9cc44c1`（0.9.129 max-run 重置）
+- 当前 HEAD：`f5c24d0`（0.9.129 max-run 重置 + 文档）
 - 仓库：`/home/user/code/game1`，分支 `main`
 - 线上正式站：`https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech`（唯一来源 `site.config.json`）
 - 预览站：`https://pixian5.github.io/game1/`
@@ -23,23 +23,24 @@
 
 ## 1. 当前版本与线上状态
 
-2026-12-11 14:24 现场状态（本地 0.9.129 待发布，正式站仍 0.9.128）：
+2026-12-11 14:35 现场状态（0.9.129 已发布）：
 
 | 位置 | 版本/状态 | 说明 |
 |---|---|---|
 | 本地源码 | **0.9.129** | `VERSION`、`package.json`、`package-lock.json`、`index.html`、`sw.js` 已同步；gate/build 已过 |
-| 正式站 Instabox | **0.9.128** | 12:31 六处核对 0.9.128；0.9.129 等本轮 CI 发布，线上以 `/VERSION` 为准 |
-| GitHub Pages 预览 | **0.9.129（待 CI）** | 推送后由 `deploy-precheck` 自动更新；以 `health.json` 为准 |
-| Service Worker | `neon-heart-v0.9.129` | 本地 `sw.js` 已同步；线上待发布 |
+| 正式站 Instabox | **0.9.129** | 14:35 六处核对 0.9.129；run 229 success 5m37s；health `database ok` |
+| GitHub Pages 预览 | **0.9.129** | 14:35 `health.json` version 0.9.129 / commit `f5c24d0` |
+| Service Worker | `neon-heart-v0.9.129` | 线上 `sw.js` 已一致 |
 | 功能提交 | `9cc44c1` | 0.9.129 max-run 重置、锁与测试 |
 | 最新文档提交 | 本次 docs 提交 | 14:24 报告、进度、下一步、HANDOFF 更新 |
-| 双远端 | 待推送 | `github` 与 `gitcode` 推送后复核 |
+| 双远端 | `f5c24d01` | `github` 与 `gitcode` 的 `main` 已一致 |
 
 发布链路状态：
 
 - 0.9.127 由 GitHub Actions `deploy-precheck` **run 220（5m14s）success** 自动发布；发布后六处核对一致。
 - 文档提交 `e743801`：run 221 **1m33s success**；`baa6c89`：run 222 **1m25s success**；`a34b074`：run 223 **1m33s success**。
 - 0.9.128 推送后，release job 按 409 的 `retryAfterSeconds` 等到 12:24 冷却结束；`deploy-precheck` **run 227 success**，12:31 六处核对 0.9.128 一致。新 `instabox-keepalive` workflow 的 push/manual 共 4 次 success，但 GitHub `schedule` **仍为 0 次触发**。
+- 0.9.129 推送后 `deploy-precheck` **run 229 success（5m37s）**，14:35 六处核对 0.9.129 一致；部署时箱子仍在运行，未触发冷却等待。
 
 当前已落地、容易误以为还没做的功能：
 
@@ -281,7 +282,7 @@ curl -fsS "$O/sw.js" | grep -o 'neon-heart-v[0-9.]*'
 curl -fsS https://pixian5.github.io/game1/health.json
 ```
 
-当前（2026-12-11 14:24）：本地 `0.9.129` 待发布；正式站仍 `0.9.128`。发布后六处应为 `0.9.129`、health `version 0.9.129 / database ok`、标题含 `v0.9.129`、SW `neon-heart-v0.9.129`、Pages `health.json` 版本 0.9.129。冷却期间以上命令会返回 409，先查冷却结束时间，不要把 409 当成版本不一致。
+当前（2026-12-11 14:35 已核对）：`0.9.129`、health `version 0.9.129 / database ok`、标题含 `v0.9.129`、SW `neon-heart-v0.9.129`、Pages `health.json` 版本 0.9.129 / commit `f5c24d0`。冷却期间以上命令会返回 409，先查冷却结束时间，不要把 409 当成版本不一致。
 
 ### 6.5 监控
 
