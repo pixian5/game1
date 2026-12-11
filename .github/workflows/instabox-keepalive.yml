@@ -1,0 +1,61 @@
+name: instabox-keepalive
+
+# 免费箱只把「真实机器活动」算活跃，HTTP 探活不算；本地 AIO 容器会在没人用的时候
+# 被平台挂起，keepalive 一停，箱子少则一小时就进入冷却，首次访问的玩家会直接看到 409。
+# 这个 workflow 把同一套 SDK 保活搬到 GitHub Actions，每 10 分钟在云端执行一次
+# `cat /data/neon-heart/VERSION`，不依赖本地电脑是否开机。
+#
+# 注意：这里只做保活，不发布、不改线上文件；SDK 固定版本临时安装，不写入 package.json。
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: instabox-keepalive
+  cancel-in-progress: false
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: 安装 Instabox SDK（固定版本，不写入依赖）
+        # --omit=dev 跳过 Playwright 等测试依赖，每次只装 SDK，缩短 10 分钟一次的云端保活。
+        run: npm install --no-save --no-package-lock --no-audit --no-fund --omit=dev @insforge/instabox-sdk@0.5.3
+
+      - name: 云端保活（真实远端命令）
+        env:
+          INSTABOX_API_KEY: ${{ secrets.INSTABOX_API_KEY }}
+          INSTABOX_SDK: ${{ github.workspace }}/node_modules/@insforge/instabox-sdk
+          INSTABOX_KEEPALIVE_STATE: ${{ runner.temp }}/instabox-keepalive.state
+        run: |
+          set +e
+          OUT="$(node scripts/instabox-keepalive.mjs --if-due --quiet 2>&1)"
+          RC=$?
+          printf '%s\n' "$OUT"
+          {
+            echo '### Instabox 云端保活'
+            echo ''
+            echo '```'
+            printf '%s\n' "$OUT"
+            echo '```'
+            echo ''
+            echo "退出码：${RC}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          # 3 = 平台正在冷却；这不是 workflow 故障，等恢复后下一次会继续。
+          if [ "$RC" -eq 3 ]; then
+            echo "::warning::Instabox 正在冷却，等恢复后下一次保活会继续"
+            exit 0
+          fi
+          exit "$RC"
