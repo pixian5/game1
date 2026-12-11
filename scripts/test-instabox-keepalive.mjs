@@ -19,6 +19,29 @@ const cooldownIso = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString().repl
 fs.writeFileSync(path.join(dir, 'mock-ok.cjs'), `
 exports.Sandbox = {
   connect: async () => ({
+    getInfo: async () => ({
+      state: 'running',
+      machine: { runStartedAt: new Date().toISOString(), maxRunMinutes: 120 },
+    }),
+    isRunning: async () => true,
+    commands: {
+      run: async () => ({ exitCode: 0, stdout: '0.9.95\\n' }),
+    },
+  }),
+};
+`);
+
+fs.writeFileSync(path.join(dir, 'mock-reset.cjs'), `
+let startedAt = new Date(Date.now() - 110 * 60 * 1000).toISOString();
+exports.Sandbox = {
+  connect: async () => ({
+    getInfo: async () => ({
+      state: 'running',
+      machine: { runStartedAt: startedAt, maxRunMinutes: 120 },
+    }),
+    isRunning: async () => true,
+    pause: async () => {},
+    resume: async () => { startedAt = new Date().toISOString(); },
     commands: {
       run: async () => ({ exitCode: 0, stdout: '0.9.95\\n' }),
     },
@@ -47,7 +70,10 @@ exports.Sandbox = {
 `);
 
 function run(mockName, reset = false) {
-  if (reset) fs.rmSync(stateFile, { force: true });
+  if (reset) {
+    fs.rmSync(stateFile, { force: true });
+    fs.rmSync(`${stateFile}.lock`, { force: true });
+  }
   const result = spawnSync(process.execPath, [HELPER, '--if-due'], {
     cwd: ROOT,
     encoding: 'utf8',
@@ -76,6 +102,11 @@ const ok = run('mock-ok.cjs', true);
 check('ok-exit-0', ok.code === 0, `exit=${ok.code}`);
 check('ok-output', ok.output.includes('KEEPALIVE OK') && ok.output.includes('0.9.95'), ok.output);
 check('ok-state', ok.state.lastResult === 'ok' && ok.state.remoteVersion === '0.9.95', JSON.stringify(ok.state));
+
+const resetRun = run('mock-reset.cjs', true);
+check('reset-exit-0', resetRun.code === 0, `exit=${resetRun.code}`);
+check('reset-output', resetRun.output.includes('KEEPALIVE RESET') && resetRun.output.includes('pause+resume'), resetRun.output);
+check('reset-state', resetRun.state.lastResult === 'ok' && resetRun.state.lastResetAt > 0, JSON.stringify(resetRun.state));
 
 const cold = run('mock-cooldown.cjs', true);
 const until = Math.floor(Date.parse(cooldownIso) / 1000);

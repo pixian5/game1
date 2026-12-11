@@ -1,19 +1,29 @@
 #!/usr/bin/env node
-// Instabox 免费箱活动保活。
+// Instabox 免费箱保活 + max-run 重置。
 //
-// 背景：免费箱会把“长时间没有真实机器活动”的沙箱冷却；GET 首页/health
-// 不算机器活动，必须通过 SDK 执行一次远端命令。本脚本每 5 分钟跑一次
-// `cat <远端 VERSION>`，并记录冷却窗口，冷却期内只读状态、不再请求平台。
+// 背景（2026-12-11 实测校正）：免费箱固定 30 分钟空闲暂停，但空闲暂停本身
+// **没有冷却**，下一次公网请求会唤醒（最多等 45 秒）。真正会返回 409
+// `machine_cooldown` 的是单次 run 达到 maxRunMinutes（初始 120，最高 480）。
+// 旧版每 5 分钟执行一次远端命令，会把 run 一直顶到 8 小时上限，然后进入
+// 5–135 分钟冷却，反而比空闲暂停更糟。
+//
+// 新策略：平时每 5 分钟 `cat VERSION` 保活；当本次 run 剩余不足 20 分钟时，
+// 主动 pause + resume 一次重置 run 计时（实测约 2.5 秒），避免触发 max-run 冷却。
+// 冷却窗口仍会记录；冷却期内只读状态、不再请求平台。
 //
 // 用法：
 //   node scripts/instabox-keepalive.mjs --if-due   # 到点才执行（推荐）
 //   node scripts/instabox-keepalive.mjs --wake     # 失败唤醒：只受冷却窗口限制
 //   node scripts/instabox-keepalive.mjs --self-test
 //   node scripts/instabox-keepalive.mjs --no-alert # 只探测，不发 Bark（测试用）
+//   node scripts/instabox-keepalive.mjs --reset-now # 手动立即 pause+resume（维护用）
+//
+// 可用环境变量关闭重置：KEEPALIVE_RUN_RESET=0。
 //
 // 冷却首次出现发一次 Bark 告警，恢复后再发一次；同一冷却窗口不重复发。
 //
-// 退出码：0 成功/未到点；1 远端命令异常；2 配置或 SDK 异常；3 平台冷却中。
+// 退出码：0 成功/未到点；1 远端命令异常；2 配置或 SDK 异常；3 平台冷却中；
+// 4 max-run 重置失败（pause/resume 异常）。
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -31,11 +41,18 @@ const INTERVAL = clampInteger(process.env.MONITOR_KEEPALIVE_INTERVAL, 300, 60, 3
 const MIN_RETRY_SECONDS = 30;
 const MAX_RETRY_SECONDS = 86400;
 const NON_COOLDOWN_RETRY_SECONDS = 60;
+// run 剩余时间低于该值就 pause+resume；免费箱 maxRunMinutes 初始 120，
+// 取 20 分钟留出监控 5 分钟间隔和一次重试的余量。
+const RESET_MARGIN_MIN = clampInteger(process.env.KEEPALIVE_RESET_MARGIN_MIN, 20, 5, 60);
+const RUN_RESET_ENABLED = process.env.KEEPALIVE_RUN_RESET !== '0';
+const LOCK_FILE = `${STATE_FILE}.lock`;
+const LOCK_STALE_MS = 120000;
 
 const args = new Set(process.argv.slice(2));
 const SELF_TEST = args.has('--self-test');
 const WAKE = args.has('--wake');
 const QUIET = args.has('--quiet');
+const RESET_NOW = args.has('--reset-now');
 const NO_ALERT = args.has('--no-alert') || process.env.INSTABOX_KEEPALIVE_NO_ALERT === '1';
 
 function clampInteger(value, fallback, min, max) {
@@ -67,6 +84,75 @@ function writeState(state, file = STATE_FILE) {
   const tmp = `${file}.tmp.${process.pid}`;
   fs.writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
   fs.renameSync(tmp, file);
+}
+
+// 防止本地 5 分钟循环与 GitHub Actions 同时执行，导致重复 pause/resume。
+// 锁超过 2 分钟视为崩溃残留，自动清理；正常一次执行远小于 2 分钟。
+function acquireLock(file = LOCK_FILE) {
+  try {
+    const fd = fs.openSync(file, 'wx');
+    fs.writeFileSync(fd, `${process.pid}\n`);
+    fs.closeSync(fd);
+    return true;
+  } catch (error) {
+    if (error?.code !== 'EEXIST') return false;
+    try {
+      const age = Date.now() - fs.statSync(file).mtimeMs;
+      if (age > LOCK_STALE_MS) {
+        fs.unlinkSync(file);
+        return acquireLock(file);
+      }
+    } catch (_) {
+      // 文件刚被释放时按未拿到锁处理，下一轮再试。
+    }
+    return false;
+  }
+}
+
+function releaseLock(file = LOCK_FILE) {
+  try {
+    fs.unlinkSync(file);
+  } catch (_) {
+    // 已被其他进程清理时忽略。
+  }
+}
+
+function runAgeMinutes(info, nowMs = Date.now()) {
+  const raw = info?.machine?.runStartedAt;
+  if (!raw) return null;
+  const started = Date.parse(raw);
+  if (!Number.isFinite(started)) return null;
+  return (nowMs - started) / 60000;
+}
+
+// 根据机器返回的 runStartedAt / maxRunMinutes 判断是否该重置 run。
+// maxRunMinutes 初始 120，活跃使用会增长到 240/480；剩余不足 margin 就重置。
+function shouldResetRun(info, nowMs = Date.now(), margin = RESET_MARGIN_MIN) {
+  const maxRun = Number(info?.machine?.maxRunMinutes);
+  const age = runAgeMinutes(info, nowMs);
+  if (!Number.isFinite(maxRun) || maxRun <= 0 || age === null) {
+    return { reset: false, reason: 'unknown', age, maxRun };
+  }
+  const remaining = maxRun - age;
+  if (remaining > margin) return { reset: false, reason: 'not-due', age, maxRun, remaining };
+  return { reset: true, reason: 'near-max-run', age, maxRun, remaining };
+}
+
+async function pauseAndResume(sandbox) {
+  const started = Date.now();
+  await sandbox.pause();
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  let lastError = null;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      await sandbox.resume();
+      return Date.now() - started;
+    } catch (error) {
+      lastError = error;
+      if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, attempt * 1500));
+    }
+  }
+  throw lastError;
 }
 
 function isDue(state, now, interval = INTERVAL, wakeOnly = false) {
@@ -299,6 +385,20 @@ function selfTest() {
   eq('state-roundtrip', roundtrip, { lastAttemptAt: now, nextAllowedAt: now + 60, lastResult: 'cooldown' });
   fs.rmSync(dir, { recursive: true, force: true });
 
+  const nowMs = now * 1000;
+  const infoAt = (minutes, maxRunMinutes = 120) => ({
+    machine: {
+      runStartedAt: new Date(nowMs - minutes * 60000).toISOString(),
+      maxRunMinutes,
+    },
+  });
+  eq('run-age-100', Math.round(runAgeMinutes(infoAt(100), nowMs)), 100);
+  eq('reset-near-120', shouldResetRun(infoAt(100, 120), nowMs, 20).reset, true);
+  eq('no-reset-80', shouldResetRun(infoAt(80, 120), nowMs, 20).reset, false);
+  eq('reset-near-480', shouldResetRun(infoAt(465, 480), nowMs, 20).reset, true);
+  eq('no-reset-450', shouldResetRun(infoAt(450, 480), nowMs, 20).reset, false);
+  eq('reset-unknown', shouldResetRun({ machine: {} }, nowMs, 20).reset, false);
+
   const pass = asserts.every(Boolean);
   console.log(`KEEPALIVE TEST | result ${pass ? 'pass' : 'fail'} | cases ${asserts.length} | prod-touched n`);
   process.exit(pass ? 0 : 1);
@@ -308,7 +408,7 @@ if (SELF_TEST) selfTest();
 
 const state = readState();
 const now = Math.floor(Date.now() / 1000);
-if (!isDue(state, now, INTERVAL, WAKE)) {
+if (!RESET_NOW && !isDue(state, now, INTERVAL, WAKE)) {
   if (!QUIET) console.log(`KEEPALIVE SKIP | next in ${nextDueLabel(state, now, INTERVAL, WAKE)} | state ${STATE_FILE}`);
   process.exit(0);
 }
@@ -318,6 +418,12 @@ if (!apiKey) {
   console.log('KEEPALIVE FAIL | 缺少 INSTABOX_API_KEY');
   process.exit(2);
 }
+
+if (!acquireLock()) {
+  if (!QUIET) console.log(`KEEPALIVE SKIP | lock held | ${LOCK_FILE}`);
+  process.exit(0);
+}
+process.on('exit', () => releaseLock());
 
 let Sandbox;
 try {
@@ -329,6 +435,42 @@ try {
 
 try {
   const sandbox = await Sandbox.connect(BOX, { apiKey, resume: true });
+  const before = await sandbox.getInfo();
+  const resetPlan = shouldResetRun(before, now * 1000, RESET_MARGIN_MIN);
+  let resetMs = null;
+  let after = before;
+
+  if (RUN_RESET_ENABLED && (RESET_NOW || resetPlan.reset)) {
+    try {
+      resetMs = await pauseAndResume(sandbox);
+      after = await sandbox.getInfo();
+      if (!QUIET) {
+        const reason = RESET_NOW ? 'manual' : 'near-max-run';
+        console.log(`KEEPALIVE RESET | box ${BOX} | ${reason} | run-age ${Math.round(resetPlan.age ?? 0)}m | max-run ${resetPlan.maxRun ?? '?'}m | remaining ${Math.round(resetPlan.remaining ?? 0)}m | pause+resume ${resetMs}ms | new-run ${after?.machine?.runStartedAt || 'unknown'}`);
+      }
+    } catch (error) {
+      let recovered = false;
+      try {
+        const fresh = await Sandbox.connect(BOX, { apiKey, resume: true });
+        recovered = await fresh.isRunning();
+      } catch (_) {
+        // 保留原始错误；下一轮 5 分钟后还会尝试唤醒。
+      }
+      writeState({
+        ...state,
+        lastAttemptAt: now,
+        nextAllowedAt: now + INTERVAL,
+        lastResult: 'reset-fail',
+        resetFailedAt: now,
+        resetError: short(errorText(error), 300),
+      });
+      console.log(`KEEPALIVE RESET FAIL | box ${BOX} | recovered ${recovered} | ${short(errorText(error))}`);
+      process.exit(4);
+    }
+  } else if (RUN_RESET_ENABLED === false && resetPlan.reset && !QUIET) {
+    console.log(`KEEPALIVE RESET SKIP | disabled | run-age ${Math.round(resetPlan.age)}m | max-run ${resetPlan.maxRun}m`);
+  }
+
   const result = await sandbox.commands.run(`cat ${shellQuote(REMOTE_VERSION_FILE)}`, { timeoutMs: 20000 });
   const code = result?.exitCode ?? result?.status ?? 1;
   const output = `${result?.stdout || ''}${result?.stderr ? `\n${result.stderr}` : ''}`.trim();
@@ -345,7 +487,13 @@ try {
     cooldownUntil: '',
     lastResult: 'ok',
     remoteVersion,
+    lastRunStartedAt: after?.machine?.runStartedAt || '',
+    lastMaxRunMinutes: after?.machine?.maxRunMinutes ?? null,
   };
+  if (resetMs !== null) {
+    nextState.lastResetAt = now;
+    nextState.lastResetMs = resetMs;
+  }
   if (shouldAlertRecovery(state)) {
     nextState.recoveryAlertPending = true;
     const minutes = state.cooldownSince ? Math.max(1, Math.round((now - state.cooldownSince) / 60)) : 0;
@@ -360,7 +508,10 @@ try {
     }
   }
   writeState(nextState);
-  console.log(`KEEPALIVE OK | box ${BOX} | remote-version ${remoteVersion} | next ${INTERVAL}s`);
+  const ageNow = runAgeMinutes(after, Date.now());
+  const ageLabel = ageNow === null ? '?' : Math.max(0, Math.round(ageNow));
+  const maxLabel = after?.machine?.maxRunMinutes ?? '?';
+  console.log(`KEEPALIVE OK | box ${BOX} | remote-version ${remoteVersion} | run ${ageLabel}m/${maxLabel}m | reset ${resetMs === null ? 'no' : `${resetMs}ms`} | next ${INTERVAL}s`);
 } catch (error) {
   const text = errorText(error);
   const cooldown = parseCooldown(text, now);

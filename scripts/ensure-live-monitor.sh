@@ -70,8 +70,9 @@ CONFIG_CHECK_ONLY=0
 LEASE_OWNER_FILE="$RUNTIME_DIR/live-monitor.lease/owner"
 BARK_URL="${BARK_URL:-}"
 
-# Instabox 免费箱保活：HTTP 探活不算“机器活动”，必须周期性走 SDK 命令。
-# 默认每 300 秒一次；helper 自己还会写冷却状态，冷却期内不会重复请求。
+# Instabox 免费箱保活：每 5 分钟走 SDK 执行一次远端命令；当本次 run 剩余不足
+# 20 分钟时由 helper 主动 pause+resume 重置 max-run 计时，避免 5–135 分钟冷却。
+# helper 自己还会写冷却状态，冷却期内不会重复请求。
 KEEPALIVE="${MONITOR_KEEPALIVE:-1}"
 case "$KEEPALIVE" in
   0|1) ;;
