@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.132**（源码、GitHub Pages 与正式 Instabox 均已到 0.9.132；2026-12-11 18:25 六处一致，线上以 `/VERSION` 为准；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.133**（源码、GitHub Pages 与正式 Instabox 均已到 0.9.132；2026-12-11 18:25 六处一致，线上以 `/VERSION` 为准；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -185,6 +185,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
+**2026-12-11 20:17 入口 503 空闲唤醒分类修正（v0.9.133）**：0.9.132 把所有上游 503 都当成 `upstream_503` 维护，`Retry-After` 回 600 秒；Instabox 空闲自暂停被公网请求唤醒时平台可能先回 **503 `Sandbox is waking up`**，入口会错误显示“维护中/剩余 10 分钟”。本轮新增 503 body 分类：`machine_waking` 走唤醒页、5 秒重探；`machine_paused`（手动 pause）维护页提示“等待管理员恢复”，不虚构恢复时间；其他 503 仍走 600 秒维护。等待页只在 `ok`/`machine_cooldown`/`upstream_503`/`machine_paused` 时跳转，唤醒中/超时/不可达继续轮询，避免每 2 秒整页重载把「已等待」归零。单测 **63→75 条**；本地 Playwright 实测 `/__status` 连续 8 秒 503 `machine_waking` 时 `waited 0→2→4→6→8`、无重载，转 200 后自动进入；`gate` **10 步全过**（离线集 **114.2s**），build **4.17MB**、`bundle.bf916b6e.js` **475KB**、SW **29/29**。Worker 已部署（modified `2026-12-11T12:17:39Z`）；线上手动 pause 验证 `machine_paused`/600 与“云端箱体已暂停”生效，`resume` 后 `/VERSION` 200。**真实空闲唤醒仍未完成**：正式箱 `12:12Z` 后 35 分钟仍 `running`、无 `autoSuspendedAt`，本轮只读探针或箱内活动可能重置空闲计时，下一轮需完全安静的 30+ 分钟窗口。详见 [入口 503 空闲唤醒分类](docs/20261211-2017-入口503空闲唤醒分类-豆包.md)、[当前开发进度](docs/20261211-2017-当前开发进度-豆包.md)、[下一步待实现](docs/20261211-2017-下一步待实现-豆包.md)。
+
 **2026-12-11 19:12 Instabox 数据库测试补跑 PASS（v0.9.132，未改源码）**：此前 P1 一直卡在「本机没有 `instabox` CLI」；本轮在 `/home/user/instabox-cli` 临时安装 `instabox@0.8.629`，用 `INSTABOX_API_KEY` 在正式箱 `m_agqxoy6u363jxgfufg2onqxbm4` 上补跑。前置检查通过（本地/远端均为 `ae9b8e5`、版本 0.9.132）；`test:db:instabox` 账号接口 **125 通过 / 0 失败**；`-- all` 追加账号与云存档端到端 **1 passed / 6.9s**（用例 5.2s）。远端测试在 `/data/home/game1-dbtests` 重新 clone，接口测试用自带临时 SQLite，端到端用 `NH_DB` 临时库，不碰 `/data/neon-heart` 正式库。详见 [Instabox 数据库测试补跑](docs/20261211-1912-Instabox数据库测试补跑-豆包.md)。
 
 **2026-12-11 18:26 入口唤醒页刷新与探针修正（v0.9.132）**：0.9.131 的等待页同时有顶层 `meta refresh 15s` 和 2 秒轮询，玩家会看到「已等待」15 秒归零，且多打一次 5 秒探测；`/__status` 异常分支又统一返回 `retryAfterSeconds:600`，把冷启动说成 10 分钟故障。现在有 JS 时只保留轮询，15 秒刷新放进 `<noscript>`；`/__status` 冷启动超时改为 **5 秒**、网络不可达 **60 秒**，与等待页一致。单测 **63 条**（+8）；Playwright 实测唤醒页 16.5 秒内 `waited:16, navs:1` 无整页刷新，`/__status` 转 200 后 `navs:2` 自动进入；`gate` **10 步全过**（离线集 **123.2s**），build **4.17MB**、`bundle.c1ce6beb.js` **475KB**、SW **29/29**。Worker modified `2026-12-11T10:15:42Z`；**18:26 已发布**：run 237 **success 5m30s**；六处一致 0.9.132（VERSION、health `database ok`、标题、meta、SW `neon-heart-v0.9.132`、Pages `health.json` commit `7c80353`）；`go.sbbz.tech` 跟随 302 后标题/meta 均为 0.9.132。详见 [入口唤醒页刷新与探针修正](docs/20261211-1826-入口唤醒页刷新与探针修正-豆包.md)、[当前开发进度](docs/20261211-1826-当前开发进度-豆包.md)、[下一步待实现](docs/20261211-1826-下一步待实现-豆包.md)。
@@ -300,6 +302,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 **2026-12-08 06:40 发布闸门接入配置自检 PASS**：`deploy-precheck` 新增第 1 步 `monitor-config`，把 55 项监控配置自检接进 `release:gate` / `release:deploy` / `build-release`。有 `/opt/gem/supervisord.conf` 时 `PRECHECK 15/15 OK`，配置缺失或漂移直接 FAIL；GitHub Actions 无 supervisor 时 `14/15 (1 SKIP)`，不误红。`release-chain` 的 `gate()` 设置 `MONITOR_CONFIG_REQUIRED=1`，生产发布不允许跳过。实跑 `npm run deploy:precheck` 与 `npm run release:gate` 均为 15/15；强制缺失负例 `PRECHECK 14/15 FAIL`、退出码 1；`RELEASE GATE OK | version 0.9.93 | files 77 | precheck 15/15 | verify 77/77 | diff 9/9`。本轮只改发布工具/文档，不改产品源码，版本仍 `0.9.93`。报告见 [发布闸门接入配置自检](docs/20261208-0640-发布闸门接入配置自检-豆包.md)。
 
 **2026-12-08 06:31 监控配置自检 PASS**：新增 `scripts/check-live-monitor-config.sh` 与 `npm run check:monitor-config`，只读检查仓库模板、`/opt/gem/supervisord/` 部署一致性、两个 supervisor 服务、`.bashrc`/`.profile` 钩子、`monitor.env` 权限、关键阈值和 `current/status`+租约运行态，共 55 项。当前容器原本缺两份配置、两个服务不存在（`checks 48 | fail 4`），执行 `ensure-live-monitor.sh --once` 后复跑 `checks 55 | fail 0`；临时目录追加注释的漂移负例能被抓到并退出 1。本容器现为 standby（monitor PID 1030、selfheal PID 1031），`current/status` owner 仍属另一容器、未被覆盖。本轮只加自检和文档，不改产品源码，版本仍 `0.9.93`。报告见 [监控配置自检](docs/20261208-0631-监控配置自检-豆包.md)。
+
+**下一步待实现（2026-12-11 20:17）**：①**真实空闲唤醒演练**——本轮正式箱 35 分钟仍 `running`，下一轮需停止所有 keepalive/探针、不触发 CI，等 `autoSuspendedAt` 出现后再用无缓存浏览器首访 `go.sbbz.tech`，重点验证 5 秒唤醒页、`waited` 连续、恢复后自动进入；若 5 秒 Abort 会取消平台唤醒，需要改首访策略；②`go.sbbz.tech` 是否正式作为对外主入口仍待拍板；③`/__status` 可选加 rate limit；④全量浏览器回归最近基线仍是 0.9.127（202 passed），0.9.133 只改 Worker 未重跑；⑤旧 monitor 状态覆盖、备份 trash、Mac 0.9.103 拉齐等长期项不变。详见 [下一步待实现](docs/20261211-2017-下一步待实现-豆包.md)、[HANDOFF](docs/HANDOFF.md)。
 
 **下一步待实现（2026-12-11 19:12）**：①真实冷却/空闲唤醒窗口做一次无缓存演练，确认等待页 5 秒出现、「已等待」连续增长、2 秒轮询恢复后自动进入；②`go.sbbz.tech` 是否正式作为对外主入口仍待拍板，旧 8081 链接冷却期仍会裸 409；③`/__status` 可选加 Cloudflare rate limit；④`test:db:instabox` 已于本轮在正式箱补跑通过（125/0 + 1 passed），后续只剩旧 monitor 状态覆盖、备份 trash、Mac 0.9.103 拉齐等长期项。详见 [Instabox 数据库测试补跑](docs/20261211-1912-Instabox数据库测试补跑-豆包.md)、[HANDOFF](docs/HANDOFF.md)。
 

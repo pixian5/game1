@@ -1,4 +1,4 @@
-// neon-entry Worker 单测（v0.9.132）
+// neon-entry Worker 单测（v0.9.133）
 // 锁入口行为：可用时 302 到原站；409/503 返回维护页；唤醒超时返回“正在唤醒”
 // 且页面会快速轮询 /__status；以及 /api/* 不被入口接管，避免造出第二个存档 origin。
 import assert from 'node:assert/strict';
@@ -77,6 +77,25 @@ res = await call('/');
 ok(res.status === 503, '503 → 503');
 html = await res.text();
 ok(html.includes('云端维护中'), '503 显示云端维护中');
+
+// 6b) Instabox 空闲自暂停的 503 是唤醒，不是 10 分钟维护
+mock = async () => reply('Sandbox is waking up', 503, { 'retry-after': '5' });
+res = await call('/');
+ok(res.status === 503, '503 waking → 503');
+ok(res.headers.get('retry-after') === '5', '503 waking 5 秒后再探');
+html = await res.text();
+ok(html.includes('服务器正在唤醒'), '503 waking 显示正在唤醒');
+ok(!html.includes('云端维护中'), '503 waking 不显示维护');
+ok(html.includes("j.ok || j.reason==='machine_cooldown' || j.reason==='upstream_503' || j.reason==='machine_paused'"), '等待页按 reason 判断跳转，不因 503 整页重载');
+
+// 6c) 手动 pause 的 503 不会自愈：维护页提示等待管理员，不虚构恢复时间
+mock = async () => reply('Sandbox offline: it is paused, and only a sandbox that paused itself for being idle wakes on a visit. Its owner can resume it: instabox resume <sandbox>', 503);
+res = await call('/');
+html = await res.text();
+ok(res.status === 503, '503 paused → 503');
+ok(html.includes('云端箱体已暂停'), '503 paused 显示已暂停');
+ok(html.includes('等待管理员恢复'), '503 paused 提示等待管理员');
+ok(!html.includes('剩余约'), '503 paused 不虚构剩余分钟');
 
 // 7) 唤醒超时：正在唤醒页 + 5 秒后再探 + 2 秒轮询 /__status
 mock = async () => {
@@ -160,6 +179,18 @@ ok(res.headers.get('retry-after') === '120', '/__status 透传 Retry-After');
 const st2 = await res.json();
 ok(st2.ok === false && st2.reason === 'machine_cooldown', '/__status 返回冷却原因');
 ok(st2.retryAfterSeconds === 120, '/__status 返回剩余秒数');
+
+// 12a0) /__status 区分空闲唤醒 503 与普通维护 503
+mock = async () => reply('Sandbox is waking up', 503, { 'retry-after': '5' });
+res = await call('/__status');
+ok(res.status === 503, '/__status waking → 503');
+const stWaking = await res.json();
+ok(stWaking.reason === 'machine_waking' && stWaking.retryAfterSeconds === 5, '/__status waking 原因与 5 秒');
+
+mock = async () => reply('Sandbox offline: it is paused, and only a sandbox that paused itself for being idle wakes on a visit.', 503);
+res = await call('/__status');
+const stPaused = await res.json();
+ok(stPaused.reason === 'machine_paused' && stPaused.retryAfterSeconds === 600, '/__status paused 原因与 600 秒');
 
 // 12a) /__status 的唤醒超时/网络失败 Retry-After 要和等待页一致
 mock = async () => {

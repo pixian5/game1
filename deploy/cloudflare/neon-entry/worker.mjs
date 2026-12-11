@@ -1,7 +1,8 @@
-// neon-heart 箱子外入口 Worker（v0.9.132）
+// neon-heart 箱子外入口 Worker（v0.9.133）
 // 作用：挂在 go.sbbz.tech，先探正式箱是否可用：
 //   - 200：302 到 Instabox 原站（存档仍留在原 origin，不迁移、不换域）；
 //   - 409/503：返回品牌化维护页，带预计恢复时间与自动重试；
+//   - 空闲自暂停的 503 `Sandbox is waking up`：按唤醒页处理，不能当成维护；
 //   - 唤醒超时/网络失败：5 秒内先返回“正在唤醒”页，再由页面每 2 秒探
 //     /__status，箱子一恢复就自动进入，避免首访盯着空白 12 秒。
 // 这里只做入口和只读探针，不代理账号/存档 API，也不改写上游响应。
@@ -34,6 +35,17 @@ function parseRetry(res, body) {
   return 600;
 }
 
+// Instabox 空闲自暂停被公网请求唤醒时，平台可能先回 503 `Sandbox is waking up`。
+// 这是正常的唤醒过程，必须走 5 秒等待页；若当成维护页会错误显示 10 分钟。
+// 手动 pause 的 503 文案是 `Sandbox offline...`，不会自愈，仍走维护页。
+function classifyUpstreamError(status, body) {
+  if (status !== 503) return '';
+  const text = String(body || '').toLowerCase();
+  if (text.includes('sandbox is waking up')) return 'machine_waking';
+  if (text.includes('sandbox offline') || text.includes('paused itself for being idle')) return 'machine_paused';
+  return 'upstream_503';
+}
+
 async function probeUpstream() {
   const started = Date.now();
   const controller = new AbortController();
@@ -47,11 +59,14 @@ async function probeUpstream() {
       cf: { cacheTtl: 0 },
     });
     const body = await res.text();
+    const reason = classifyUpstreamError(res.status, body);
     return {
       status: res.status,
       ok: res.status === 200,
       body,
-      retry: parseRetry(res, body),
+      // 唤醒中的 503 固定 5 秒后再探，和唤醒页/`/__status` 的 Retry-After 一致。
+      retry: reason === 'machine_waking' ? 5 : parseRetry(res, body),
+      reason,
       ms: Date.now() - started,
     };
   } catch (error) {
@@ -73,9 +88,10 @@ async function probeUpstream() {
 }
 
 function reasonLabel(reason) {
-  if (reason === 'wake_timeout') return '服务器正在唤醒';
+  if (reason === 'wake_timeout' || reason === 'machine_waking') return '服务器正在唤醒';
   if (reason === 'upstream_unreachable') return '服务器暂时无法连接';
   if (reason === 'upstream_503') return '云端维护中';
+  if (reason === 'machine_paused') return '云端箱体已暂停';
   return '云端箱体冷却中';
 }
 
@@ -111,9 +127,12 @@ function htmlPage(retry, reason, retryPath = '/') {
   const until = hhmm(Date.now() + sec * 1000);
   const label = reasonLabel(reason);
   const safePath = escapeAttr(safeRetryPath(retryPath));
+  const isPaused = reason === 'machine_paused';
   const tip = reason === 'wake_timeout'
     ? '服务器可能刚从空闲状态被唤醒，通常 45 秒内可恢复。'
-    : '页面会自动重试，也可以手动刷新。';
+    : isPaused
+      ? '箱体已被管理员暂停，恢复后会回到游戏，页面会自动重试。'
+      : '页面会自动重试，也可以手动刷新。';
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
 <meta http-equiv="refresh" content="${Math.min(sec, 15)}">
@@ -142,7 +161,7 @@ small{display:block;margin-top:18px;color:#7c8aa8;font-size:12px;line-height:1.6
 </style></head><body><div class="card">
 <span class="badge">${label}</span>
 <h1>${SITE}</h1>
-<p><span class="k">预计 ${until} 恢复</span>（剩余约 ${mins} 分钟）。</p>
+<p><span class="k">${isPaused ? '等待管理员恢复' : `预计 ${until} 恢复`}</span>${isPaused ? '' : `（剩余约 ${mins} 分钟）`}。</p>
 <p>${tip}</p>
 <div class="row">
 <a class="btn" href="${safePath}">立即重试</a>
@@ -173,7 +192,9 @@ function wakePage(reason = 'wake_timeout', retryPath = '/', preview = false) {
   tick(); setInterval(tick,1000);
   function poll(){
     fetch('/__status?ts='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
-      if(j && (j.ok || j.upstreamStatus===409 || j.upstreamStatus===503)){
+      // 只有真正可用，或已确认是冷却/上游维护/管理员暂停时才跳转；
+      // 唤醒中/超时/不可达继续留在本页轮询，避免整页重载把“已等待”归零。
+      if(j && (j.ok || j.reason==='machine_cooldown' || j.reason==='upstream_503' || j.reason==='machine_paused')){
         location.replace(location.pathname+location.search); return;
       }
       setTimeout(poll,${WAKE_POLL_MS});
@@ -342,7 +363,7 @@ export default {
     }
 
     const reason = probe.reason || (probe.status === 409 ? 'machine_cooldown' : 'upstream_503');
-    if (reason === 'wake_timeout' || reason === 'upstream_unreachable') {
+    if (reason === 'wake_timeout' || reason === 'upstream_unreachable' || reason === 'machine_waking') {
       return wakeResponse(reason, method, retryPath);
     }
     return maintResponse(probe.retry, reason, method, retryPath);
