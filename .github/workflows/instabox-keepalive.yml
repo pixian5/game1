@@ -6,6 +6,7 @@ name: instabox-keepalive
 # `cat /data/neon-heart/VERSION`，不依赖本地电脑是否开机；push 时也跑一次，便于即时验证。
 #
 # 注意：这里只做保活，不发布、不改线上文件；SDK 固定版本临时安装，不写入 package.json。
+# 触发者：pixian5（GitHub 调度按最后修改 cron 的账号归属；提交邮箱需与仓库写权限账号一致）。
 on:
   push:
     branches: [main]
