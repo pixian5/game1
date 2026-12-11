@@ -1,6 +1,6 @@
 # 交接文档（HANDOFF）
 
-- 更新时间：2026-12-12 02:56（北京时间）
+- 更新时间：2026-12-12 03:20（北京时间）
 - 当前版本：**v0.9.137**（1）正式站/Pages 已于 02:53 六处一致 0.9.137（Pages `ea2613d` / built_at `18:48:24Z`）；（2）**入口 Worker 未线上部署**，线上 `go.sbbz.tech` 仍是 0.9.135；（3）0.9.137 补齐了一条命令部署 + 线上契约体检，缺的只剩 `CLOUDFLARE_API_TOKEN`）
 - 当前 HEAD：以 `git log -1` 为准（0.9.135 功能提交为 `6e7e2e3`）
 - 仓库：`/home/user/code/game1`，分支 `main`
@@ -20,7 +20,7 @@
 7. `docs/20261211-1616-箱子外入口go-豆包.md`（0.9.130：go.sbbz.tech 入口、Worker 部署与验证）。
 8. `docs/20261211-1424-instabox-run重置-豆包.md`（0.9.129：max-run 冷却根因、pause/resume 实测与重置策略）。
 9. `docs/20261211-1019-云端保活工作流-豆包.md`（0.9.128 云端保活，含 409 现场；根因结论已被 0.9.129 更正）。
-10. `docs/20261211-0632-全量浏览器回归0.9.127-豆包.md`（最新回归基线 202 passed）。
+10. `docs/20261212-0315-全量浏览器回归0.9.137-豆包.md`（最新回归基线 202 passed / 19.0m）；上一份 `docs/20261211-0632-全量浏览器回归0.9.127-豆包.md`（16.5m）。
 11. `docs/20261211-0414-矮屏主屏紧凑布局-豆包.md`（0.9.127 的实现与几何数据）。
 12. `docs/20261211-2209-当前开发进度-豆包.md`、`docs/20261211-2209-下一步待实现-豆包.md`（22:09 快照）；上一份 21:12 快照。
 13. `经验/05-测试与验证.md`、`经验/06-部署与运维.md`、`经验/09-监控运维速查.md`。
@@ -271,7 +271,7 @@ cd /home/user/code/game1
 PLAYWRIGHT_BROWSERS_PATH=/home/user/.cache/ms-playwright npm run test:browser
 ```
 
-当前基线（0.9.127）：**203 用例，202 passed / 0 failed / 1 skipped，16.5 分钟**；chromium 96、firefox 53、webkit 53。唯一跳过是 `public-sw.spec.js` 未设 `PUBLIC_BASE`，属设计行为。连续改 CSS 后至少跑一次。
+当前基线（0.9.137）：**203 用例，202 passed / 0 failed / 1 skipped，19.0 分钟**；chromium 96、firefox 53、webkit 53。唯一跳过是 `public-sw.spec.js` 未设 `PUBLIC_BASE`，属设计行为。连续改 CSS 后至少跑一次。
 
 ### 6.3 全量离线校验
 
