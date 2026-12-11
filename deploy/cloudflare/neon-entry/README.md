@@ -1,0 +1,65 @@
+# Cloudflare 箱子外入口 Worker（neon-entry，v0.9.130）
+
+> 2026-12-11 上线。挂在 `go.sbbz.tech/*`，只做“入口 + 只读探针”，不代理账号/存档 API，不改写游戏 origin。
+
+## 一、为什么需要它
+
+Instabox 免费箱在 `maxRunMinutes` 用尽后会进入 5–135 分钟冷却，平台边缘直接返回 **409 JSON**；没有 Service Worker 缓存的首次访问者看不到游戏页。游戏内维护横幅只能覆盖来过的人，所以需要箱子外的稳定入口。
+
+`go.sbbz.tech` 的行为：
+
+| 上游状态 | 入口响应 |
+|---|---|
+| `/VERSION` 200 | **302** 到 Instabox 原站同路径（保留查询串） |
+| 409 / 503 | **503 HTML** 维护页，带 `Retry-After`、预计恢复时间、15 秒自动重试 |
+| 12 秒内未响应（空闲唤醒） | **503 HTML** “服务器正在唤醒”，提示通常 45 秒内恢复 |
+| 网络失败 | 同上，默认 600 秒 |
+| `/api/*` | **404 JSON** `entry_only`，不把 go 域变成第二个存档 origin |
+| 非 GET/HEAD | **405**，带 `Allow: GET, HEAD` |
+
+正常时只是 302，浏览器地址栏会回到 Instabox 原站，`localStorage`、Cookie、Service Worker 仍属于原 origin，**存档不迁移、不丢档**。
+
+## 二、路由与部署
+
+| 项 | 值 |
+|---|---|
+| zone | `sbbz.tech`（account `e16771787e0f6f85e8976ba3befb0c1b`） |
+| route | `go.sbbz.tech/*` -> `neon-entry` |
+| Worker 文件 | `deploy/cloudflare/neon-entry/worker.mjs` |
+| 兼容日期 | `2026-12-11` |
+| 探针 | `GET https://go.sbbz.tech/__gateway` |
+| 维护页预览 | `GET https://go.sbbz.tech/__maintenance-preview?retry=600&reason=machine_cooldown` |
+
+部署命令（在仓库根目录，凭据只从环境变量读取）：
+
+```bash
+export CLOUDFLARE_API_TOKEN=...
+export CLOUDFLARE_ACCOUNT_ID=e16771787e0f6f85e8976ba3befb0c1b
+npx wrangler deploy deploy/cloudflare/neon-entry/worker.mjs \
+  --name neon-entry --compatibility-date 2026-12-11
+```
+
+首次部署后需要在 Cloudflare 控制台或 API 添加 route `go.sbbz.tech/*`。`*.sbbz.tech` 已有 proxied 通配解析，不需要新建 DNS 记录。
+
+## 三、验证
+
+本地 29 条单测：
+
+```bash
+npm run test:neon-entry
+```
+
+线上只读检查：
+
+```bash
+curl -sS https://go.sbbz.tech/__gateway
+curl -sSI https://go.sbbz.tech/ | grep -i '^location'
+curl -sS https://go.sbbz.tech/__maintenance-preview | head
+```
+
+## 四、边界与回滚
+
+- 入口只探 `/VERSION`，不查数据库；数据库故障仍由游戏内 `/api/health` 维护横幅提示。
+- 入口不缓存任何响应；302 与 503 都是 `no-store`。
+- 回滚：删除 route `go.sbbz.tech/*` 即可；`neon-entry` 脚本可保留，不影响原站。
+- 不要把这个 Worker 扩成反向代理：一旦代理账号 API，`go.sbbz.tech` 会成为新的 origin，存档、Cookie、SW 都会分裂。

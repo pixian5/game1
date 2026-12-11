@@ -1,8 +1,8 @@
 # 交接文档（HANDOFF）
 
-- 更新时间：2026-12-11 14:24（北京时间）
-- 当前版本：**v0.9.129**
-- 当前 HEAD：本轮 0.9.129 提交（以 `git log -1` 为准）
+- 更新时间：2026-12-11 16:16（北京时间）
+- 当前版本：**v0.9.130**
+- 当前 HEAD：本轮 0.9.130 提交（以 `git log -1` 为准）
 - 仓库：`/home/user/code/game1`，分支 `main`
 - 线上正式站：`https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech`（唯一来源 `site.config.json`）
 - 预览站：`https://pixian5.github.io/game1/`
@@ -13,26 +13,27 @@
 
 1. `README.md` 顶部“当前开发进度”和“下一步待实现”。
 2. `文档索引.md` 的总览与测试记录。
-3. `docs/20261211-1424-instabox-run重置-豆包.md`（0.9.129：max-run 冷却根因、pause/resume 实测与重置策略）。
-4. `docs/20261211-1019-云端保活工作流-豆包.md`（0.9.128 云端保活，含 409 现场；根因结论已被 0.9.129 更正）。
-5. `docs/20261211-0632-全量浏览器回归0.9.127-豆包.md`（最新回归基线 202 passed）。
-6. `docs/20261211-0414-矮屏主屏紧凑布局-豆包.md`（0.9.127 的实现与几何数据）。
-7. `docs/20261211-1424-当前开发进度-豆包.md`、`docs/20261211-1424-下一步待实现-豆包.md`（14:24 快照）。
-8. `经验/05-测试与验证.md`、`经验/06-部署与运维.md`、`经验/09-监控运维速查.md`。
-9. `docs/部署清单.md`（发布链、监控、回滚）。
+3. `docs/20261211-1616-箱子外入口go-豆包.md`（0.9.130：go.sbbz.tech 入口、Worker 部署与验证）。
+4. `docs/20261211-1424-instabox-run重置-豆包.md`（0.9.129：max-run 冷却根因、pause/resume 实测与重置策略）。
+5. `docs/20261211-1019-云端保活工作流-豆包.md`（0.9.128 云端保活，含 409 现场；根因结论已被 0.9.129 更正）。
+6. `docs/20261211-0632-全量浏览器回归0.9.127-豆包.md`（最新回归基线 202 passed）。
+7. `docs/20261211-0414-矮屏主屏紧凑布局-豆包.md`（0.9.127 的实现与几何数据）。
+8. `docs/20261211-1616-当前开发进度-豆包.md`、`docs/20261211-1616-下一步待实现-豆包.md`（16:16 快照）。
+9. `经验/05-测试与验证.md`、`经验/06-部署与运维.md`、`经验/09-监控运维速查.md`。
+10. `docs/部署清单.md`（发布链、监控、回滚）。
 
 ## 1. 当前版本与线上状态
 
-2026-12-11 14:35 现场状态（0.9.129 已发布）：
+2026-12-11 16:16 现场状态（0.9.130 源码与入口 Worker 已就绪，正式站待发布）：
 
 | 位置 | 版本/状态 | 说明 |
 |---|---|---|
-| 本地源码 | **0.9.129** | `VERSION`、`package.json`、`package-lock.json`、`index.html`、`sw.js` 已同步；gate/build 已过 |
-| 正式站 Instabox | **0.9.129** | 14:35 六处核对 0.9.129；run 229 success 5m37s；health `database ok` |
-| GitHub Pages 预览 | **0.9.129** | 14:35 `health.json` version 0.9.129 / commit `f5c24d0` |
-| Service Worker | `neon-heart-v0.9.129` | 线上 `sw.js` 已一致 |
-| 功能提交 | `9cc44c1` | 0.9.129 max-run 重置、锁与测试 |
-| 最新文档提交 | 本次 docs 提交 | 14:24 报告、进度、下一步、HANDOFF 更新 |
+| 本地源码 | **0.9.130** | `VERSION`、`package.json`、`package-lock.json`、`index.html`、`sw.js` 已同步；gate 10 步、build、SW 29/29 已过 |
+| 正式站 Instabox | **0.9.129（待升 0.9.130）** | 发布前仍 0.9.129；推送后 CI 先升 Pages，再由 release job 自动发布 0.9.130 |
+| GitHub Pages 预览 | **0.9.129（待升 0.9.130）** | 发布前 0.9.129；CI 推送后跟随 main |
+| Service Worker | `neon-heart-v0.9.129` | 0.9.130 发布后应为 `neon-heart-v0.9.130` |
+| 功能提交 | 本轮 0.9.130 提交 | neon-entry Worker、29 条单测、README/文档 |
+| 最新文档提交 | 本轮 docs 提交 | 16:16 报告、进度、下一步、HANDOFF 更新 |
 | 双远端 | 本轮推送后一致 | 以 `git ls-remote github main` / `gitcode main` 为准 |
 
 发布链路状态：
@@ -60,28 +61,26 @@
 | 0.9.127 | 320×568 矮屏主屏紧凑布局，dock 不再压住“设置” |
 | 0.9.128 | 新增 GitHub Actions 云端保活 workflow 模板；`schedule` 实测 0 次触发，仍依赖本地每 5 分钟保活，未根治冷却 |
 | 0.9.129 | 校正根因：409 是 max-run 冷却，不是空闲暂停；helper 在 run 剩余 ≤20 分钟时自动 `pause+resume` 重置（实测 2.5–4 秒），新增 `--reset-now` 与 `state.lock`；mock 15 条、helper 自检 23 条 |
+| 0.9.130 | 箱子外入口 `go.sbbz.tech`：Cloudflare Worker 探 `/VERSION`，200 时 302 回原站，409/503/唤醒超时显示 503 维护页；`/api/*` 404 不接管；29 条单测、gate 10 步、SW 29/29 |
 
 维护横幅仍按 `/api/health` 的 `409/503` 显示；恢复时间按 HTTP `Retry-After` → JSON 数值 → JSON `message` ISO 三级解析；`200`、离线、重试成功后收起。
 
 ## 2. 未完成项（按优先级）
 
-### P0：箱子外全站维护页（未拍板）
+### P0：箱子外全站维护页（0.9.130 已上线 go.sbbz.tech，待验收）
 
 **问题**：首次访问、没有 SW 缓存的玩家，在 Instabox 免费箱冷却时直接看到平台边缘返回的 409 JSON，游戏页面根本起不来。游戏内横幅只能覆盖“曾经打开过、缓存还在”的玩家。
 
-**可选方案**：
+**已落地（0.9.130）**：`go.sbbz.tech` 由 Cloudflare Worker `neon-entry` 接管：
+- `/VERSION` 200 → **302** 到 Instabox 原站同路径（保留 query），存档/Cookie/SW 仍在原 origin；
+- 409/503 → **503 HTML** 维护页，带 `Retry-After`、预计恢复时间、15 秒自动重试；
+- 12 秒唤醒超时 → “服务器正在唤醒”，15 秒重试；
+- `/api/*` → **404 `entry_only`**，明确不制造第二个存档 origin；
+- 线上验证：`/` 302、`/privacy.html` 302、`/__gateway` 200、`/__maintenance-preview` 200、`/api/health` 404；29 条单测全过。
 
-1. Cloudflare Worker / 反向代理：箱子外接管入口，409/503 时返回品牌化维护页；需要 Workers 权限。
-2. 独立静态域名 / GitHub Pages 兜底页：固定短链先探 health，失败显示维护页，不依赖 Instabox 边缘返回 HTML。
-3. 外部监控 + DNS 切换：恢复慢、成本高，不作为首选。
+**仍需拍板**：是否把对外分发的主入口正式改成 `https://go.sbbz.tech`（README 已标推荐，但旧链接/二维码/分享文案仍在 8081）。旧 8081 链接在冷却期仍会直接返回 409 JSON，平台边缘不可定制。
 
-**当前阻塞**：现有 Cloudflare token 只有 zone/DNS 权限；`workers/scripts` 与 `pages/projects` 返回 `Authentication error`。需要用户决定是否补权限/新域名。
-
-**0.9.128 曾尝试的缓解（已被 0.9.129 修正）**：新增 GitHub Actions `instabox-keepalive`，设计为每 10 分钟用 SDK 做一次真实机器活动。但 GitHub `schedule` 实测 **0 次触发**，只有 push/manual 能跑；且连续保活会把 run 顶到 `maxRunMinutes` 上限，触发 5–135 分钟冷却，反而比空闲暂停更糟。
-
-**0.9.129 的缓解**：本地每 5 分钟保活，并在 `maxRunMinutes - runAge <= 20` 时主动 `pause+resume` 重置 run（实测 2.5–4 秒，每天约 14 次、累计停机 <1 分钟），避免跑满 8 小时后冷却 2 小时。注意这仍**不替代本节的维护页**：如果平台因其他原因冷却，无缓存首次访问依旧会看到 409 JSON。
-
-**验收标准**：无缓存浏览器访问主入口，冷却期也能看到维护页与预计恢复时间，而不是 JSON；恢复后能回到游戏。
+**验收标准**：无缓存浏览器访问 `https://go.sbbz.tech`，冷却期能看到维护页与预计恢复时间，而不是 JSON；恢复后 302 回游戏。建议在真实冷却窗口补一次演练。
 
 ### P1：Instabox 上的账号 DB 测试仍未跑通
 
@@ -126,7 +125,7 @@ CI 已能把 409 的 `retryAfterSeconds` 延长到“提示 +15s”，总上限 
 | 维护页入口域名切换（8081 → `neon.sbbz.tech`） | **暂不切换** | ①登录 403 `csrf_blocked`（Worker 转发删 Host）；②`/api/health`、`/VERSION`、`/sw.js` 缓存策略不一致；③存档/Cookie/SW scope 按 origin 隔离，换域名丢档；④`dist/index.html`、robots、sitemap 仍有 8081 绝对地址 | 四条解决前不要动 |
 | 维护横幅只读 HTTP `Retry-After` | **已否决（0.9.98）** | 真实 409 往往只在 JSON 的 `retryAfterSeconds` 或 `message` 给时间，头不保证存在 | 三级解析 + 分钟倒计时 |
 | 用 `status.instabox.sh` 替代全站维护页 | **已否决** | 平台级页面，单机 `machine_cooldown` 可能仍显示 operational | 箱子外 Worker/反代/独立静态页 |
-| 现有 Cloudflare token 直接发 Worker | **暂不采用（权限阻塞）** | token 只有 zone/DNS，Workers/Pages API 报 `Authentication error` | 补权限后再评估 |
+| 现有 Cloudflare token 直接发 Worker | **已推翻，0.9.130 已发** | 新 token 已有 Workers 权限；但 `sbbz.tech` 属于 account `e16771787e0f6f85e8976ba3befb0c1b`，不是 token 默认列出的 `4d05d470...`，首次投错账号会报 `10019 Worker does not exist` | 部署时显式使用 zone 所属账号 |
 | GitHub Pages 作为正式主入口 | **已否决** | 纯静态，没有账号、云存档、数据库、`/api/health` 服务 | Instabox 正式站 |
 | 抱脸 Space 作为当前部署目标 | **已废弃** | 仍是 v0.9.0 静态旧版，令牌失效 | GitHub Pages 预览 + Instabox 正式站 |
 | 秒级倒计时不做 | **已推翻，0.9.112/0.9.113 已做** | 可见秒级徽标与读屏分钟文案分离；归零立即重探 health | 保留现有实现，勿回退 |
@@ -148,6 +147,7 @@ CI 已能把 409 的 `retryAfterSeconds` 延长到“提示 +15s”，总上限 
 | `tools/build_bundle.mjs` | 构建 `dist/`，生成内容哈希 bundle、`dist/VERSION`、`dist/health.json` |
 | `tools/release-chain.mjs` | 发布链：drift → gate → accept → upload → smoke → rollback armed |
 | `tools/release-ready.mjs` | 发布前 gate/precheck、快照与差异检查 |
+| `deploy/cloudflare/neon-entry/worker.mjs` | 箱子外入口 Worker（go.sbbz.tech）；只探 `/VERSION`、302/503，不代理 `/api/*` |
 | `tools/ci-auto-deploy.sh` | CI 自动发布正式站；解析冷却、等 170 分钟上限 |
 | `deploy/supervisor/` | monitor + selfheal 的 supervisor 模板 |
 | `scripts/ensure-live-monitor.sh` | 配置丢失/服务停止时幂等恢复；`--once` 手工，`--daemon` 常驻 |
@@ -374,6 +374,8 @@ npm run release:deploy -- --go
 22. **冷却期 409 不是发布失败**。`/VERSION`、`/api/health` 返回 409 `machine_cooldown` 时先读 `retryAfterSeconds`；CI release job 会等待，不要手工重复部署。
 23. **免费箱不能 `setAutoSuspend(0)`**。SDK 会报 `Free users are not able to change idle time: a free sandbox pauses after 30 idle minutes (autoSuspendAfterSeconds 1800)`；免费箱只能保持每 <30 分钟一次真实远端活动，不能靠关自动挂起续命。
 24. **连续保活会制造 max-run 冷却**。免费档单次 run 初始 120 分钟、最高 480 分钟；跑满后冷却第 1 次 5–20 分钟、第 2 次 60–75 分钟、第 3 次及以后 120–135 分钟。10:19 的 2 小时 5 分就是这个区间，不是空闲暂停。0.9.129 的 `pause+resume` 实测约 2.5–4 秒、`runStartedAt` 会重置；不要为了“保活”把 5 分钟间隔改得更短。
+25. **Cloudflare Worker 要部署到 zone 所属账号**。`sbbz.tech` 的 account 是 `e16771787e0f6f85e8976ba3befb0c1b`，但 token 的 `/accounts` 默认可能先列出 `4d05d470...`；投错账号后 route API 会报 `10019 Worker does not exist`。先查 `/zones/{zone}` 的 `account.id`，再 `PUT /accounts/{account.id}/workers/scripts/neon-entry`。
+26. **go.sbbz.tech 只做入口，不代理 API**。`/api/*` 在 go 域返回 404 `entry_only`；不要为了“统一域名”把它接进 Worker，否则 localStorage/Cookie/SW 会按新 origin 分裂，等于丢档。
 
 ## 9. 交接检查清单
 
