@@ -25,17 +25,17 @@
 
 ## 1. 当前版本与线上状态
 
-2026-12-11 17:19 现场状态（0.9.131 本轮待发布；0.9.130 已发布六处一致）：
+2026-12-11 17:32 现场状态（0.9.131 已发布，六处一致）：
 
 | 位置 | 版本/状态 | 说明 |
 |---|---|---|
 | 本地源码 | **0.9.131** | `VERSION`、`package.json`、`package-lock.json`、`index.html`、`sw.js` 已同步；gate 10 步、build、SW 29/29 已过 |
-| 正式站 Instabox | **0.9.130** | 16:33 六处核对 0.9.130；run 231 success 5m33s；health `database ok`；0.9.131 发布后回填 |
-| GitHub Pages 预览 | **0.9.130** | `health.json` 0.9.130 / commit `25ff41a`；0.9.131 发布后回填 |
-| Service Worker | `neon-heart-v0.9.130` | 线上 `sw.js` 已一致；0.9.131 发布后回填 |
-| 功能提交 | `25ff41a` | neon-entry Worker、29 条单测、README/文档；双远端一致 |
-| 最新文档提交 | `e31b1b6` | 0.9.130 文档索引回填；双远端一致 |
-| 双远端 | `e31b1b6b` | 0.9.131 提交后更新 |
+| 正式站 Instabox | **0.9.131** | 17:32 六处核对 0.9.131；run 234 success 5m29s；health `database ok` |
+| GitHub Pages 预览 | **0.9.131** | `health.json` 0.9.131 / commit `81c2c7a` / built_at `2026-12-11T09:23:40.417Z` |
+| Service Worker | `neon-heart-v0.9.131` | 线上 `sw.js` 已一致 |
+| 功能提交 | `81c2c7a` | 入口 5 秒快探、`/__status`、55 条单测、文档；双远端一致 |
+| 最新文档提交 | 本轮 docs 提交 | 17:19 报告、进度、下一步、HANDOFF 更新；以 `git log -1` 为准 |
+| 双远端 | 本轮推送后一致 | 以 `git ls-remote github main` / `gitcode main` 为准 |
 
 发布链路状态：
 
@@ -43,6 +43,8 @@
 - 文档提交 `e743801`：run 221 **1m33s success**；`baa6c89`：run 222 **1m25s success**；`a34b074`：run 223 **1m33s success**。
 - 0.9.128 推送后，release job 按 409 的 `retryAfterSeconds` 等到 12:24 冷却结束；`deploy-precheck` **run 227 success**，12:31 六处核对 0.9.128 一致。新 `instabox-keepalive` workflow 的 push/manual 共 4 次 success，但 GitHub `schedule` **仍为 0 次触发**。
 - 0.9.129 推送后 `deploy-precheck` **run 229 success（5m37s）**，14:35 六处核对 0.9.129 一致；部署时箱子仍在运行，未触发冷却等待。
+- 0.9.130 推送后 `deploy-precheck` **run 231 success（5m33s）**，16:33 六处核对 0.9.130 一致。
+- 0.9.131 推送后 `deploy-precheck` **run 234 success（5m29s，09:23:05Z→09:28:34Z）**，17:32 六处核对 0.9.131 一致；Pages commit `81c2c7a`。
 
 当前已落地、容易误以为还没做的功能：
 
