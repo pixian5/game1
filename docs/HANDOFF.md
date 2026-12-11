@@ -1,8 +1,8 @@
 # 交接文档（HANDOFF）
 
-- 更新时间：2026-12-11 21:12（北京时间）
-- 当前版本：**v0.9.134**（正式站/Pages 已发布并六处一致）
-- 当前 HEAD：功能提交 `fb1358d`；文档提交后以 `git log -1` 为准
+- 更新时间：2026-12-11 22:09（北京时间）
+- 当前版本：**v0.9.135**（正式站/Pages 已发布并六处一致）
+- 当前 HEAD：功能提交 `6e7e2e3`；文档提交后以 `git log -1` 为准
 - 仓库：`/home/user/code/game1`，分支 `main`
 - 线上正式站：`https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech`（唯一来源 `site.config.json`）
 - 预览站：`https://pixian5.github.io/game1/`
@@ -13,7 +13,7 @@
 
 1. `README.md` 顶部“当前开发进度”和“下一步待实现”。
 2. `文档索引.md` 的总览与测试记录。
-3. `docs/20261211-2112-入口唤醒保活请求-豆包.md`（0.9.134：5 秒超时后 `ctx.waitUntil` 追加 25 秒保活、15 秒节流、84 条单测；正式箱多项目共用、真实空闲不可演练）；上一份 `docs/20261211-2017-入口503空闲唤醒分类-豆包.md`（0.9.133：503 唤醒/手动暂停分类、75 条单测）。
+3. `docs/20261211-2209-等待页遵守RetryAfter-豆包.md`（0.9.135：等待页按 `/__status.retryAfterSeconds` 2–60 秒退避，修掉“服务端 60 秒、客户端仍 2 秒探”；87 条单测）；上一份 `docs/20261211-2112-入口唤醒保活请求-豆包.md`（0.9.134：25 秒保活、84 条单测、正式箱多项目共用），再上一份 `docs/20261211-2017-入口503空闲唤醒分类-豆包.md`（0.9.133：503 唤醒/手动暂停分类、75 条单测）。
 4. `docs/20261211-1826-入口唤醒页刷新与探针修正-豆包.md`（0.9.132：等待页不整页刷新、`/__status` Retry-After 5/60、63 条单测）。
 5. `docs/20261211-1912-Instabox数据库测试补跑-豆包.md`（0.9.132 正式箱补跑：账号接口 125/0、账号与云存档端到端 1 passed）。
 6. `docs/20261211-1719-入口冷启动快探与状态探针-豆包.md`（0.9.131：5 秒快探、唤醒页 2 秒轮询 `/__status`、状态探针）。
@@ -22,25 +22,25 @@
 9. `docs/20261211-1019-云端保活工作流-豆包.md`（0.9.128 云端保活，含 409 现场；根因结论已被 0.9.129 更正）。
 10. `docs/20261211-0632-全量浏览器回归0.9.127-豆包.md`（最新回归基线 202 passed）。
 11. `docs/20261211-0414-矮屏主屏紧凑布局-豆包.md`（0.9.127 的实现与几何数据）。
-12. `docs/20261211-2112-当前开发进度-豆包.md`、`docs/20261211-2112-下一步待实现-豆包.md`（21:12 快照）；上一份 20:17 快照。
+12. `docs/20261211-2209-当前开发进度-豆包.md`、`docs/20261211-2209-下一步待实现-豆包.md`（22:09 快照）；上一份 21:12 快照。
 13. `经验/05-测试与验证.md`、`经验/06-部署与运维.md`、`经验/09-监控运维速查.md`。
 14. `docs/部署清单.md`（发布链、监控、回滚）。
 
 ## 1. 当前版本与线上状态
 
-2026-12-11 21:26 现场状态（0.9.134 已发布并六处一致）：
+2026-12-11 22:26 现场状态（0.9.135 已发布并六处一致）：
 
 | 位置 | 版本/状态 | 说明 |
 |---|---|---|
-| 本地源码 | **0.9.134** | `VERSION`、`package.json`、`package-lock.json`、`index.html`、`sw.js` 已同步；gate 10 步（离线 120.6s）、build 4.17MB、SW 29/29 已过 |
-| 正式站 Instabox | **0.9.134** | 21:26 六处核对 0.9.134；run 48790870632 success 5m48s；health `0.9.134 / database ok` |
-| GitHub Pages 预览 | **0.9.134** | `health.json` 0.9.134 / commit `fb1358d` / built_at `2026-12-11T13:20:03.231Z` |
-| Service Worker | `neon-heart-v0.9.134` | 线上 `sw.js` 已一致 |
-| 功能提交 | `fb1358d` | 入口唤醒超时追加 25 秒保活、15 秒节流、84 条单测；双远端一致 |
-| 入口 Worker | **0.9.134 已部署** | `modified_on=2026-12-11T13:16:04.505683Z`；route 不变；`/__gateway` 已带 `wakeNudgeTimeoutMs:25000` |
+| 本地源码 | **0.9.135** | `VERSION`、`package.json`、`package-lock.json`、`index.html`、`sw.js` 已同步；gate 10 步（离线 137.7s）、build 4.17MB、SW 29/29 已过 |
+| 正式站 Instabox | **0.9.135** | 22:26 六处核对 0.9.135；run 48801069478 success 约 6m（release 5m34s）；health `0.9.135 / database ok` |
+| GitHub Pages 预览 | **0.9.135** | 功能阶段 `health.json` 0.9.135 / commit `6e7e2e3` / built_at `2026-12-11T14:19:52.158Z`；文档提交后会重建，以线上为准 |
+| Service Worker | `neon-heart-v0.9.135` | 线上 `sw.js` 已一致 |
+| 功能提交 | `6e7e2e3` | 等待页按 `/__status.retryAfterSeconds` 退避（2–60 秒）、`/__gateway` 暴露轮询节奏、87 条单测；双远端一致 |
+| 入口 Worker | **0.9.135 已部署** | `modified_on=2026-12-11T14:19:22.89513Z`；route 不变；`/__gateway` 已带 `wakePollMs:2000`、`wakePollMaxMs:60000` |
 | Instabox DB 测试 | **125/0 + 1 passed** | 19:12 正式箱补跑；接口 125 通过，账号与云存档端到端 Chromium 1 passed/6.9s；临时 SQLite |
-| 最新文档提交 | 21:12 docs（本轮） | 新增 0.9.134 报告并同步 README/HANDOFF/索引/经验；以 `git log -1` 为准 |
-| 双远端 | `fb1358d` | 本轮功能提交后按 `git ls-remote` 复核 |
+| 最新文档提交 | 22:09 docs（本轮） | 新增 0.9.135 报告并同步 README/HANDOFF/索引/经验；以 `git log -1` 为准 |
+| 双远端 | `6e7e2e3` | 本轮功能提交后按 `git ls-remote` 复核 |
 
 发布链路状态：
 
@@ -53,6 +53,7 @@
 - 0.9.132 推送后 `deploy-precheck` **run 237 success（5m30s，10:18:36Z→10:24:06Z）**，18:25 六处核对 0.9.132 一致；Pages commit `7c80353`、built_at `2026-12-11T10:19:04.565Z`。
 - 0.9.133 推送后 `deploy-precheck` **run 48786337109 success（5m35s，12:51:38Z→12:57:13Z）**，20:57 六处核对 0.9.133 一致；Pages commit `f800370`、built_at `2026-12-11T12:52:07.904Z`。
 - 0.9.134 推送后 `deploy-precheck` **run 48790870632 success（5m48s，13:19:25Z→13:25:13Z）**，release job 5m22s；21:26 六处核对 0.9.134 一致；Pages commit `fb1358d`、built_at `2026-12-11T13:20:03.231Z`。
+- 0.9.135 推送后 `deploy-precheck` **run 48801069478 success（约 6m，14:19:16Z→14:25:16Z）**，release job 5m34s；22:26 六处核对 0.9.135 一致；Pages 功能阶段 commit `6e7e2e3`、built_at `2026-12-11T14:19:52.158Z`。
 
 当前已落地、容易误以为还没做的功能：
 
@@ -77,30 +78,36 @@
 | 0.9.132 | 等待页有 JS 时不再 15 秒整页刷新（15 秒兜底移入 `<noscript>`）；`/__status` 冷启动 5 秒、不可达 60 秒，不再统一 600；63 条单测、Playwright 实测、Worker 已部署 |
 | 0.9.133 | 503 `Sandbox is waking up` 分类为 `machine_waking`（5 秒唤醒页）；手动 pause 的 `machine_paused` 提示“等待管理员恢复”，不虚构恢复时间；等待页只在 ok/冷却/上游维护/管理员暂停时跳转，唤醒中计时不归零；75 条单测、本地 Playwright、Worker 已部署；真实空闲唤醒待安静窗口 |
 | 0.9.134 | 首访 5 秒超时后用 `ctx.waitUntil` 追加 25 秒保活（15 秒节流），避免 Abort 被平台当成放弃唤醒；`/__status` 同样保活；84 条单测；同时查明正式箱是多项目共用箱，结构上不会空闲 |
+| 0.9.135 | 等待页按 `/__status.retryAfterSeconds` 退避（2–60 秒；唤醒/超时 5 秒、不可达 60 秒），修掉“服务端给 60 秒、客户端仍每 2 秒探”；`/__gateway` 暴露 `wakePollMs/wakePollMaxMs`；87 条单测、本地 Chromium 7 秒验收 |
 
 维护横幅仍按 `/api/health` 的 `409/503` 显示；恢复时间按 HTTP `Retry-After` → JSON 数值 → JSON `message` ISO 三级解析；`200`、离线、重试成功后收起。
 
 ## 2. 未完成项（按优先级）
 
-### P0：箱子外全站维护页（0.9.134 已上线，真实空闲唤醒因共用箱无法演练）
+### P0：箱子外全站维护页（0.9.135 已上线，真实空闲唤醒因共用箱无法演练）
 
 **问题**：首次访问、没有 SW 缓存的玩家，在 Instabox 免费箱冷却时直接看到平台边缘返回的 409 JSON，游戏页面根本起不来。游戏内横幅只能覆盖“曾经打开过、缓存还在”的玩家。
 
 **已落地（0.9.130 + 0.9.131 + 0.9.132）**：`go.sbbz.tech` 由 Cloudflare Worker `neon-entry` 接管：
 - `/VERSION` 200 → **302** 到 Instabox 原站同路径（保留 query），存档/Cookie/SW 仍在原 origin；
 - 409/503 → **503 HTML** 维护页，带 `Retry-After`、预计恢复时间、15 秒自动重试，重试按钮保留原路径；
-- 5 秒唤醒超时 → “正在唤醒”页，页面每 2 秒探 `/__status`，恢复后自动进入；有 JS 时不做顶层 15 秒整页刷新，计时不归零；网络不可达给 60 秒 `Retry-After`；
+- 5 秒唤醒超时 → “正在唤醒”页，页面按 `/__status.retryAfterSeconds` 每 2–60 秒探一次，恢复后自动进入；有 JS 时不做顶层 15 秒整页刷新，计时不归零；网络不可达给 60 秒 `Retry-After`；
 - 新增 `/__status` 机器探针：可用 200、冷却/故障 503，带 `reason`、`retryAfterSeconds`、`probeMs`；冷启动超时 5 秒、网络不可达 60 秒；`/__gateway` 暴露；
 - `/api/*` → **404 `entry_only`**，明确不制造第二个存档 origin；
 - 线上验证：`/` 302、`/privacy.html` 302、`/__status` 200（probeMs 299）、`/__maintenance-preview` 200、`/api/health` 404；63 条单测全过。
 - 0.9.133 补充：503 `Sandbox is waking up` 走唤醒页（`machine_waking`/5 秒）；手动 pause 走“云端箱体已暂停/等待管理员恢复”（`machine_paused`/600）；等待页唤醒中不重载，75 条单测。
 - 0.9.134 补充：首访 5 秒超时后用 `ctx.waitUntil` 追加 25 秒保活，15 秒节流；`/__status` 唤醒超时同样保活；`/__gateway` 暴露 `wakeNudgeTimeoutMs:25000`；84 条单测、gate 120.6s、Worker 已部署。
+- 0.9.135 补充：等待页读取 `/__status.retryAfterSeconds`，按 2–60 秒退避（唤醒/超时 5 秒、不可达 60 秒），不再固定 2 秒；`/__gateway` 暴露 `wakePollMs:2000`、`wakePollMaxMs:60000`；87 条单测、本地 Chromium 7 秒验收（不可达仅 1 次、唤醒 2 次）、Worker 已部署。
 
 **真实空闲唤醒为什么没做**：`instabox ps` 显示正式箱同时跑 forkLove Web、xxsy `scheduler.sh`（`sleep 300` 循环）、一刀九九九静态服、yuncloud 守护和本游戏账号服务，定时器/健康检查持续产生活动，平台不会把整箱判为空闲；免费档 `maxMachines=1`，不能另开专用测试箱。三选一：临时停其他服务 35 分钟演练、升级/开专用箱、接受不演练。
 
 **仍需拍板**：是否把对外分发的主入口正式改成 `https://go.sbbz.tech`（README 已标推荐，但旧链接/二维码/分享文案仍在 8081）。旧 8081 链接在冷却期仍会直接返回 409 JSON，平台边缘不可定制。
 
-**验收标准**：无缓存浏览器访问 `https://go.sbbz.tech`，冷却期能看到维护页与预计恢复时间，而不是 JSON；空闲唤醒时 5 秒左右出现等待页、“已等待”连续增长并在恢复后自动进入。0.9.132 已部署并验证正常态 302、`/__status` 200；真实冷却/空闲唤醒窗口的 5 秒 Abort 分支仍建议补一次线上演练。
+**验收标准**：无缓存浏览器访问 `https://go.sbbz.tech`，冷却期能看到维护页与预计恢复时间，而不是 JSON；空闲唤醒时 5 秒左右出现等待页、“已等待”连续增长、轮询按 2–60 秒退避，并在恢复后自动进入。0.9.135 已部署并验证正常态 302、`/__status` 200、`/__gateway` 轮询节奏；真实冷却/空闲唤醒窗口的 5 秒 Abort 分支仍建议补一次线上演练。
+
+### P1：`/__status` 仍无全局边缘限流
+
+`/__status` 是公开探针，每次都会请求一次上游 `/VERSION`。0.9.135 只修了等待页的客户端退避，没有限制外部高频调用；下一步可选 Cloudflare Rate Limiting 规则，或 Worker 侧“单飞（single-flight）+ 1 秒缓存”，避免公开探针被用来放大请求。不要给它加任意 `?url=` 参数，避免变成公开 SSRF/代理。
 
 ### P1：Instabox 账号 DB 测试已补跑通过（2026-12-11 19:12）
 
@@ -399,8 +406,8 @@ npm run release:deploy -- --go
 24. **连续保活会制造 max-run 冷却**。免费档单次 run 初始 120 分钟、最高 480 分钟；跑满后冷却第 1 次 5–20 分钟、第 2 次 60–75 分钟、第 3 次及以后 120–135 分钟。10:19 的 2 小时 5 分就是这个区间，不是空闲暂停。0.9.129 的 `pause+resume` 实测约 2.5–4 秒、`runStartedAt` 会重置；不要为了“保活”把 5 分钟间隔改得更短。
 25. **Cloudflare Worker 要部署到 zone 所属账号**。`sbbz.tech` 的 account 是 `e16771787e0f6f85e8976ba3befb0c1b`，但 token 的 `/accounts` 默认可能先列出 `4d05d470...`；投错账号后 route API 会报 `10019 Worker does not exist`。先查 `/zones/{zone}` 的 `account.id`，再 `PUT /accounts/{account.id}/workers/scripts/neon-entry`。
 26. **go.sbbz.tech 只做入口，不代理 API**。`/api/*` 在 go 域返回 404 `entry_only`；不要为了“统一域名”把它接进 Worker，否则 localStorage/Cookie/SW 会按新 origin 分裂，等于丢档。
-27. **入口探测超时不是越长越好**。0.9.130 的 12 秒会让冷启动首访白屏太久；0.9.131 改为 5 秒快探 + 唤醒页每 2 秒探 `/__status`。`/__status` 只能探固定 `/VERSION`，不要加 `?url=` 参数，否则会变成公开 SSRF/代理；等待页预览不要注入轮询脚本，否则会自己跳自己。
-28. **等待页不要同时保留顶层 meta refresh 和轮询**。顶层 15 秒刷新会让「已等待」计时归零、多打探测；有 JS 时把兜底放进 `<noscript>`。`/__status` 的 `Retry-After` 必须和等待页一致：冷启动 5 秒、网络不可达 60 秒；异常分支统一 600 会被监控误读成 10 分钟故障。
+27. **入口探测超时不是越长越好**。0.9.130 的 12 秒会让冷启动首访白屏太久；0.9.131 改为 5 秒快探 + 唤醒页轮询 `/__status`；0.9.135 起按 `retryAfterSeconds` 2–60 秒退避。`/__status` 只能探固定 `/VERSION`，不要加 `?url=` 参数，否则会变成公开 SSRF/代理；等待页预览不要注入轮询脚本，否则会自己跳自己。
+28. **等待页不要同时保留顶层 meta refresh 和轮询**。顶层 15 秒刷新会让「已等待」计时归零、多打探测；有 JS 时把兜底放进 `<noscript>`。`/__status` 的 `Retry-After` 必须和等待页一致：冷启动 5 秒、网络不可达 60 秒；异常分支统一 600 会被监控误读成 10 分钟故障。0.9.135 起页面必须真的按 `retryAfterSeconds` 退避，否则服务端 60 秒只是文案。
 
 ## 9. 交接检查清单
 
