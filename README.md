@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
+**2026-12-11 08:08 交接文档刷新（v0.9.127，未改源码）**：`docs/HANDOFF.md` 从停在 0.9.99 的旧版整体刷新到 0.9.127：更新版本表、线上六处状态、0.9.116–0.9.127 功能清单、P0/P1/P2 待办、域名不切换的四条硬证据、关键路径、环境依赖、验证命令、发布顺序、已知坑与交接清单；`文档索引.md` 同步去掉“停在 0.9.99”的提示。08:07 复核 `/VERSION`、`/api/health`、标题、meta、SW、Pages `health.json` 六处一致。详见 [HANDOFF 刷新记录](docs/20261211-0808-HANDOFF刷新-豆包.md)。
+
 **2026-12-11 06:32 全量浏览器回归 PASS（v0.9.127，未改源码）**：`npm run test:browser` 跑完 **203 个用例，202 passed / 0 failed / 1 skipped，16.5 分钟，退出码 0**；唯一跳过是 `public-sw.spec.js` 未设 `PUBLIC_BASE` 的设计性跳过，不是失败。覆盖 chromium 96（移动端 19 条全流程、英文 16 结局）、firefox 53、webkit 53；云存档 12、矮屏 6、通知 3、维护横幅 36、冒烟 51 全过。上一基线 0.9.110 为 160 passed，本次新增 42 条用例全部通过，CSS 连改两轮未发现跨改动回归。详见 [全量浏览器回归](docs/20261211-0632-全量浏览器回归0.9.127-豆包.md)。
 
 **2026-12-11 04:14 矮屏主屏紧凑布局（v0.9.127）**：320×568 下主屏内容原来高 633px、可视区只有 566px，sticky dock 从 465px 起，把第三行「设置」（423–500px）的下半截和文字盖住 35px。现在 `@media (max-height:640px)` 收紧顶部留白、widget 字号、图标 56→50px、行距与 dock 内边距：内容压到 566px 恰好一屏，grid 结束 425px、dock 435–497px、「设置」344–413px，零重叠；375×667 及以上完全保持原布局。新增 `playwright/home-small.spec.js`，覆盖「初始 9 个 App 不滚动」与「28 个 App 全解锁滚到底」两组，chromium/firefox/webkit **6 passed/15.8s**；补测 `en-US` 初始与全解锁均零重叠；`npm run gate` **10 步全过**（离线集 115.7s，320 首屏/图鉴统计性能门均过）；CI **run 220（5m14s）success**，20:27 六处一致 **0.9.127**。详见 [矮屏主屏紧凑布局](docs/20261211-0414-矮屏主屏紧凑布局-豆包.md)、[当前开发进度](docs/20261211-0414-当前开发进度-豆包.md)、[下一步待实现](docs/20261211-0414-下一步待实现-豆包.md)。
@@ -284,7 +286,7 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 **2026-12-08 06:31 监控配置自检 PASS**：新增 `scripts/check-live-monitor-config.sh` 与 `npm run check:monitor-config`，只读检查仓库模板、`/opt/gem/supervisord/` 部署一致性、两个 supervisor 服务、`.bashrc`/`.profile` 钩子、`monitor.env` 权限、关键阈值和 `current/status`+租约运行态，共 55 项。当前容器原本缺两份配置、两个服务不存在（`checks 48 | fail 4`），执行 `ensure-live-monitor.sh --once` 后复跑 `checks 55 | fail 0`；临时目录追加注释的漂移负例能被抓到并退出 1。本容器现为 standby（monitor PID 1030、selfheal PID 1031），`current/status` owner 仍属另一容器、未被覆盖。本轮只加自检和文档，不改产品源码，版本仍 `0.9.93`。报告见 [监控配置自检](docs/20261208-0631-监控配置自检-豆包.md)。
 
-**下一步待实现（2026-12-11 06:32）**：①`docs/HANDOFF.md` 停在 0.9.99，需刷新到 0.9.127（全量浏览器回归已于 06:32 通过，**202 passed / 0 failed / 1 skipped**）；②冷却超过 170 分钟仍会报红，是否加 `workflow_dispatch` 自动补发（需 `actions: write`）待拍板；③冲突/失败记录仍只带元信息、不带槽位；④提示条目前只在「消息」App，剧情页/锁屏是否再补一处待定；⑤长期项不变：箱子外全站维护页、`test:db:instabox`（缺 CLI/密钥）、旧 monitor 实例状态覆盖。详见 [下一步待实现（04:14 快照）](docs/20261211-0414-下一步待实现-豆包.md)、[全量回归报告](docs/20261211-0632-全量浏览器回归0.9.127-豆包.md)。
+**下一步待实现（2026-12-11 08:08）**：①冷却超过 170 分钟仍会报红，是否加 `workflow_dispatch` 自动补发（需 `actions: write`）待拍板；②冲突/失败记录仍只带元信息、不带槽位；③提示条目前只在「消息」App，剧情页/锁屏是否再补一处待定；④长期项：箱子外全站维护页（P0，待 Workers 权限或独立兜底域名）、`test:db:instabox`（缺 CLI/密钥）、旧 monitor 实例状态覆盖、备份 trash 处置、Mac 本地仓库从 0.9.103 拉齐。详见 [HANDOFF](docs/HANDOFF.md)、[HANDOFF 刷新记录](docs/20261211-0808-HANDOFF刷新-豆包.md)。
 
 **下一步待实现（2026-12-08 01:57）**：跨容器监控租约已能选出唯一 owner，但旧版 monitor 仍可能忽略租约、覆盖 `current/status`；下一阶段按 [监控租约收尾与多容器迁移方案](docs/20261208-0157-监控租约收尾与多容器迁移方案-豆包.md) 做旧实例清零、`SIGSTOP` 恢复演练、真实两容器接管和状态防覆盖。该方案待拍板版本号与启动方式，本轮未执行迁移。
 
