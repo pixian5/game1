@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.132**（源码已到 0.9.132，线上发布状态以 `/VERSION` 为准；最近一次六处一致为 0.9.131，2026-12-11 17:32；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.132**（源码、GitHub Pages 与正式 Instabox 均已到 0.9.132；2026-12-11 18:25 六处一致，线上以 `/VERSION` 为准；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -19,8 +19,8 @@
 
 | 入口 | 地址 | 说明 |
 |---|---|---|
-| 箱子外入口（推荐主入口） | https://go.sbbz.tech | **2026-12-11 16:16 上线**。Cloudflare Worker 只做只读探针：`/VERSION` 200 时 302 到 Instabox 原站；409/503 或空闲唤醒超时显示品牌维护页与预计恢复时间，15 秒自动重试；`/api/*` 不在 go 域接管，存档仍留在 Instabox 原 origin，不迁移、不丢档 |
-| Instabox（游戏原站，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上版本以 `/VERSION` 与 `/api/health` 为准，本表不再写死；**2026-12-11 16:33 六处核对已发布 0.9.130**。服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`）。本地每 5 分钟用 SDK 做一次真实机器活动；0.9.129 起在 run 剩余不足 20 分钟时主动 `pause+resume` 重置 max-run 计时（实测约 2.5–4 秒），避免免费箱 5–135 分钟冷却。GitHub Actions `schedule` 实测 0 次触发，只作 push 兜底；本地容器休眠后 box 空闲暂停**无冷却**，访问会唤醒 |
+| 箱子外入口（推荐主入口） | https://go.sbbz.tech | **2026-12-11 16:16 上线**。Cloudflare Worker 只做只读探针：`/VERSION` 200 时 302 到 Instabox 原站；409/503 显示品牌维护页与预计恢复时间（15 秒自动重试）；空闲唤醒超时显示等待页，2 秒轮询 `/__status` 自动进入；`/api/*` 不在 go 域接管，存档仍留在 Instabox 原 origin，不迁移、不丢档 |
+| Instabox（游戏原站，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上版本以 `/VERSION` 与 `/api/health` 为准，本表不再写死；**2026-12-11 18:25 六处核对已发布 0.9.132**。服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`）。本地每 5 分钟用 SDK 做一次真实机器活动；0.9.129 起在 run 剩余不足 20 分钟时主动 `pause+resume` 重置 max-run 计时（实测约 2.5–4 秒），避免免费箱 5–135 分钟冷却。GitHub Actions `schedule` 实测 0 次触发，只作 push 兜底；本地容器休眠后 box 空闲暂停**无冷却**，访问会唤醒 |
 | GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；版本以线上 `/VERSION` 为准（本表不写死）；入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
 | 抱脸 Space | https://xbzsb-neon-heart.static.hf.space/index.html | 纯静态，**v0.9.0**，令牌失效待重签 |
 | 自有服务器 `uw` / `ue.sbbz.tech` | — | **2026-11-28 已由用户删除**，不再作为部署或备份目标 |
@@ -185,6 +185,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
+**2026-12-11 18:26 入口唤醒页刷新与探针修正（v0.9.132）**：0.9.131 的等待页同时有顶层 `meta refresh 15s` 和 2 秒轮询，玩家会看到「已等待」15 秒归零，且多打一次 5 秒探测；`/__status` 异常分支又统一返回 `retryAfterSeconds:600`，把冷启动说成 10 分钟故障。现在有 JS 时只保留轮询，15 秒刷新放进 `<noscript>`；`/__status` 冷启动超时改为 **5 秒**、网络不可达 **60 秒**，与等待页一致。单测 **63 条**（+8）；Playwright 实测唤醒页 16.5 秒内 `waited:16, navs:1` 无整页刷新，`/__status` 转 200 后 `navs:2` 自动进入；`gate` **10 步全过**（离线集 **123.2s**），build **4.17MB**、`bundle.c1ce6beb.js` **475KB**、SW **29/29**。Worker modified `2026-12-11T10:15:42Z`；**18:26 已发布**：run 237 **success 5m30s**；六处一致 0.9.132（VERSION、health `database ok`、标题、meta、SW `neon-heart-v0.9.132`、Pages `health.json` commit `7c80353`）；`go.sbbz.tech` 跟随 302 后标题/meta 均为 0.9.132。详见 [入口唤醒页刷新与探针修正](docs/20261211-1826-入口唤醒页刷新与探针修正-豆包.md)、[当前开发进度](docs/20261211-1826-当前开发进度-豆包.md)、[下一步待实现](docs/20261211-1826-下一步待实现-豆包.md)。
+
 **2026-12-11 17:19 入口冷启动 5 秒快探 + `/__status`（v0.9.131）**：0.9.130 的 `go.sbbz.tech` 在冷启动时要先等满 **12 秒**才返回“正在唤醒”页，首访白屏太久；`/__gateway` 又只是静态 `ok`，外部监控看不出箱子是否真的可用。现在入口探测超时改为 **5 秒**（线上热探测 `probeMs` **391ms**、`x-entry-probe-ms` **293ms**），超时后立即给品牌等待页；页面每 **2 秒**探新增的 **`/__status`**，箱子一恢复就自动 `location.replace` 进入，409/503 则转入正式维护页。`/__status` 可用 200、冷却/故障 503，带 `reason`、`retryAfterSeconds`、`probeMs`；`/__gateway` 暴露 `statusEndpoint` 与 `probeTimeoutMs`。维护页「立即重试」保留原路径与查询串；超时 `Retry-After:5`、网络不可达 `Retry-After:60` 分开。单测 **55 条**全过（0.9.130 为 29 条），本地 Playwright 实测等待页 **3 次轮询后自动进入**（`polls:3, entered:true`）；`gate` **10 步全过**（离线集 **126.9s**），build **4.17MB**、`bundle.ed8337f5.js` **475KB**、SW **29/29**。Worker 已部署（modified `2026-12-11T09:18:01Z`）；线上 `/__status` 200、`/` 302、`/privacy.html` 302、`/api/health` 404。**17:32 已发布**：run 234 **success 5m29s**；六处一致 0.9.131（VERSION、health `database ok`、标题、meta、SW `neon-heart-v0.9.131`、Pages `health.json` commit `81c2c7a`）；`go.sbbz.tech` 跟随 302 后标题/meta 均为 0.9.131。详见 [入口冷启动快探](docs/20261211-1719-入口冷启动快探与状态探针-豆包.md)、[当前开发进度](docs/20261211-1719-当前开发进度-豆包.md)、[下一步待实现](docs/20261211-1719-下一步待实现-豆包.md)。
 
 **2026-12-11 16:16 箱子外入口 go.sbbz.tech（v0.9.130）**：P0「无缓存首次访问看到 409 JSON」有了箱子外兜底。新增 Cloudflare Worker `neon-entry` 挂 `go.sbbz.tech/*`：探 `https://8081-...instabox.tech/VERSION`，200 时 **302** 回原站同路径（保留 query，存档/Cookie/SW 不迁移）；409/503 或 12 秒唤醒超时返回 **503 HTML** 维护页，带预计恢复时间、`Retry-After` 与 15 秒自动重试；`/api/*` 在 go 域返回 **404 `entry_only`**，明确不制造第二个存档 origin。Worker 已部署到 zone 所属账号 `e16771787e0f6f85e8976ba3befb0c1b`（首次投默认账号报 `10019`），route id `9d71d84e3a8c45bba4fc6a14ab657484`；线上 `/` 302、`/privacy.html` 302、`/__gateway` 200、`/__maintenance-preview` 200、`/api/health` 404。新增 **29 条单测**（`npm run test:neon-entry`，已并入 `verify:offline`）；`npm run gate` **10 步全过**（离线集 112.3s），build 4.17MB、SW **29/29**。README 入口表把 `https://go.sbbz.tech` 标为推荐主入口，Instabox 改为游戏原站。**16:29 已发布**：run 231 **success 5m33s**；16:33 六处一致 0.9.130（VERSION、health `database ok`、标题、meta、SW `neon-heart-v0.9.130`、Pages `health.json` commit `25ff41a`）；`go.sbbz.tech/` 302 到 `https://8081-...instabox.tech/`，跟随后标题与 meta 均为 0.9.130。详见 [箱子外入口 go](docs/20261211-1616-箱子外入口go-豆包.md)、[当前开发进度](docs/20261211-1616-当前开发进度-豆包.md)、[下一步待实现](docs/20261211-1616-下一步待实现-豆包.md)。
@@ -296,6 +298,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 **2026-12-08 06:40 发布闸门接入配置自检 PASS**：`deploy-precheck` 新增第 1 步 `monitor-config`，把 55 项监控配置自检接进 `release:gate` / `release:deploy` / `build-release`。有 `/opt/gem/supervisord.conf` 时 `PRECHECK 15/15 OK`，配置缺失或漂移直接 FAIL；GitHub Actions 无 supervisor 时 `14/15 (1 SKIP)`，不误红。`release-chain` 的 `gate()` 设置 `MONITOR_CONFIG_REQUIRED=1`，生产发布不允许跳过。实跑 `npm run deploy:precheck` 与 `npm run release:gate` 均为 15/15；强制缺失负例 `PRECHECK 14/15 FAIL`、退出码 1；`RELEASE GATE OK | version 0.9.93 | files 77 | precheck 15/15 | verify 77/77 | diff 9/9`。本轮只改发布工具/文档，不改产品源码，版本仍 `0.9.93`。报告见 [发布闸门接入配置自检](docs/20261208-0640-发布闸门接入配置自检-豆包.md)。
 
 **2026-12-08 06:31 监控配置自检 PASS**：新增 `scripts/check-live-monitor-config.sh` 与 `npm run check:monitor-config`，只读检查仓库模板、`/opt/gem/supervisord/` 部署一致性、两个 supervisor 服务、`.bashrc`/`.profile` 钩子、`monitor.env` 权限、关键阈值和 `current/status`+租约运行态，共 55 项。当前容器原本缺两份配置、两个服务不存在（`checks 48 | fail 4`），执行 `ensure-live-monitor.sh --once` 后复跑 `checks 55 | fail 0`；临时目录追加注释的漂移负例能被抓到并退出 1。本容器现为 standby（monitor PID 1030、selfheal PID 1031），`current/status` owner 仍属另一容器、未被覆盖。本轮只加自检和文档，不改产品源码，版本仍 `0.9.93`。报告见 [监控配置自检](docs/20261208-0631-监控配置自检-豆包.md)。
+
+**下一步待实现（2026-12-11 18:26）**：①真实冷却/空闲唤醒窗口做一次无缓存演练，确认等待页 5 秒出现、「已等待」连续增长、2 秒轮询恢复后自动进入；②`go.sbbz.tech` 是否正式作为对外主入口仍待拍板，旧 8081 链接冷却期仍会裸 409；③`/__status` 可选加 Cloudflare rate limit；④`test:db:instabox`、旧 monitor 状态覆盖、备份 trash、Mac 0.9.103 拉齐等长期项不变。详见 [下一步待实现](docs/20261211-1826-下一步待实现-豆包.md)、[HANDOFF](docs/HANDOFF.md)。
 
 **下一步待实现（2026-12-11 17:19）**：①`go.sbbz.tech` 已加 5 秒快探、2 秒轮询 `/__status`，仍待确认为对外分发主入口并替换旧 8081 链接/二维码；旧 8081 链接冷却期仍会直接返回 409 JSON；②下一次真实冷却/空闲唤醒窗口做无缓存演练，确认等待页出现、轮询自动进入、409 转维护页；③`test:db:instabox`、旧 monitor 状态覆盖、备份 trash、Mac 0.9.103 拉齐等长期项不变。详见 [下一步待实现](docs/20261211-1719-下一步待实现-豆包.md)、[HANDOFF](docs/HANDOFF.md)。
 
