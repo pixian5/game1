@@ -24,15 +24,15 @@
 
 ## 1. 当前版本与线上状态
 
-2026-12-11 16:16 现场状态（0.9.130 源码与入口 Worker 已就绪，正式站待发布）：
+2026-12-11 16:33 现场状态（0.9.130 已发布，六处一致）：
 
 | 位置 | 版本/状态 | 说明 |
 |---|---|---|
 | 本地源码 | **0.9.130** | `VERSION`、`package.json`、`package-lock.json`、`index.html`、`sw.js` 已同步；gate 10 步、build、SW 29/29 已过 |
-| 正式站 Instabox | **0.9.129（待升 0.9.130）** | 发布前仍 0.9.129；推送后 CI 先升 Pages，再由 release job 自动发布 0.9.130 |
-| GitHub Pages 预览 | **0.9.129（待升 0.9.130）** | 发布前 0.9.129；CI 推送后跟随 main |
-| Service Worker | `neon-heart-v0.9.129` | 0.9.130 发布后应为 `neon-heart-v0.9.130` |
-| 功能提交 | 本轮 0.9.130 提交 | neon-entry Worker、29 条单测、README/文档 |
+| 正式站 Instabox | **0.9.130** | 16:33 六处核对 0.9.130；run 231 success 5m33s；health `database ok` |
+| GitHub Pages 预览 | **0.9.130** | `health.json` 0.9.130 / commit `25ff41a` |
+| Service Worker | `neon-heart-v0.9.130` | 线上 `sw.js` 已一致 |
+| 功能提交 | `25ff41a` | neon-entry Worker、29 条单测、README/文档；双远端一致 |
 | 最新文档提交 | 本轮 docs 提交 | 16:16 报告、进度、下一步、HANDOFF 更新 |
 | 双远端 | 本轮推送后一致 | 以 `git ls-remote github main` / `gitcode main` 为准 |
 
@@ -80,7 +80,7 @@
 
 **仍需拍板**：是否把对外分发的主入口正式改成 `https://go.sbbz.tech`（README 已标推荐，但旧链接/二维码/分享文案仍在 8081）。旧 8081 链接在冷却期仍会直接返回 409 JSON，平台边缘不可定制。
 
-**验收标准**：无缓存浏览器访问 `https://go.sbbz.tech`，冷却期能看到维护页与预计恢复时间，而不是 JSON；恢复后 302 回游戏。建议在真实冷却窗口补一次演练。
+**验收标准**：无缓存浏览器访问 `https://go.sbbz.tech`，冷却期能看到维护页与预计恢复时间，而不是 JSON；恢复后 302 回游戏。0.9.130 已发布并验证正常态 302；真实冷却窗口的维护页演练仍建议补一次。
 
 ### P1：Instabox 上的账号 DB 测试仍未跑通
 

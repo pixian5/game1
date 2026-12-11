@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.130**（源码与 GitHub Pages 随 CI 同步；0.9.130 推送后由 CI 发布到 Instabox，线上以 `/VERSION` 为准；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.130**（源码、GitHub Pages 与正式 Instabox 均已到 0.9.130；2026-12-11 16:33 六处一致，线上以 `/VERSION` 为准；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -20,7 +20,7 @@
 | 入口 | 地址 | 说明 |
 |---|---|---|
 | 箱子外入口（推荐主入口） | https://go.sbbz.tech | **2026-12-11 16:16 上线**。Cloudflare Worker 只做只读探针：`/VERSION` 200 时 302 到 Instabox 原站；409/503 或空闲唤醒超时显示品牌维护页与预计恢复时间，15 秒自动重试；`/api/*` 不在 go 域接管，存档仍留在 Instabox 原 origin，不迁移、不丢档 |
-| Instabox（游戏原站，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上版本以 `/VERSION` 与 `/api/health` 为准，本表不再写死；**2026-12-11 14:35 六处核对已发布 0.9.129**。服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`）。本地每 5 分钟用 SDK 做一次真实机器活动；0.9.129 起在 run 剩余不足 20 分钟时主动 `pause+resume` 重置 max-run 计时（实测约 2.5–4 秒），避免免费箱 5–135 分钟冷却。GitHub Actions `schedule` 实测 0 次触发，只作 push 兜底；本地容器休眠后 box 空闲暂停**无冷却**，访问会唤醒 |
+| Instabox（游戏原站，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上版本以 `/VERSION` 与 `/api/health` 为准，本表不再写死；**2026-12-11 16:33 六处核对已发布 0.9.130**。服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`）。本地每 5 分钟用 SDK 做一次真实机器活动；0.9.129 起在 run 剩余不足 20 分钟时主动 `pause+resume` 重置 max-run 计时（实测约 2.5–4 秒），避免免费箱 5–135 分钟冷却。GitHub Actions `schedule` 实测 0 次触发，只作 push 兜底；本地容器休眠后 box 空闲暂停**无冷却**，访问会唤醒 |
 | GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；版本以线上 `/VERSION` 为准（本表不写死）；入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
 | 抱脸 Space | https://xbzsb-neon-heart.static.hf.space/index.html | 纯静态，**v0.9.0**，令牌失效待重签 |
 | 自有服务器 `uw` / `ue.sbbz.tech` | — | **2026-11-28 已由用户删除**，不再作为部署或备份目标 |
@@ -185,7 +185,7 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
-**2026-12-11 16:16 箱子外入口 go.sbbz.tech（v0.9.130）**：P0「无缓存首次访问看到 409 JSON」有了箱子外兜底。新增 Cloudflare Worker `neon-entry` 挂 `go.sbbz.tech/*`：探 `https://8081-...instabox.tech/VERSION`，200 时 **302** 回原站同路径（保留 query，存档/Cookie/SW 不迁移）；409/503 或 12 秒唤醒超时返回 **503 HTML** 维护页，带预计恢复时间、`Retry-After` 与 15 秒自动重试；`/api/*` 在 go 域返回 **404 `entry_only`**，明确不制造第二个存档 origin。Worker 已部署到 zone 所属账号 `e16771787e0f6f85e8976ba3befb0c1b`（首次投默认账号报 `10019`），route id `9d71d84e3a8c45bba4fc6a14ab657484`；线上 `/` 302、`/privacy.html` 302、`/__gateway` 200、`/__maintenance-preview` 200、`/api/health` 404。新增 **29 条单测**（`npm run test:neon-entry`，已并入 `verify:offline`）；`npm run gate` **10 步全过**（离线集 112.3s），build 4.17MB、SW **29/29**。README 入口表把 `https://go.sbbz.tech` 标为推荐主入口，Instabox 改为游戏原站。详见 [箱子外入口 go](docs/20261211-1616-箱子外入口go-豆包.md)、[当前开发进度](docs/20261211-1616-当前开发进度-豆包.md)、[下一步待实现](docs/20261211-1616-下一步待实现-豆包.md)。
+**2026-12-11 16:16 箱子外入口 go.sbbz.tech（v0.9.130）**：P0「无缓存首次访问看到 409 JSON」有了箱子外兜底。新增 Cloudflare Worker `neon-entry` 挂 `go.sbbz.tech/*`：探 `https://8081-...instabox.tech/VERSION`，200 时 **302** 回原站同路径（保留 query，存档/Cookie/SW 不迁移）；409/503 或 12 秒唤醒超时返回 **503 HTML** 维护页，带预计恢复时间、`Retry-After` 与 15 秒自动重试；`/api/*` 在 go 域返回 **404 `entry_only`**，明确不制造第二个存档 origin。Worker 已部署到 zone 所属账号 `e16771787e0f6f85e8976ba3befb0c1b`（首次投默认账号报 `10019`），route id `9d71d84e3a8c45bba4fc6a14ab657484`；线上 `/` 302、`/privacy.html` 302、`/__gateway` 200、`/__maintenance-preview` 200、`/api/health` 404。新增 **29 条单测**（`npm run test:neon-entry`，已并入 `verify:offline`）；`npm run gate` **10 步全过**（离线集 112.3s），build 4.17MB、SW **29/29**。README 入口表把 `https://go.sbbz.tech` 标为推荐主入口，Instabox 改为游戏原站。**16:29 已发布**：run 231 **success 5m33s**；16:33 六处一致 0.9.130（VERSION、health `database ok`、标题、meta、SW `neon-heart-v0.9.130`、Pages `health.json` commit `25ff41a`）；`go.sbbz.tech/` 302 到 `https://8081-...instabox.tech/`，跟随后标题与 meta 均为 0.9.130。详见 [箱子外入口 go](docs/20261211-1616-箱子外入口go-豆包.md)、[当前开发进度](docs/20261211-1616-当前开发进度-豆包.md)、[下一步待实现](docs/20261211-1616-下一步待实现-豆包.md)。
 
 **2026-12-11 14:24 Instabox max-run 重置（v0.9.129）**：10:19 的 409 不是“空闲暂停”，而是单次 run 达到 `maxRunMinutes` 后的冷却——免费档第 3 次及以后为 **120–135 分钟**，与 10:19→12:24 的 2 小时 5 分吻合；`history` 显示 05:11–06:07Z 每 5 分钟一条 `cat VERSION`，保活把 run 一路顶到 480 分钟上限，反而制造 2 小时停机。真实箱实测 `pause()+resume()`：pause 1414ms、resume 1079ms，`runStartedAt` 从 04:25:25Z 重置到 06:15:59Z，版本命令正常。0.9.129 改为：helper 每次先读 `runStartedAt/maxRunMinutes`，剩余 ≤20 分钟时自动 pause+resume（约 2.5–4 秒），每天约 14 次、累计停机 <1 分钟；新增 `--reset-now` 手动重置与 `state.lock` 防并发。helper 自检 **23 条 PASS**，mock **15 条 PASS**（新增 reset 3 条），`npm run gate` **10 步全过**（离线集 111.7s），build 4.17MB、SW 预缓存 29/29。详见 [Instabox run 重置](docs/20261211-1424-instabox-run重置-豆包.md)、[当前开发进度](docs/20261211-1424-当前开发进度-豆包.md)、[下一步待实现](docs/20261211-1424-下一步待实现-豆包.md)。
 
