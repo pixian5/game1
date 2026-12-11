@@ -1,7 +1,7 @@
 # 交接文档（HANDOFF）
 
 - 更新时间：2026-12-12 00:25（北京时间）
-- 当前版本：**v0.9.136**（源码/仓库已 bump；**入口 Worker 未线上部署**，正式站与 Pages 待本次推送后的 CI 发布）
+- 当前版本：**v0.9.136**（正式站/Pages 已发布并六处一致；**入口 Worker 未线上部署**，线上 `go.sbbz.tech` 仍是 0.9.135）
 - 当前 HEAD：以 `git log -1` 为准（0.9.135 功能提交为 `6e7e2e3`）
 - 仓库：`/home/user/code/game1`，分支 `main`
 - 线上正式站：`https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech`（唯一来源 `site.config.json`）
