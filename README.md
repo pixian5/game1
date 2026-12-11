@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.133**（源码、GitHub Pages 与正式 Instabox 均已到 0.9.132；2026-12-11 18:25 六处一致，线上以 `/VERSION` 为准；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.133**（源码、GitHub Pages 与正式 Instabox 均已到 0.9.133；2026-12-11 20:57 六处一致，线上以 `/VERSION` 为准；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -20,7 +20,7 @@
 | 入口 | 地址 | 说明 |
 |---|---|---|
 | 箱子外入口（推荐主入口） | https://go.sbbz.tech | **2026-12-11 16:16 上线**。Cloudflare Worker 只做只读探针：`/VERSION` 200 时 302 到 Instabox 原站；409/503 显示品牌维护页与预计恢复时间（15 秒自动重试）；空闲唤醒超时显示等待页，2 秒轮询 `/__status` 自动进入；`/api/*` 不在 go 域接管，存档仍留在 Instabox 原 origin，不迁移、不丢档 |
-| Instabox（游戏原站，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上版本以 `/VERSION` 与 `/api/health` 为准，本表不再写死；**2026-12-11 18:25 六处核对已发布 0.9.132**。服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`）。本地每 5 分钟用 SDK 做一次真实机器活动；0.9.129 起在 run 剩余不足 20 分钟时主动 `pause+resume` 重置 max-run 计时（实测约 2.5–4 秒），避免免费箱 5–135 分钟冷却。GitHub Actions `schedule` 实测 0 次触发，只作 push 兜底；本地容器休眠后 box 空闲暂停**无冷却**，访问会唤醒 |
+| Instabox（游戏原站，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上版本以 `/VERSION` 与 `/api/health` 为准，本表不再写死；**2026-12-11 20:57 六处核对已发布 0.9.133**。服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`）。本地每 5 分钟用 SDK 做一次真实机器活动；0.9.129 起在 run 剩余不足 20 分钟时主动 `pause+resume` 重置 max-run 计时（实测约 2.5–4 秒），避免免费箱 5–135 分钟冷却。GitHub Actions `schedule` 实测 0 次触发，只作 push 兜底；本地容器休眠后 box 空闲暂停**无冷却**，访问会唤醒 |
 | GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；版本以线上 `/VERSION` 为准（本表不写死）；入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
 | 抱脸 Space | https://xbzsb-neon-heart.static.hf.space/index.html | 纯静态，**v0.9.0**，令牌失效待重签 |
 | 自有服务器 `uw` / `ue.sbbz.tech` | — | **2026-11-28 已由用户删除**，不再作为部署或备份目标 |
@@ -185,7 +185,7 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
-**2026-12-11 20:17 入口 503 空闲唤醒分类修正（v0.9.133）**：0.9.132 把所有上游 503 都当成 `upstream_503` 维护，`Retry-After` 回 600 秒；Instabox 空闲自暂停被公网请求唤醒时平台可能先回 **503 `Sandbox is waking up`**，入口会错误显示“维护中/剩余 10 分钟”。本轮新增 503 body 分类：`machine_waking` 走唤醒页、5 秒重探；`machine_paused`（手动 pause）维护页提示“等待管理员恢复”，不虚构恢复时间；其他 503 仍走 600 秒维护。等待页只在 `ok`/`machine_cooldown`/`upstream_503`/`machine_paused` 时跳转，唤醒中/超时/不可达继续轮询，避免每 2 秒整页重载把「已等待」归零。单测 **63→75 条**；本地 Playwright 实测 `/__status` 连续 8 秒 503 `machine_waking` 时 `waited 0→2→4→6→8`、无重载，转 200 后自动进入；`gate` **10 步全过**（离线集 **114.2s**），build **4.17MB**、`bundle.bf916b6e.js` **475KB**、SW **29/29**。Worker 已部署（modified `2026-12-11T12:17:39Z`）；线上手动 pause 验证 `machine_paused`/600 与“云端箱体已暂停”生效，`resume` 后 `/VERSION` 200。**真实空闲唤醒仍未完成**：正式箱 `12:12Z` 后 35 分钟仍 `running`、无 `autoSuspendedAt`，本轮只读探针或箱内活动可能重置空闲计时，下一轮需完全安静的 30+ 分钟窗口。详见 [入口 503 空闲唤醒分类](docs/20261211-2017-入口503空闲唤醒分类-豆包.md)、[当前开发进度](docs/20261211-2017-当前开发进度-豆包.md)、[下一步待实现](docs/20261211-2017-下一步待实现-豆包.md)。
+**2026-12-11 20:17 入口 503 空闲唤醒分类修正（v0.9.133）**：0.9.132 把所有上游 503 都当成 `upstream_503` 维护，`Retry-After` 回 600 秒；Instabox 空闲自暂停被公网请求唤醒时平台可能先回 **503 `Sandbox is waking up`**，入口会错误显示“维护中/剩余 10 分钟”。本轮新增 503 body 分类：`machine_waking` 走唤醒页、5 秒重探；`machine_paused`（手动 pause）维护页提示“等待管理员恢复”，不虚构恢复时间；其他 503 仍走 600 秒维护。等待页只在 `ok`/`machine_cooldown`/`upstream_503`/`machine_paused` 时跳转，唤醒中/超时/不可达继续轮询，避免每 2 秒整页重载把「已等待」归零。单测 **63→75 条**；本地 Playwright 实测 `/__status` 连续 8 秒 503 `machine_waking` 时 `waited 0→2→4→6→8`、无重载，转 200 后自动进入；`gate` **10 步全过**（离线集 **114.2s**），build **4.17MB**、`bundle.bf916b6e.js` **475KB**、SW **29/29**。Worker 已部署（modified `2026-12-11T12:17:39Z`）；线上手动 pause 验证 `machine_paused`/600 与“云端箱体已暂停”生效，`resume` 后 `/VERSION` 200。**20:57 已发布**：CI run `48786337109` **success 5m35s**；六处一致 0.9.133（VERSION、health `database ok`、标题、meta、SW `neon-heart-v0.9.133`、Pages `health.json` commit `f800370` / built_at `12:52:07Z`）；`go.sbbz.tech` 302。**真实空闲唤醒仍未完成**：正式箱 `12:12Z` 后 35 分钟仍 `running`、无 `autoSuspendedAt`，本轮只读探针或箱内活动可能重置空闲计时，下一轮需完全安静的 30+ 分钟窗口。详见 [入口 503 空闲唤醒分类](docs/20261211-2017-入口503空闲唤醒分类-豆包.md)、[当前开发进度](docs/20261211-2017-当前开发进度-豆包.md)、[下一步待实现](docs/20261211-2017-下一步待实现-豆包.md)。
 
 **2026-12-11 19:12 Instabox 数据库测试补跑 PASS（v0.9.132，未改源码）**：此前 P1 一直卡在「本机没有 `instabox` CLI」；本轮在 `/home/user/instabox-cli` 临时安装 `instabox@0.8.629`，用 `INSTABOX_API_KEY` 在正式箱 `m_agqxoy6u363jxgfufg2onqxbm4` 上补跑。前置检查通过（本地/远端均为 `ae9b8e5`、版本 0.9.132）；`test:db:instabox` 账号接口 **125 通过 / 0 失败**；`-- all` 追加账号与云存档端到端 **1 passed / 6.9s**（用例 5.2s）。远端测试在 `/data/home/game1-dbtests` 重新 clone，接口测试用自带临时 SQLite，端到端用 `NH_DB` 临时库，不碰 `/data/neon-heart` 正式库。详见 [Instabox 数据库测试补跑](docs/20261211-1912-Instabox数据库测试补跑-豆包.md)。
 

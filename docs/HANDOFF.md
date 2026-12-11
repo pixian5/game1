@@ -1,8 +1,8 @@
 # 交接文档（HANDOFF）
 
 - 更新时间：2026-12-11 20:17（北京时间）
-- 当前版本：**v0.9.133**（源码；正式站/Pages 待发布后复核）
-- 当前 HEAD：0.9.133 功能提交（本轮）；文档提交后以 `git log -1` 为准
+- 当前版本：**v0.9.133**（正式站/Pages 已发布并六处一致）
+- 当前 HEAD：功能提交 `f800370`；文档提交后以 `git log -1` 为准
 - 仓库：`/home/user/code/game1`，分支 `main`
 - 线上正式站：`https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech`（唯一来源 `site.config.json`）
 - 预览站：`https://pixian5.github.io/game1/`
@@ -28,19 +28,19 @@
 
 ## 1. 当前版本与线上状态
 
-2026-12-11 20:17 现场状态（0.9.133 源码与 Worker 已就绪；正式站/Pages 待 CI 发布）：
+2026-12-11 20:57 现场状态（0.9.133 已发布并六处一致）：
 
 | 位置 | 版本/状态 | 说明 |
 |---|---|---|
 | 本地源码 | **0.9.133** | `VERSION`、`package.json`、`package-lock.json`、`index.html`、`sw.js` 已同步；gate 10 步、build、SW 29/29 已过 |
-| 正式站 Instabox | **0.9.132** | 待 0.9.133 CI 发布后复核；上一版 0.9.132 六处一致 |
-| GitHub Pages 预览 | **0.9.132** | 待 0.9.133 发布；上一版 `health.json` commit `ae9b8e5` |
-| Service Worker | `neon-heart-v0.9.132` | 待发布后切 0.9.133 |
-| 功能提交 | 0.9.133（本轮） | 入口 503 空闲唤醒分类、等待页 reason 跳转、75 条单测；提交后按 `git log -1` |
+| 正式站 Instabox | **0.9.133** | 20:57 六处核对 0.9.133；run 48786337109 success 5m35s；health `database ok` |
+| GitHub Pages 预览 | **0.9.133** | `health.json` 0.9.133 / commit `f800370` / built_at `2026-12-11T12:52:07.904Z` |
+| Service Worker | `neon-heart-v0.9.133` | 线上 `sw.js` 已一致 |
+| 功能提交 | `f800370` | 入口 503 空闲唤醒分类、等待页 reason 跳转、75 条单测；双远端一致 |
 | 入口 Worker | **0.9.133 已部署** | `modified_on=2026-12-11T12:17:39.675881Z`；route 不变；手动 pause 线上验证 `machine_paused`/600 |
 | Instabox DB 测试 | **125/0 + 1 passed** | 19:12 正式箱补跑；接口 125 通过，账号与云存档端到端 Chromium 1 passed/6.9s；临时 SQLite |
-| 最新文档提交 | 20:17 docs（本轮） | 新增 0.9.133 报告并同步 README/HANDOFF/索引/经验；以 `git log -1` 为准 |
-| 双远端 | 待推送 | 本轮提交后按 `git ls-remote` 复核 |
+| 最新文档提交 | 20:57 docs（本轮） | 新增 0.9.133 报告并同步 README/HANDOFF/索引/经验；以 `git log -1` 为准 |
+| 双远端 | `f800370` | 本轮功能提交后按 `git ls-remote` 复核 |
 
 发布链路状态：
 
@@ -51,6 +51,7 @@
 - 0.9.130 推送后 `deploy-precheck` **run 231 success（5m33s）**，16:33 六处核对 0.9.130 一致。
 - 0.9.131 推送后 `deploy-precheck` **run 234 success（5m29s，09:23:05Z→09:28:34Z）**，17:32 六处核对 0.9.131 一致；Pages commit `81c2c7a`。
 - 0.9.132 推送后 `deploy-precheck` **run 237 success（5m30s，10:18:36Z→10:24:06Z）**，18:25 六处核对 0.9.132 一致；Pages commit `7c80353`、built_at `2026-12-11T10:19:04.565Z`。
+- 0.9.133 推送后 `deploy-precheck` **run 48786337109 success（5m35s，12:51:38Z→12:57:13Z）**，20:57 六处核对 0.9.133 一致；Pages commit `f800370`、built_at `2026-12-11T12:52:07.904Z`。
 
 当前已落地、容易误以为还没做的功能：
 
