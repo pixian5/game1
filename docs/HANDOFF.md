@@ -1,8 +1,8 @@
 # 交接文档（HANDOFF）
 
-- 更新时间：2026-12-12 06:49（北京时间）
+- 更新时间：2026-12-12 07:20（北京时间）
 - 当前 HEAD：以 `git log -1` 为准（0.9.135 功能提交为 `6e7e2e3`）
-- 当前版本：**v0.9.140**（1）0.9.139 已于 05:26 六处一致（Pages `41d5897` / built_at `21:21:25Z`）；（2）0.9.138 未上线（发布顺序改动触发 drift 门禁失败），已被 0.9.139 回退；（3）0.9.140 把 Pages 等待/重触发抽成 `tools/pages-wait.mjs` + `tools/pages-retrigger.sh`，假端点自检 15 条、顺序契约 23 条并入 `verify:offline`；（4）**入口 Worker 未线上部署**，线上 `go.sbbz.tech` 仍是 0.9.135）
+- 当前版本：**v0.9.140**（1）**0.9.140 已于 07:18 六处一致**（Pages `66e9e03` / built_at `23:13:29Z`）；首轮 CI 在 upload 连试 3 次 `fetch failed`、线上未动，重跑失败 job 后 07:14 生成备份、07:18 上线；（2）0.9.139 已于 05:26 六处一致；0.9.138 未上线并已回退；（3）0.9.140 把 Pages 等待/重触发抽成 `tools/pages-wait.mjs` + `tools/pages-retrigger.sh`，假端点自检 15 条、顺序契约 23 条并入 `verify:offline`；（4）**入口 Worker 未线上部署**，线上 `go.sbbz.tech` 仍是 0.9.135）
 - 线上正式站：`https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech`（唯一来源 `site.config.json`）
 - 预览站：`https://pixian5.github.io/game1/`
 
