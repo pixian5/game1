@@ -1,8 +1,8 @@
 # 交接文档（HANDOFF）
 
-- 更新时间：2026-12-11 16:16（北京时间）
-- 当前版本：**v0.9.130**
-- 当前 HEAD：本轮 0.9.130 提交（以 `git log -1` 为准）
+- 更新时间：2026-12-11 17:19（北京时间）
+- 当前版本：**v0.9.131**
+- 当前 HEAD：本轮 0.9.131 提交（以 `git log -1` 为准）
 - 仓库：`/home/user/code/game1`，分支 `main`
 - 线上正式站：`https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech`（唯一来源 `site.config.json`）
 - 预览站：`https://pixian5.github.io/game1/`
@@ -13,28 +13,29 @@
 
 1. `README.md` 顶部“当前开发进度”和“下一步待实现”。
 2. `文档索引.md` 的总览与测试记录。
-3. `docs/20261211-1616-箱子外入口go-豆包.md`（0.9.130：go.sbbz.tech 入口、Worker 部署与验证）。
-4. `docs/20261211-1424-instabox-run重置-豆包.md`（0.9.129：max-run 冷却根因、pause/resume 实测与重置策略）。
-5. `docs/20261211-1019-云端保活工作流-豆包.md`（0.9.128 云端保活，含 409 现场；根因结论已被 0.9.129 更正）。
-6. `docs/20261211-0632-全量浏览器回归0.9.127-豆包.md`（最新回归基线 202 passed）。
-7. `docs/20261211-0414-矮屏主屏紧凑布局-豆包.md`（0.9.127 的实现与几何数据）。
-8. `docs/20261211-1616-当前开发进度-豆包.md`、`docs/20261211-1616-下一步待实现-豆包.md`（16:16 快照）。
-9. `经验/05-测试与验证.md`、`经验/06-部署与运维.md`、`经验/09-监控运维速查.md`。
-10. `docs/部署清单.md`（发布链、监控、回滚）。
+3. `docs/20261211-1719-入口冷启动快探与状态探针-豆包.md`（0.9.131：5 秒快探、唤醒页 2 秒轮询 `/__status`、状态探针）。
+4. `docs/20261211-1616-箱子外入口go-豆包.md`（0.9.130：go.sbbz.tech 入口、Worker 部署与验证）。
+5. `docs/20261211-1424-instabox-run重置-豆包.md`（0.9.129：max-run 冷却根因、pause/resume 实测与重置策略）。
+6. `docs/20261211-1019-云端保活工作流-豆包.md`（0.9.128 云端保活，含 409 现场；根因结论已被 0.9.129 更正）。
+7. `docs/20261211-0632-全量浏览器回归0.9.127-豆包.md`（最新回归基线 202 passed）。
+8. `docs/20261211-0414-矮屏主屏紧凑布局-豆包.md`（0.9.127 的实现与几何数据）。
+9. `docs/20261211-1719-当前开发进度-豆包.md`、`docs/20261211-1719-下一步待实现-豆包.md`（17:19 快照）。
+10. `经验/05-测试与验证.md`、`经验/06-部署与运维.md`、`经验/09-监控运维速查.md`。
+11. `docs/部署清单.md`（发布链、监控、回滚）。
 
 ## 1. 当前版本与线上状态
 
-2026-12-11 16:33 现场状态（0.9.130 已发布，六处一致）：
+2026-12-11 17:19 现场状态（0.9.131 本轮待发布；0.9.130 已发布六处一致）：
 
 | 位置 | 版本/状态 | 说明 |
 |---|---|---|
-| 本地源码 | **0.9.130** | `VERSION`、`package.json`、`package-lock.json`、`index.html`、`sw.js` 已同步；gate 10 步、build、SW 29/29 已过 |
-| 正式站 Instabox | **0.9.130** | 16:33 六处核对 0.9.130；run 231 success 5m33s；health `database ok` |
-| GitHub Pages 预览 | **0.9.130** | `health.json` 0.9.130 / commit `25ff41a` |
-| Service Worker | `neon-heart-v0.9.130` | 线上 `sw.js` 已一致 |
+| 本地源码 | **0.9.131** | `VERSION`、`package.json`、`package-lock.json`、`index.html`、`sw.js` 已同步；gate 10 步、build、SW 29/29 已过 |
+| 正式站 Instabox | **0.9.130** | 16:33 六处核对 0.9.130；run 231 success 5m33s；health `database ok`；0.9.131 发布后回填 |
+| GitHub Pages 预览 | **0.9.130** | `health.json` 0.9.130 / commit `25ff41a`；0.9.131 发布后回填 |
+| Service Worker | `neon-heart-v0.9.130` | 线上 `sw.js` 已一致；0.9.131 发布后回填 |
 | 功能提交 | `25ff41a` | neon-entry Worker、29 条单测、README/文档；双远端一致 |
-| 最新文档提交 | 本轮 docs 提交 | 16:16 报告、进度、下一步、HANDOFF 更新 |
-| 双远端 | 本轮推送后一致 | 以 `git ls-remote github main` / `gitcode main` 为准 |
+| 最新文档提交 | `e31b1b6` | 0.9.130 文档索引回填；双远端一致 |
+| 双远端 | `e31b1b6b` | 0.9.131 提交后更新 |
 
 发布链路状态：
 
@@ -62,25 +63,27 @@
 | 0.9.128 | 新增 GitHub Actions 云端保活 workflow 模板；`schedule` 实测 0 次触发，仍依赖本地每 5 分钟保活，未根治冷却 |
 | 0.9.129 | 校正根因：409 是 max-run 冷却，不是空闲暂停；helper 在 run 剩余 ≤20 分钟时自动 `pause+resume` 重置（实测 2.5–4 秒），新增 `--reset-now` 与 `state.lock`；mock 15 条、helper 自检 23 条 |
 | 0.9.130 | 箱子外入口 `go.sbbz.tech`：Cloudflare Worker 探 `/VERSION`，200 时 302 回原站，409/503/唤醒超时显示 503 维护页；`/api/*` 404 不接管；29 条单测、gate 10 步、SW 29/29 |
+| 0.9.131 | 入口冷启动 5 秒快探：唤醒页每 2 秒轮询 `/__status` 自动进入；新增 `/__status` 机器探针（200/503、reason、retry、probeMs）；维护页重试保留原路径；55 条单测、本地 Playwright 实测、Worker 已部署 |
 
 维护横幅仍按 `/api/health` 的 `409/503` 显示；恢复时间按 HTTP `Retry-After` → JSON 数值 → JSON `message` ISO 三级解析；`200`、离线、重试成功后收起。
 
 ## 2. 未完成项（按优先级）
 
-### P0：箱子外全站维护页（0.9.130 已上线 go.sbbz.tech，待验收）
+### P0：箱子外全站维护页（0.9.131 已上线 go.sbbz.tech，待验收）
 
 **问题**：首次访问、没有 SW 缓存的玩家，在 Instabox 免费箱冷却时直接看到平台边缘返回的 409 JSON，游戏页面根本起不来。游戏内横幅只能覆盖“曾经打开过、缓存还在”的玩家。
 
-**已落地（0.9.130）**：`go.sbbz.tech` 由 Cloudflare Worker `neon-entry` 接管：
+**已落地（0.9.130 + 0.9.131）**：`go.sbbz.tech` 由 Cloudflare Worker `neon-entry` 接管：
 - `/VERSION` 200 → **302** 到 Instabox 原站同路径（保留 query），存档/Cookie/SW 仍在原 origin；
-- 409/503 → **503 HTML** 维护页，带 `Retry-After`、预计恢复时间、15 秒自动重试；
-- 12 秒唤醒超时 → “服务器正在唤醒”，15 秒重试；
+- 409/503 → **503 HTML** 维护页，带 `Retry-After`、预计恢复时间、15 秒自动重试，重试按钮保留原路径；
+- 5 秒唤醒超时 → “正在唤醒”页，页面每 2 秒探 `/__status`，恢复后自动进入；网络不可达给 60 秒 `Retry-After`；
+- 新增 `/__status` 机器探针：可用 200、冷却/故障 503，带 `reason`、`retryAfterSeconds`、`probeMs`；`/__gateway` 暴露；
 - `/api/*` → **404 `entry_only`**，明确不制造第二个存档 origin；
-- 线上验证：`/` 302、`/privacy.html` 302、`/__gateway` 200、`/__maintenance-preview` 200、`/api/health` 404；29 条单测全过。
+- 线上验证：`/` 302、`/privacy.html` 302、`/__status` 200（probeMs 391）、`/__maintenance-preview` 200、`/api/health` 404；55 条单测全过。
 
 **仍需拍板**：是否把对外分发的主入口正式改成 `https://go.sbbz.tech`（README 已标推荐，但旧链接/二维码/分享文案仍在 8081）。旧 8081 链接在冷却期仍会直接返回 409 JSON，平台边缘不可定制。
 
-**验收标准**：无缓存浏览器访问 `https://go.sbbz.tech`，冷却期能看到维护页与预计恢复时间，而不是 JSON；恢复后 302 回游戏。0.9.130 已发布并验证正常态 302；真实冷却窗口的维护页演练仍建议补一次。
+**验收标准**：无缓存浏览器访问 `https://go.sbbz.tech`，冷却期能看到维护页与预计恢复时间，而不是 JSON；空闲唤醒时 5 秒左右出现等待页并在恢复后自动进入。0.9.131 已部署并验证正常态 302、`/__status` 200；真实冷却/空闲唤醒窗口的 5 秒 Abort 分支仍建议补一次线上演练。
 
 ### P1：Instabox 上的账号 DB 测试仍未跑通
 
@@ -116,7 +119,7 @@ CI 已能把 409 的 `retryAfterSeconds` 延长到“提示 +15s”，总上限 
 
 ### P2：用户 Mac 本地仓库落后
 
-`/Users/x/code/game1` 停在 `0.9.103`，落后当前 24 个版本；切到 macOS 环境时先拉齐，不要把这台 Linux VM 的路径混过去。
+`/Users/x/code/game1` 停在 `0.9.103`，落后当前 28 个版本；切到 macOS 环境时先拉齐，不要把这台 Linux VM 的路径混过去。
 
 ## 3. 已否决 / 暂不采用
 
@@ -376,6 +379,7 @@ npm run release:deploy -- --go
 24. **连续保活会制造 max-run 冷却**。免费档单次 run 初始 120 分钟、最高 480 分钟；跑满后冷却第 1 次 5–20 分钟、第 2 次 60–75 分钟、第 3 次及以后 120–135 分钟。10:19 的 2 小时 5 分就是这个区间，不是空闲暂停。0.9.129 的 `pause+resume` 实测约 2.5–4 秒、`runStartedAt` 会重置；不要为了“保活”把 5 分钟间隔改得更短。
 25. **Cloudflare Worker 要部署到 zone 所属账号**。`sbbz.tech` 的 account 是 `e16771787e0f6f85e8976ba3befb0c1b`，但 token 的 `/accounts` 默认可能先列出 `4d05d470...`；投错账号后 route API 会报 `10019 Worker does not exist`。先查 `/zones/{zone}` 的 `account.id`，再 `PUT /accounts/{account.id}/workers/scripts/neon-entry`。
 26. **go.sbbz.tech 只做入口，不代理 API**。`/api/*` 在 go 域返回 404 `entry_only`；不要为了“统一域名”把它接进 Worker，否则 localStorage/Cookie/SW 会按新 origin 分裂，等于丢档。
+27. **入口探测超时不是越长越好**。0.9.130 的 12 秒会让冷启动首访白屏太久；0.9.131 改为 5 秒快探 + 唤醒页每 2 秒探 `/__status`。`/__status` 只能探固定 `/VERSION`，不要加 `?url=` 参数，否则会变成公开 SSRF/代理；等待页预览不要注入轮询脚本，否则会自己跳自己。
 
 ## 9. 交接检查清单
 

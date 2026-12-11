@@ -1,12 +1,16 @@
-// neon-heart 箱子外入口 Worker（v0.9.130）
+// neon-heart 箱子外入口 Worker（v0.9.131）
 // 作用：挂在 go.sbbz.tech，先探正式箱是否可用：
 //   - 200：302 到 Instabox 原站（存档仍留在原 origin，不迁移、不换域）；
 //   - 409/503：返回品牌化维护页，带预计恢复时间与自动重试；
-//   - 唤醒超时/网络失败：返回“正在唤醒”页，每 15 秒重试，避免首次访问直接看到裸 JSON。
+//   - 唤醒超时/网络失败：5 秒内先返回“正在唤醒”页，再由页面每 2 秒探
+//     /__status，箱子一恢复就自动进入，避免首访盯着空白 12 秒。
 // 这里只做入口和只读探针，不代理账号/存档 API，也不改写上游响应。
 const UPSTREAM = 'https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech';
 const SITE = '霓虹心事 · 林夏的手机';
-const PROBE_TIMEOUT_MS = 12000;
+// 冷启动唤醒最多约 45 秒；入口只等 5 秒，超时立即给品牌等待页。
+// 12 秒会让首次访问白屏太久，5 秒足够覆盖正常热请求（通常 <1 秒）。
+export const PROBE_TIMEOUT_MS = 5000;
+const WAKE_POLL_MS = 2000;
 
 function parseRetry(res, body) {
   const ra = Number(res && res.headers ? res.headers.get('retry-after') : 0);
@@ -31,6 +35,7 @@ function parseRetry(res, body) {
 }
 
 async function probeUpstream() {
+  const started = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
   try {
@@ -42,9 +47,24 @@ async function probeUpstream() {
       cf: { cacheTtl: 0 },
     });
     const body = await res.text();
-    return { status: res.status, ok: res.status === 200, body, retry: parseRetry(res, body) };
-  } catch (_) {
-    return { status: 0, ok: false, body: '', retry: 600, reason: 'wake_timeout' };
+    return {
+      status: res.status,
+      ok: res.status === 200,
+      body,
+      retry: parseRetry(res, body),
+      ms: Date.now() - started,
+    };
+  } catch (error) {
+    // AbortError 是 5 秒超时；其余是网络/上游不可达，文案要区分开。
+    const aborted = error && (error.name === 'AbortError' || error.name === 'TimeoutError');
+    return {
+      status: 0,
+      ok: false,
+      body: '',
+      retry: 600,
+      reason: aborted ? 'wake_timeout' : 'upstream_unreachable',
+      ms: Date.now() - started,
+    };
   } finally {
     clearTimeout(timer);
   }
@@ -67,11 +87,28 @@ function hhmm(untilMs) {
   }
 }
 
-function htmlPage(retry, reason) {
+function escapeAttr(text) {
+  return String(text || '/')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+// 保留原路径和查询串：玩家在隐私页/深链上重试时不会莫名回到首页。
+function safeRetryPath(pathname, search = '') {
+  const raw = `${pathname || '/'}${search || ''}`;
+  if (!raw.startsWith('/') || raw.startsWith('//')) return '/';
+  return raw;
+}
+
+function htmlPage(retry, reason, retryPath = '/') {
   const sec = Math.max(1, Math.round(retry || 600));
   const mins = Math.ceil(sec / 60);
   const until = hhmm(Date.now() + sec * 1000);
   const label = reasonLabel(reason);
+  const safePath = escapeAttr(safeRetryPath(retryPath));
   const tip = reason === 'wake_timeout'
     ? '服务器可能刚从空闲状态被唤醒，通常 45 秒内可恢复。'
     : '页面会自动重试，也可以手动刷新。';
@@ -106,16 +143,79 @@ small{display:block;margin-top:18px;color:#7c8aa8;font-size:12px;line-height:1.6
 <p><span class="k">预计 ${until} 恢复</span>（剩余约 ${mins} 分钟）。</p>
 <p>${tip}</p>
 <div class="row">
-<a class="btn" href="/">立即重试</a>
+<a class="btn" href="${safePath}">立即重试</a>
 <a class="ghost" href="https://status.instabox.sh" target="_blank" rel="noopener noreferrer">平台状态</a>
 </div>
 <small>你的游戏存档保存在 Instabox 原站，不会因为维护页丢失。<br>恢复后会回到游戏，不需要重新开始。</small>
 </div></body></html>`;
 }
 
-function maintResponse(retry, reason, method) {
+// 冷启动等待页：先让玩家看到“正在唤醒”，再由浏览器每 2 秒探 /__status。
+// 预览模式（/__maintenance-preview?reason=wake_timeout）不注入轮询脚本。
+function wakePage(reason = 'wake_timeout', retryPath = '/', preview = false) {
+  const label = reasonLabel(reason);
+  const safePath = escapeAttr(safeRetryPath(retryPath));
+  const tip = reason === 'upstream_unreachable'
+    ? '网络或上游暂时不可达，页面会自动重试。'
+    : '空闲后的首次访问通常需要 45 秒左右；页面会自动进入，不需要手动刷新。';
+  const script = preview ? '' : `<script>
+(function(){
+  var started=Date.now();
+  var waited=document.getElementById('waited');
+  function tick(){ if(waited) waited.textContent=String(Math.max(0,Math.round((Date.now()-started)/1000))); }
+  tick(); setInterval(tick,1000);
+  function poll(){
+    fetch('/__status?ts='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+      if(j && (j.ok || j.upstreamStatus===409 || j.upstreamStatus===503)){
+        location.replace(location.pathname+location.search); return;
+      }
+      setTimeout(poll,${WAKE_POLL_MS});
+    }).catch(function(){ setTimeout(poll,${WAKE_POLL_MS}); });
+  }
+  setTimeout(poll,1200);
+})();
+</script>`;
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<meta http-equiv="refresh" content="15">
+<title>${SITE} · ${label}</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+background:radial-gradient(1200px 600px at 50% -10%,#1b2a4a 0%,#0a0e18 60%,#06080e 100%);
+color:#e8eefc;font:16px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;padding:24px}
+.card{max-width:560px;width:100%;background:rgba(20,26,40,.82);border:1px solid rgba(120,160,255,.18);
+border-radius:18px;padding:32px 28px;box-shadow:0 20px 60px rgba(0,0,0,.45);backdrop-filter:blur(6px)}
+h1{margin:0 0 10px;font-size:22px;letter-spacing:.5px}
+.badge{display:inline-block;font-size:12px;padding:3px 10px;border-radius:999px;background:rgba(255,180,60,.14);
+color:#ffc861;border:1px solid rgba(255,180,60,.3);margin-bottom:16px}
+p{margin:0 0 12px;color:#b9c6e2}
+.k{color:#e8eefc;font-weight:600}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px;align-items:center}
+.row a{display:inline-block;padding:10px 18px;border-radius:10px;text-decoration:none;font-size:14px;
+line-height:1.2;-webkit-appearance:none;appearance:none;white-space:nowrap}
+.row a.btn{background:#3b6df6;color:#fff;border:1px solid #3b6df6}
+.row a.btn:hover{background:#2f5fe0}
+.row a.ghost{background:#141c2e;color:#c8d6f5;border:1px solid rgba(120,160,255,.35)}
+.row a.ghost:hover{background:#1b2540}
+small{display:block;margin-top:18px;color:#7c8aa8;font-size:12px;line-height:1.6}
+</style></head><body><div class="card">
+<span class="badge">${label}</span>
+<h1>${SITE}</h1>
+<p>正在连接云端箱体，已等待 <span class="k" id="waited">0</span> 秒。</p>
+<p>${tip}</p>
+<div class="row">
+<a class="btn" href="${safePath}">立即重试</a>
+<a class="ghost" href="https://status.instabox.sh" target="_blank" rel="noopener noreferrer">平台状态</a>
+</div>
+<small>你的游戏存档保存在 Instabox 原站，不会因为等待页丢失。<br>恢复后会回到游戏，不需要重新开始。</small>
+</div>${script}</body></html>`;
+}
+
+function maintResponse(retry, reason, method, retryPath = '/') {
   const sec = Math.max(1, Math.round(retry || 600));
-  return new Response(method === 'HEAD' ? null : htmlPage(sec, reason), {
+  return new Response(method === 'HEAD' ? null : htmlPage(sec, reason, retryPath), {
     status: 503,
     headers: {
       'content-type': 'text/html; charset=utf-8',
@@ -127,6 +227,21 @@ function maintResponse(retry, reason, method) {
   });
 }
 
+function wakeResponse(reason, method, retryPath = '/') {
+  // 冷启动 5 秒后就值得再探；真不可达则给 60 秒，避免密集重试放大故障。
+  const retryAfter = reason === 'upstream_unreachable' ? '60' : '5';
+  return new Response(method === 'HEAD' ? null : wakePage(reason, retryPath), {
+    status: 503,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store, max-age=0',
+      'retry-after': retryAfter,
+      'x-robots-tag': 'noindex, nofollow',
+      'x-maintenance': 'waking',
+    },
+  });
+}
+
 function jsonResponse(obj, status = 200) {
   return new Response(JSON.stringify(obj), {
     status,
@@ -134,19 +249,62 @@ function jsonResponse(obj, status = 200) {
   });
 }
 
+function statusResponse(probe, method) {
+  const reason = probe.ok
+    ? 'ok'
+    : (probe.reason || (probe.status === 409 ? 'machine_cooldown' : 'upstream_503'));
+  const payload = {
+    ok: probe.ok,
+    upstreamStatus: probe.status,
+    retryAfterSeconds: probe.ok ? 0 : Math.max(1, Math.round(probe.retry || 600)),
+    reason,
+    probeMs: probe.ms,
+    upstream: UPSTREAM,
+    checkedAt: new Date().toISOString(),
+  };
+  const headers = {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-robots-tag': 'noindex, nofollow',
+  };
+  if (!probe.ok) headers['retry-after'] = String(payload.retryAfterSeconds);
+  return new Response(method === 'HEAD' ? null : JSON.stringify(payload), {
+    status: probe.ok ? 200 : 503,
+    headers,
+  });
+}
+
 export default {
   async fetch(request) {
     const url = new URL(request.url);
     const method = request.method;
+    const retryPath = safeRetryPath(url.pathname, url.search);
 
     if (url.pathname === '/__gateway') {
-      return jsonResponse({ gateway: 'ok', upstream: UPSTREAM, entry: url.origin, ts: new Date().toISOString() });
+      return jsonResponse({
+        gateway: 'ok',
+        upstream: UPSTREAM,
+        entry: url.origin,
+        statusEndpoint: '/__status',
+        probeTimeoutMs: PROBE_TIMEOUT_MS,
+        ts: new Date().toISOString(),
+      });
+    }
+
+    // 机器可读探针：给外部监控和冷启动等待页共用，只探固定 /VERSION，不接受任意 URL。
+    if (url.pathname === '/__status') {
+      if (method !== 'GET' && method !== 'HEAD') {
+        return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD', 'cache-control': 'no-store' } });
+      }
+      const probe = await probeUpstream();
+      return statusResponse(probe, method);
     }
 
     if (url.pathname === '/__maintenance-preview') {
       const retry = Number(url.searchParams.get('retry')) || 600;
       const reason = url.searchParams.get('reason') || 'machine_cooldown';
-      return new Response(htmlPage(retry, reason), {
+      const isWake = reason === 'wake_timeout' || reason === 'upstream_unreachable';
+      return new Response(isWake ? wakePage(reason, '/', true) : htmlPage(retry, reason, '/'), {
         status: 200,
         headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' },
       });
@@ -168,11 +326,18 @@ export default {
       target.search = url.search;
       return new Response(null, {
         status: 302,
-        headers: { location: target.toString(), 'cache-control': 'no-store, max-age=0' },
+        headers: {
+          location: target.toString(),
+          'cache-control': 'no-store, max-age=0',
+          'x-entry-probe-ms': String(probe.ms),
+        },
       });
     }
 
     const reason = probe.reason || (probe.status === 409 ? 'machine_cooldown' : 'upstream_503');
-    return maintResponse(probe.retry, reason, method);
+    if (reason === 'wake_timeout' || reason === 'upstream_unreachable') {
+      return wakeResponse(reason, method, retryPath);
+    }
+    return maintResponse(probe.retry, reason, method, retryPath);
   },
 };

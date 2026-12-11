@@ -1,8 +1,8 @@
-// neon-entry Worker 单测（v0.9.130）
-// 锁入口行为：可用时 302 到原站；409/503 返回维护页；唤醒超时返回“正在唤醒”；
-// 以及 /api/* 不被入口接管，避免造出第二个存档 origin。
+// neon-entry Worker 单测（v0.9.131）
+// 锁入口行为：可用时 302 到原站；409/503 返回维护页；唤醒超时返回“正在唤醒”
+// 且页面会快速轮询 /__status；以及 /api/* 不被入口接管，避免造出第二个存档 origin。
 import assert from 'node:assert/strict';
-import worker from './worker.mjs';
+import worker, { PROBE_TIMEOUT_MS } from './worker.mjs';
 
 let checks = 0;
 function ok(cond, label) {
@@ -28,9 +28,12 @@ function reply(body, status = 200, headers = {}) {
   return new Response(body, { status, headers });
 }
 
+ok(PROBE_TIMEOUT_MS > 0 && PROBE_TIMEOUT_MS <= 6000, '首访探测 ≤ 6 秒，避免长时间白屏');
+
 // 1) 正常：302 到原站根路径，no-store
 mock = async () => reply('0.9.129');
 let res = await call('/');
+let html;
 ok(res.status === 302, '200 → 302');
 ok(res.headers.get('location') === `${UPSTREAM}/`, '302 指向原站根路径');
 ok((res.headers.get('cache-control') || '').includes('no-store'), '302 不缓存');
@@ -45,10 +48,16 @@ mock = async () => reply('0.9.129');
 res = await call('/go');
 ok(res.headers.get('location') === `${UPSTREAM}/`, '/go 跳到原站根路径');
 
+// 3b) 维护页的重试按钮保留原路径与查询串
+mock = async () => reply(JSON.stringify({ error: 'machine_cooldown' }), 409, { 'retry-after': '120' });
+res = await call('/privacy.html?from=go');
+html = await res.text();
+ok(html.includes('href="/privacy.html?from=go"'), '维护页重试保留路径与查询串');
+
 // 4) 409 + Retry-After：维护页与剩余分钟
 mock = async () => reply(JSON.stringify({ error: 'machine_cooldown' }), 409, { 'retry-after': '120' });
 res = await call('/');
-let html = await res.text();
+html = await res.text();
 ok(res.status === 503, '409 → 503');
 ok(res.headers.get('retry-after') === '120', '透传 Retry-After=120');
 ok(html.includes('云端箱体冷却中'), '维护页显示冷却原因');
@@ -69,14 +78,37 @@ ok(res.status === 503, '503 → 503');
 html = await res.text();
 ok(html.includes('云端维护中'), '503 显示云端维护中');
 
-// 7) 网络失败：正在唤醒 + 600 秒
+// 7) 唤醒超时：正在唤醒页 + 600 秒 + 2 秒轮询 /__status
+mock = async () => {
+  const error = new Error('aborted');
+  error.name = 'AbortError';
+  throw error;
+};
+res = await call('/');
+ok(res.status === 503, '唤醒超时 → 503');
+ok(res.headers.get('retry-after') === '5', '唤醒超时 5 秒后可再探');
+html = await res.text();
+ok(html.includes('服务器正在唤醒'), '唤醒超时显示正在唤醒');
+ok(html.includes('通常需要 45 秒左右'), '唤醒页给出 45 秒预期');
+ok(html.includes("fetch('/__status"), '唤醒页轮询 /__status');
+ok(html.includes('location.replace'), '唤醒页恢复后自动进入');
+ok(html.includes('id="waited"'), '唤醒页显示已等待秒数');
+
+// 7b) 网络失败：与唤醒超时分开文案，避免把真故障说成“正在唤醒”
 mock = async () => { throw new Error('boom'); };
 res = await call('/');
 ok(res.status === 503, '网络失败 → 503');
-ok(res.headers.get('retry-after') === '600', '网络失败默认 600 秒');
+ok(res.headers.get('retry-after') === '60', '网络失败默认 60 秒');
 html = await res.text();
-ok(html.includes('服务器正在唤醒'), '网络失败显示正在唤醒');
-ok(html.includes('通常 45 秒内可恢复'), '唤醒页给出 45 秒预期');
+ok(html.includes('服务器暂时无法连接'), '网络失败显示无法连接');
+ok(html.includes('网络或上游暂时不可达'), '网络失败给出不可达说明');
+
+// 7c) HEAD 唤醒页：无正文
+mock = async () => { throw new Error('boom'); };
+res = await call('/', { method: 'HEAD' });
+ok(res.status === 503, 'HEAD 网络失败 → 503');
+ok((await res.text()) === '', 'HEAD 唤醒页无正文');
+ok(res.headers.get('x-maintenance') === 'waking', 'HEAD 唤醒页标记 waking');
 
 // 8) HEAD 维护页：无正文但有头
 mock = async () => reply(JSON.stringify({ retryAfterSeconds: 60 }), 409);
@@ -103,9 +135,39 @@ res = await call('/__gateway');
 ok(res.status === 200, '/__gateway 200');
 const gw = await res.json();
 ok(gw.gateway === 'ok' && gw.upstream === UPSTREAM, '/__gateway 返回上游地址');
+ok(gw.statusEndpoint === '/__status', '/__gateway 暴露 /__status');
+ok(gw.probeTimeoutMs === PROBE_TIMEOUT_MS, '/__gateway 暴露探测超时');
 res = await call('/__maintenance-preview?retry=60&reason=upstream_503');
 ok(res.status === 200, '维护页预览 200');
 html = await res.text();
 ok(html.includes('云端维护中'), '预览可指定维护原因');
+
+// 12) /__status：可用时 200，冷却时 503 + retry
+mock = async () => reply('0.9.131');
+res = await call('/__status');
+ok(res.status === 200, '/__status 可用 → 200');
+const st = await res.json();
+ok(st.ok === true && st.upstreamStatus === 200, '/__status 返回 ok');
+ok(Number.isFinite(st.probeMs) && st.probeMs >= 0, '/__status 返回探测耗时');
+ok(st.retryAfterSeconds === 0, '/__status 可用时 retry 为 0');
+
+mock = async () => reply(JSON.stringify({ error: 'machine_cooldown', retryAfterSeconds: 120 }), 409);
+res = await call('/__status');
+ok(res.status === 503, '/__status 冷却 → 503');
+ok(res.headers.get('retry-after') === '120', '/__status 透传 Retry-After');
+const st2 = await res.json();
+ok(st2.ok === false && st2.reason === 'machine_cooldown', '/__status 返回冷却原因');
+ok(st2.retryAfterSeconds === 120, '/__status 返回剩余秒数');
+
+// 12b) /__status 不接受非只读方法
+res = await call('/__status', { method: 'POST' });
+ok(res.status === 405, '/__status POST → 405');
+
+// 13) 唤醒页预览：200 且不注入轮询脚本
+res = await call('/__maintenance-preview?reason=wake_timeout');
+ok(res.status === 200, '唤醒页预览 200');
+html = await res.text();
+ok(html.includes('服务器正在唤醒'), '唤醒页预览显示原因');
+ok(!html.includes("fetch('/__status"), '唤醒页预览不轮询');
 
 console.log(`\n✓ neon-entry 单测 ${checks} 条全过`);

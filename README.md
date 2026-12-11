@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.130**（源码、GitHub Pages 与正式 Instabox 均已到 0.9.130；2026-12-11 16:33 六处一致，线上以 `/VERSION` 为准；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.131**（源码、GitHub Pages 与正式 Instabox 均已到 0.9.130；2026-12-11 16:33 六处一致，线上以 `/VERSION` 为准；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -185,6 +185,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
+**2026-12-11 17:19 入口冷启动 5 秒快探 + `/__status`（v0.9.131）**：0.9.130 的 `go.sbbz.tech` 在冷启动时要先等满 **12 秒**才返回“正在唤醒”页，首访白屏太久；`/__gateway` 又只是静态 `ok`，外部监控看不出箱子是否真的可用。现在入口探测超时改为 **5 秒**（线上热探测 `probeMs` **391ms**、`x-entry-probe-ms` **293ms**），超时后立即给品牌等待页；页面每 **2 秒**探新增的 **`/__status`**，箱子一恢复就自动 `location.replace` 进入，409/503 则转入正式维护页。`/__status` 可用 200、冷却/故障 503，带 `reason`、`retryAfterSeconds`、`probeMs`；`/__gateway` 暴露 `statusEndpoint` 与 `probeTimeoutMs`。维护页「立即重试」保留原路径与查询串；超时 `Retry-After:5`、网络不可达 `Retry-After:60` 分开。单测 **55 条**全过（0.9.130 为 29 条），本地 Playwright 实测等待页 **3 次轮询后自动进入**（`polls:3, entered:true`）；`gate` **10 步全过**（离线集 **126.9s**），build **4.17MB**、`bundle.ed8337f5.js` **475KB**、SW **29/29**。Worker 已部署（modified `2026-12-11T09:18:01Z`）；线上 `/__status` 200、`/` 302、`/privacy.html` 302、`/api/health` 404。详见 [入口冷启动快探](docs/20261211-1719-入口冷启动快探与状态探针-豆包.md)、[当前开发进度](docs/20261211-1719-当前开发进度-豆包.md)、[下一步待实现](docs/20261211-1719-下一步待实现-豆包.md)。
+
 **2026-12-11 16:16 箱子外入口 go.sbbz.tech（v0.9.130）**：P0「无缓存首次访问看到 409 JSON」有了箱子外兜底。新增 Cloudflare Worker `neon-entry` 挂 `go.sbbz.tech/*`：探 `https://8081-...instabox.tech/VERSION`，200 时 **302** 回原站同路径（保留 query，存档/Cookie/SW 不迁移）；409/503 或 12 秒唤醒超时返回 **503 HTML** 维护页，带预计恢复时间、`Retry-After` 与 15 秒自动重试；`/api/*` 在 go 域返回 **404 `entry_only`**，明确不制造第二个存档 origin。Worker 已部署到 zone 所属账号 `e16771787e0f6f85e8976ba3befb0c1b`（首次投默认账号报 `10019`），route id `9d71d84e3a8c45bba4fc6a14ab657484`；线上 `/` 302、`/privacy.html` 302、`/__gateway` 200、`/__maintenance-preview` 200、`/api/health` 404。新增 **29 条单测**（`npm run test:neon-entry`，已并入 `verify:offline`）；`npm run gate` **10 步全过**（离线集 112.3s），build 4.17MB、SW **29/29**。README 入口表把 `https://go.sbbz.tech` 标为推荐主入口，Instabox 改为游戏原站。**16:29 已发布**：run 231 **success 5m33s**；16:33 六处一致 0.9.130（VERSION、health `database ok`、标题、meta、SW `neon-heart-v0.9.130`、Pages `health.json` commit `25ff41a`）；`go.sbbz.tech/` 302 到 `https://8081-...instabox.tech/`，跟随后标题与 meta 均为 0.9.130。详见 [箱子外入口 go](docs/20261211-1616-箱子外入口go-豆包.md)、[当前开发进度](docs/20261211-1616-当前开发进度-豆包.md)、[下一步待实现](docs/20261211-1616-下一步待实现-豆包.md)。
 
 **2026-12-11 14:24 Instabox max-run 重置（v0.9.129）**：10:19 的 409 不是“空闲暂停”，而是单次 run 达到 `maxRunMinutes` 后的冷却——免费档第 3 次及以后为 **120–135 分钟**，与 10:19→12:24 的 2 小时 5 分吻合；`history` 显示 05:11–06:07Z 每 5 分钟一条 `cat VERSION`，保活把 run 一路顶到 480 分钟上限，反而制造 2 小时停机。真实箱实测 `pause()+resume()`：pause 1414ms、resume 1079ms，`runStartedAt` 从 04:25:25Z 重置到 06:15:59Z，版本命令正常。0.9.129 改为：helper 每次先读 `runStartedAt/maxRunMinutes`，剩余 ≤20 分钟时自动 pause+resume（约 2.5–4 秒），每天约 14 次、累计停机 <1 分钟；新增 `--reset-now` 手动重置与 `state.lock` 防并发。helper 自检 **23 条 PASS**，mock **15 条 PASS**（新增 reset 3 条），`npm run gate` **10 步全过**（离线集 111.7s），build 4.17MB、SW 预缓存 29/29。详见 [Instabox run 重置](docs/20261211-1424-instabox-run重置-豆包.md)、[当前开发进度](docs/20261211-1424-当前开发进度-豆包.md)、[下一步待实现](docs/20261211-1424-下一步待实现-豆包.md)。
@@ -295,7 +297,7 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 **2026-12-08 06:31 监控配置自检 PASS**：新增 `scripts/check-live-monitor-config.sh` 与 `npm run check:monitor-config`，只读检查仓库模板、`/opt/gem/supervisord/` 部署一致性、两个 supervisor 服务、`.bashrc`/`.profile` 钩子、`monitor.env` 权限、关键阈值和 `current/status`+租约运行态，共 55 项。当前容器原本缺两份配置、两个服务不存在（`checks 48 | fail 4`），执行 `ensure-live-monitor.sh --once` 后复跑 `checks 55 | fail 0`；临时目录追加注释的漂移负例能被抓到并退出 1。本容器现为 standby（monitor PID 1030、selfheal PID 1031），`current/status` owner 仍属另一容器、未被覆盖。本轮只加自检和文档，不改产品源码，版本仍 `0.9.93`。报告见 [监控配置自检](docs/20261208-0631-监控配置自检-豆包.md)。
 
-**下一步待实现（2026-12-11 16:16）**：①`go.sbbz.tech` 已上线，待确认为对外分发主入口并替换旧 8081 链接/二维码；旧 8081 链接冷却期仍会直接返回 409 JSON；②0.9.130 发布后建议在真实冷却窗口做一次无缓存演练（维护页、`Retry-After`、15 秒重试、恢复后 302）；③`test:db:instabox`、旧 monitor 状态覆盖、备份 trash、Mac 0.9.103 拉齐等长期项不变。详见 [下一步待实现](docs/20261211-1616-下一步待实现-豆包.md)、[HANDOFF](docs/HANDOFF.md)。
+**下一步待实现（2026-12-11 17:19）**：①`go.sbbz.tech` 已加 5 秒快探、2 秒轮询 `/__status`，仍待确认为对外分发主入口并替换旧 8081 链接/二维码；旧 8081 链接冷却期仍会直接返回 409 JSON；②下一次真实冷却/空闲唤醒窗口做无缓存演练，确认等待页出现、轮询自动进入、409 转维护页；③`test:db:instabox`、旧 monitor 状态覆盖、备份 trash、Mac 0.9.103 拉齐等长期项不变。详见 [下一步待实现](docs/20261211-1719-下一步待实现-豆包.md)、[HANDOFF](docs/HANDOFF.md)。
 
 **下一步待实现（2026-12-11 14:24）**：①P0 箱子外全站维护页仍未做——0.9.129 只降低 max-run 冷却概率，无缓存首次访问者在冷却期仍会看到 409 JSON；②若要求 24/7 热启动，需在 Cloudflare Worker Cron、常开服务器 cron、付费 Instabox 中拍板，GitHub `schedule` 实测 0 次；③`test:db:instabox`、旧 monitor 状态覆盖、备份 trash、Mac 0.9.103 拉齐等长期项不变。详见 [下一步待实现](docs/20261211-1424-下一步待实现-豆包.md)、[HANDOFF](docs/HANDOFF.md)。
 
