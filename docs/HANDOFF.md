@@ -1,8 +1,8 @@
 # 交接文档（HANDOFF）
 
-- 更新时间：2026-12-11 12:32（北京时间）
-- 当前版本：**v0.9.128**
-- 当前 HEAD：`0ae32e7`（0.9.128 云端保活）
+- 更新时间：2026-12-11 14:24（北京时间）
+- 当前版本：**v0.9.129**
+- 当前 HEAD：`9cc44c1`（0.9.129 max-run 重置）
 - 仓库：`/home/user/code/game1`，分支 `main`
 - 线上正式站：`https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech`（唯一来源 `site.config.json`）
 - 预览站：`https://pixian5.github.io/game1/`
@@ -13,27 +13,27 @@
 
 1. `README.md` 顶部“当前开发进度”和“下一步待实现”。
 2. `文档索引.md` 的总览与测试记录。
-3. `docs/20261211-1019-云端保活工作流-豆包.md`（0.9.128 云端保活，含本次 409 现场与 GitHub Actions 方案）。
-4. `docs/20261211-0632-全量浏览器回归0.9.127-豆包.md`（最新回归基线 202 passed）。
-5. `docs/20261211-0414-矮屏主屏紧凑布局-豆包.md`（0.9.127 的实现与几何数据）。
-6. `docs/20261211-1019-当前开发进度-豆包.md`、`docs/20261211-1019-下一步待实现-豆包.md`（10:19 快照）。
-7. `经验/05-测试与验证.md`、`经验/06-部署与运维.md`、`经验/09-监控运维速查.md`。
-8. `docs/部署清单.md`（发布链、监控、回滚）。
+3. `docs/20261211-1424-instabox-run重置-豆包.md`（0.9.129：max-run 冷却根因、pause/resume 实测与重置策略）。
+4. `docs/20261211-1019-云端保活工作流-豆包.md`（0.9.128 云端保活，含 409 现场；根因结论已被 0.9.129 更正）。
+5. `docs/20261211-0632-全量浏览器回归0.9.127-豆包.md`（最新回归基线 202 passed）。
+6. `docs/20261211-0414-矮屏主屏紧凑布局-豆包.md`（0.9.127 的实现与几何数据）。
+7. `docs/20261211-1424-当前开发进度-豆包.md`、`docs/20261211-1424-下一步待实现-豆包.md`（14:24 快照）。
+8. `经验/05-测试与验证.md`、`经验/06-部署与运维.md`、`经验/09-监控运维速查.md`。
+9. `docs/部署清单.md`（发布链、监控、回滚）。
 
 ## 1. 当前版本与线上状态
 
-2026-12-11 12:32 现场状态（正式站已发布 0.9.128）：
+2026-12-11 14:24 现场状态（本地 0.9.129 待发布，正式站仍 0.9.128）：
 
 | 位置 | 版本/状态 | 说明 |
 |---|---|---|
-| 本地源码 | **0.9.128** | `VERSION`、`package.json`、`package-lock.json`、`index.html`、`sw.js` 已同步 |
-| 正式站 Instabox | **0.9.128** | 12:31 `/VERSION`、`/api/health` 均为 0.9.128，`database ok`；冷却已于 12:24:55 结束，CI 自动发布成功 |
-| GitHub Pages 预览 | **0.9.128** | `health.json` version 0.9.128 / commit `0ae32e7` |
-| 线上入口 | 以 0.9.128 页面实际引用为准 | 版本已核对 |
-| Service Worker | `neon-heart-v0.9.128` | 线上 `sw.js` 的 `CACHE_VERSION` 已一致 |
-| 功能提交 | `0ae32e7` | 0.9.128 云端保活 workflow 与 cron 修正 |
-| 最新文档提交 | 本次 docs 提交 | 0.9.128 发布核对、保活失效记录 |
-| 双远端 | `0ae32e71` | `github` 与 `gitcode` 的 `main` 已一致 |
+| 本地源码 | **0.9.129** | `VERSION`、`package.json`、`package-lock.json`、`index.html`、`sw.js` 已同步；gate/build 已过 |
+| 正式站 Instabox | **0.9.128** | 12:31 六处核对 0.9.128；0.9.129 等本轮 CI 发布，线上以 `/VERSION` 为准 |
+| GitHub Pages 预览 | **0.9.129（待 CI）** | 推送后由 `deploy-precheck` 自动更新；以 `health.json` 为准 |
+| Service Worker | `neon-heart-v0.9.129` | 本地 `sw.js` 已同步；线上待发布 |
+| 功能提交 | `9cc44c1` | 0.9.129 max-run 重置、锁与测试 |
+| 最新文档提交 | 本次 docs 提交 | 14:24 报告、进度、下一步、HANDOFF 更新 |
+| 双远端 | 待推送 | `github` 与 `gitcode` 推送后复核 |
 
 发布链路状态：
 
@@ -58,6 +58,7 @@
 | 0.9.126 | 通知横幅按当前标题栏高度定位，不再盖住返回键 |
 | 0.9.127 | 320×568 矮屏主屏紧凑布局，dock 不再压住“设置” |
 | 0.9.128 | 新增 GitHub Actions 云端保活 workflow 模板；`schedule` 实测 0 次触发，仍依赖本地每 5 分钟保活，未根治冷却 |
+| 0.9.129 | 校正根因：409 是 max-run 冷却，不是空闲暂停；helper 在 run 剩余 ≤20 分钟时自动 `pause+resume` 重置（实测 2.5–4 秒），新增 `--reset-now` 与 `state.lock`；mock 15 条、helper 自检 23 条 |
 
 维护横幅仍按 `/api/health` 的 `409/503` 显示；恢复时间按 HTTP `Retry-After` → JSON 数值 → JSON `message` ISO 三级解析；`200`、离线、重试成功后收起。
 
@@ -75,7 +76,9 @@
 
 **当前阻塞**：现有 Cloudflare token 只有 zone/DNS 权限；`workers/scripts` 与 `pages/projects` 返回 `Authentication error`。需要用户决定是否补权限/新域名。
 
-**0.9.128 曾尝试的缓解**：新增 GitHub Actions `instabox-keepalive`，设计为每 10 分钟用 SDK 做一次真实机器活动。但 GitHub `schedule` 实测 **0 次触发**，只有 push/manual 能跑，当前**不能**降低冷却概率，也**不替代本节的维护页**：平台若仍冷却，无缓存首次访问依旧会看到 409 JSON。
+**0.9.128 曾尝试的缓解（已被 0.9.129 修正）**：新增 GitHub Actions `instabox-keepalive`，设计为每 10 分钟用 SDK 做一次真实机器活动。但 GitHub `schedule` 实测 **0 次触发**，只有 push/manual 能跑；且连续保活会把 run 顶到 `maxRunMinutes` 上限，触发 5–135 分钟冷却，反而比空闲暂停更糟。
+
+**0.9.129 的缓解**：本地每 5 分钟保活，并在 `maxRunMinutes - runAge <= 20` 时主动 `pause+resume` 重置 run（实测 2.5–4 秒，每天约 14 次、累计停机 <1 分钟），避免跑满 8 小时后冷却 2 小时。注意这仍**不替代本节的维护页**：如果平台因其他原因冷却，无缓存首次访问依旧会看到 409 JSON。
 
 **验收标准**：无缓存浏览器访问主入口，冷却期也能看到维护页与预计恢复时间，而不是 JSON；恢复后能回到游戏。
 
@@ -278,7 +281,7 @@ curl -fsS "$O/sw.js" | grep -o 'neon-heart-v[0-9.]*'
 curl -fsS https://pixian5.github.io/game1/health.json
 ```
 
-当前（2026-12-11 12:31 已核对）：`0.9.128`、health `version 0.9.128 / database ok`、标题含 `v0.9.128`、SW `neon-heart-v0.9.128`、Pages `health.json` 版本 0.9.128 / commit `0ae32e7`。冷却期间以上命令会返回 409，先查冷却结束时间，不要把 409 当成版本不一致。
+当前（2026-12-11 14:24）：本地 `0.9.129` 待发布；正式站仍 `0.9.128`。发布后六处应为 `0.9.129`、health `version 0.9.129 / database ok`、标题含 `v0.9.129`、SW `neon-heart-v0.9.129`、Pages `health.json` 版本 0.9.129。冷却期间以上命令会返回 409，先查冷却结束时间，不要把 409 当成版本不一致。
 
 ### 6.5 监控
 
@@ -315,7 +318,7 @@ npm run release:rollback -- --go    # 真回滚，选择远程备份并重启
 
 ```bash
 # 1) 升版本（按改动大小，小改 +0.0.1）
-python3 tools/bump_version.py 0.9.128
+python3 tools/bump_version.py 0.9.129
 
 # 2) 构建 + 全量校验
 npm run build
@@ -325,15 +328,15 @@ npm run gate
 git status --porcelain
 git checkout -- docs/ending-paths.md 2>/dev/null || true   # 只还原 gate 自动改的时间戳
 git add -A
-git commit -m "feat: ...（0.9.128）"
+git commit -m "feat: ...（0.9.129）"
 git push github main
 git push gitcode main
 
-# 4) 等 GitHub Pages 预览变成 0.9.128
+# 4) 等 GitHub Pages 预览变成 0.9.129
 for i in $(seq 1 30); do
   v=$(curl -fsS --max-time 15 https://pixian5.github.io/game1/VERSION 2>/dev/null || true)
   echo "$(date +%H:%M:%S) ${v:-ERR}"
-  [ "$v" = "0.9.128" ] && break
+  [ "$v" = "0.9.129" ] && break
   sleep 15
 done
 
@@ -365,10 +368,11 @@ npm run release:deploy -- --go
 17. **`npm run test:db:instabox` 会碰真实数据库**。只在箱子健康、明确允许时跑；不要把它当离线回归。
 18. **GitHub Pages 没有账号 API**。预览站只能验证静态 UI/游戏，不能验证云存档、登录、`/api/health` 的真实服务行为。
 19. **HANDOFF 本身也要提交推送**。本文是仓库文档，不是临时笔记；更新后按用户规则中文 commit 并双远端推送。
-20. **本地 keepalive 不能覆盖容器休眠**。`ensure-live-monitor.sh` 随 AIO 容器挂起而停；免费箱约 57 分钟无真实机器活动就冷却。0.9.128 的 GitHub Actions `schedule` 实测 **0 次触发**，仍只能看本地日志；云端保活目前只算半成品。
-21. **GitHub Actions 的 `schedule` 可能完全不触发**。0.9.128 新 workflow 在 80+ 分钟内 `event=schedule` 为 0，push/manual 正常；不要只看 workflow 文件 state=active 就认为定时生效，必须查 `runs?event=schedule` 的 `total_count`。
+20. **本地 keepalive 不能覆盖容器休眠**。`ensure-live-monitor.sh` 随 AIO 容器挂起而停；但这本身不是 409 的原因——空闲暂停**没有冷却**，公网请求会唤醒。真正要防的是单次 run 跑到 `maxRunMinutes`。0.9.129 起 helper 会在剩余 ≤20 分钟时 `pause+resume` 重置；请确认日志出现 `run Xm/120m | reset ...`。
+21. **GitHub Actions 的 `schedule` 可能完全不触发**。0.9.128 新 workflow 在 100+ 分钟内 `event=schedule` 为 0，push/manual 正常；不要只看 workflow 文件 state=active 就认为定时生效，必须查 `runs?event=schedule` 的 `total_count`。
 22. **冷却期 409 不是发布失败**。`/VERSION`、`/api/health` 返回 409 `machine_cooldown` 时先读 `retryAfterSeconds`；CI release job 会等待，不要手工重复部署。
 23. **免费箱不能 `setAutoSuspend(0)`**。SDK 会报 `Free users are not able to change idle time: a free sandbox pauses after 30 idle minutes (autoSuspendAfterSeconds 1800)`；免费箱只能保持每 <30 分钟一次真实远端活动，不能靠关自动挂起续命。
+24. **连续保活会制造 max-run 冷却**。免费档单次 run 初始 120 分钟、最高 480 分钟；跑满后冷却第 1 次 5–20 分钟、第 2 次 60–75 分钟、第 3 次及以后 120–135 分钟。10:19 的 2 小时 5 分就是这个区间，不是空闲暂停。0.9.129 的 `pause+resume` 实测约 2.5–4 秒、`runStartedAt` 会重置；不要为了“保活”把 5 分钟间隔改得更短。
 
 ## 9. 交接检查清单
 
