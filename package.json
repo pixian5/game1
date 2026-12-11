@@ -1,7 +1,7 @@
 {
   "name": "neon-heart-game",
   "private": true,
-  "version": "0.9.136",
+  "version": "0.9.137",
   "scripts": {
     "test:regressions": "node test_regressions.js",
     "test:story": "node test_story.js",
@@ -24,7 +24,7 @@
     "test:route": "node test_route_timing.mjs",
     "matrix:route": "node tools/route_matrix.mjs",
     "probe:finale": "node tools/finale_gate_probe.mjs",
-    "verify:offline": "npm run check:i18n-syntax && npm run check:version && npm run check:true-choices && npm run check:unwritten-flags && npm run validate:story && npm run check:ui && npm run test:regressions && npm run test:story && npm run test:route && npm run matrix:route && npm run probe:choice && npm run test:i18n && npm run check:i18n-choices && npm run check:i18n-literals && npm run test:oldsave && npm run test:save-import && npm run test:save-offline && npm run test:save-cloud-slot && npm run test:smoke-allow && npm run test:ci-deploy-summary && npm run test:ending-gallery && npm run test:stats && npm run test:ending-assertions && npm run test:stats-real-saves && npm run check:ending-paths && npm run test:monitor-lease && npm run test:instabox-keepalive && npm run release:auto-rollback:test && npm run release:retry:test && npm run release:rollback:test && npm run release:force:test && npm run release:backup:prune:test && npm run release:previous-rollback:test && npm run test:ci-auto-deploy && npm run test:neon-entry",
+    "verify:offline": "npm run check:i18n-syntax && npm run check:version && npm run check:true-choices && npm run check:unwritten-flags && npm run validate:story && npm run check:ui && npm run test:regressions && npm run test:story && npm run test:route && npm run matrix:route && npm run probe:choice && npm run test:i18n && npm run check:i18n-choices && npm run check:i18n-literals && npm run test:oldsave && npm run test:save-import && npm run test:save-offline && npm run test:save-cloud-slot && npm run test:smoke-allow && npm run test:ci-deploy-summary && npm run test:ending-gallery && npm run test:stats && npm run test:ending-assertions && npm run test:stats-real-saves && npm run check:ending-paths && npm run test:monitor-lease && npm run test:instabox-keepalive && npm run release:auto-rollback:test && npm run release:retry:test && npm run release:rollback:test && npm run release:force:test && npm run release:backup:prune:test && npm run release:previous-rollback:test && npm run test:ci-auto-deploy && npm run test:neon-entry && npm run test:neon-entry-deploy",
     "serve:account": "node server/index.mjs",
     "test:account-api": "node server/test_api.mjs",
     "probe:choice": "node tools/choice_override_probe.mjs",
@@ -129,7 +129,8 @@
     "test:save-cloud-slot": "node test_save_cloud_slot.js",
     "test:smoke-allow": "node test_smoke_allow.mjs",
     "test:ci-deploy-summary": "node test_ci_deploy_summary.mjs",
-    "test:neon-entry": "node deploy/cloudflare/neon-entry/worker.test.mjs"
+    "test:neon-entry": "node deploy/cloudflare/neon-entry/worker.test.mjs",
+    "test:neon-entry-deploy": "node deploy/cloudflare/neon-entry/deploy.test.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.52.0",

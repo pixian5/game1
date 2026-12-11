@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.136**（源码、Worker、GitHub Pages 与正式 Instabox 均已到 0.9.135；2026-12-11 22:26 六处一致，线上以 `/VERSION` 为准；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.137**（源码、Worker、GitHub Pages 与正式 Instabox 均已到 0.9.135；2026-12-11 22:26 六处一致，线上以 `/VERSION` 为准；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -185,9 +185,11 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
+**2026-12-12 02:22 入口 Worker 部署器与线上契约体检（v0.9.137）**：0.9.136 的单飞缓存进了仓库却没上线——本机没有 `CLOUDFLARE_API_TOKEN`，CI 也没有 Worker 部署步骤，线上 `go.sbbz.tech` 一直停在 0.9.135，而且没人会发现这种漂移。本轮补的是通路而非再提醒一次：新增 `deploy/cloudflare/neon-entry/deploy.mjs`，直接调 Workers Scripts 上传接口（multipart：`metadata` + `worker.mjs`，不依赖 wrangler、不动 route），`--verify-only` 只读核对 `/__gateway.statusCacheMs===1000` 与 `/__status.cached`，不合约即退出 1；`--dry-run` 可离线看请求。新增 `deploy.test.mjs` **17 条断言**（用假 fetch 锁 multipart 形状、Bearer 头、Cloudflare 错误码、缺字段判漂移）；新增 `deploy-neon-entry.yml`：Worker 目录变动即跑单测 + 只读体检（漂移写成 `::warning::`），手动触发才部署，缺 Secret 时跳过并写 warning。`test:neon-entry-deploy` 已并入 `verify:offline`，`gate` 覆盖。线上实查 `--verify-only` 退出 1，报「`/__gateway` 没有 statusCacheMs —— Worker 是 0.9.135 或更旧」，如实反映未部署。详见 [部署器与线上契约体检](docs/20261212-0222-入口Worker部署器与线上契约体检-豆包.md)、[当前开发进度](docs/20261212-0222-当前开发进度-豆包.md)、[下一步待实现](docs/20261212-0222-下一步待实现-豆包.md)。
+
 **2026-12-12 00:25 入口探针单飞与 1 秒缓存（v0.9.136）**：`/__status` 是公开探针，旧实现「一请求一探测」；空闲唤醒时每个等待页玩家按 2–60 秒轮询，叠加外部监控会成倍放大到刚醒来的免费箱。现在 `probeShared()` 在同隔离实例内做**单飞 + 1 秒新鲜缓存**（`STATUS_CACHE_MS=1000`，成功与失败都缓存），`/__status` 与首页 `/` 302 跳转共用同一次探测；响应新增 `cached`（只有真正发起探测的请求为 `false`），`checkedAt` 记为真实探测时刻，`/__gateway` 新增 `statusCacheMs:1000`。单测 **87→100 条**全过，`gate` **10 步全过**（离线集 123.7s）。**00:34 已发布**：提交 `44aa550` 推送后 CI 自动发布，正式站与 Pages 六处一致 0.9.136（VERSION、health `0.9.136 / database ok`、标题、meta、SW `neon-heart-v0.9.136`、Pages `44aa550` / built_at `16:29:54Z`）。**但入口 Worker 未线上部署**：本机无 `CLOUDFLARE_API_TOKEN`、CI 无 Worker 部署步骤，`go.sbbz.tech/__gateway` 仍无 `statusCacheMs`、`/__status` 无 `cached`；拿到 token 后按 [部署说明](deploy/cloudflare/neon-entry/README.md) 手动 deploy 一次即可。详见 [入口探针单飞与 1 秒缓存](docs/20261212-0025-入口探针单飞与1秒缓存-豆包.md)、[当前开发进度](docs/20261212-0025-当前开发进度-豆包.md)、[下一步待实现](docs/20261212-0025-下一步待实现-豆包.md)。
 
-**下一步待实现（2026-12-12 00:25）**：①P0 入口 Worker 需要一次线上部署（本机无 Cloudflare token，0.9.136 的缓存只在仓库与单测生效）；②P0 真实空闲唤醒仍待三选一拍板；③`go.sbbz.tech` 是否正式主入口待拍板；④全量浏览器回归基线仍是 0.9.127（202 passed），0.9.136 只改 Worker 与版本号未重跑。详见 [下一步待实现](docs/20261212-0025-下一步待实现-豆包.md)、[HANDOFF](docs/HANDOFF.md)。
+**下一步待实现（2026-12-12 02:22）**：①P0 入口 Worker 仍待一次线上部署——部署通路已补齐（`deploy.mjs` + `deploy-neon-entry.yml`），缺的只有 `CLOUDFLARE_API_TOKEN`，配好后一条命令或点一次工作流即可，`--verify-only` 会当场核对契约；②P0 真实空闲唤醒仍待三选一拍板；③`go.sbbz.tech` 是否正式主入口待拍板；④全量浏览器回归基线仍是 0.9.127（202 passed），0.9.137 只改部署工具与文档未重跑。详见 [下一步待实现](docs/20261212-0222-下一步待实现-豆包.md)、[HANDOFF](docs/HANDOFF.md)。
 
 **2026-12-11 22:09 等待页遵守探针 Retry-After（v0.9.135）**：0.9.132 已让 `/__status` 对 `wake_timeout` 返回 5 秒、`upstream_unreachable` 返回 60 秒，但等待页仍固定每 2 秒轮询，服务端 60 秒退避形同虚设。本轮在唤醒页新增 `nextDelay(j)`，按 `retryAfterSeconds` 取 `max(2s, min(60s, n×1000))`；非法值回落 2 秒。单测 **84→87 条**；本地 Chromium 7 秒验收：`upstream_unreachable/60` 只请求 **1 次**，`wake_timeout/5` 请求 **2 次**，`waited` 均连续增长到 7、无整页刷新。`gate` **10 步全过**（离线集 **137.7s**），build **4.17MB**、`bundle.9634343d.js` **475KB**、SW **29/29**；Worker 已部署（modified `2026-12-11T14:19:22Z`），`/__gateway` 新增 `wakePollMs:2000`、`wakePollMaxMs:60000`。**22:26 已发布**：功能提交 `6e7e2e3`，CI run `48801069478` **success 约 6m（release 5m34s）**；六处一致 0.9.135（VERSION、health `0.9.135 / database ok`、标题、meta、SW `neon-heart-v0.9.135`、Pages `6e7e2e3` / built_at `14:19:52Z`）。详见 [等待页遵守 Retry-After](docs/20261211-2209-等待页遵守RetryAfter-豆包.md)、[当前开发进度](docs/20261211-2209-当前开发进度-豆包.md)、[下一步待实现](docs/20261211-2209-下一步待实现-豆包.md)。
 
@@ -311,7 +313,7 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 **2026-12-08 06:31 监控配置自检 PASS**：新增 `scripts/check-live-monitor-config.sh` 与 `npm run check:monitor-config`，只读检查仓库模板、`/opt/gem/supervisord/` 部署一致性、两个 supervisor 服务、`.bashrc`/`.profile` 钩子、`monitor.env` 权限、关键阈值和 `current/status`+租约运行态，共 55 项。当前容器原本缺两份配置、两个服务不存在（`checks 48 | fail 4`），执行 `ensure-live-monitor.sh --once` 后复跑 `checks 55 | fail 0`；临时目录追加注释的漂移负例能被抓到并退出 1。本容器现为 standby（monitor PID 1030、selfheal PID 1031），`current/status` owner 仍属另一容器、未被覆盖。本轮只加自检和文档，不改产品源码，版本仍 `0.9.93`。报告见 [监控配置自检](docs/20261208-0631-监控配置自检-豆包.md)。
 
-**下一步待实现（2026-12-12 00:25）**：①P0 入口 Worker 待线上部署——本机无 `CLOUDFLARE_API_TOKEN`（`env`、历史、家目录常见位置均无），CI 也不含 Worker 部署，0.9.136 的单飞缓存目前只在仓库与单测生效，线上 `/__gateway` 仍无 `statusCacheMs`；②P0 真实空闲唤醒仍待三选一拍板（正式箱多项目共用、免费档仅 1 台机器）；③`go.sbbz.tech` 是否正式主入口待用户拍板，旧 8081 链接冷却期仍裸 409；④单飞缓存只在隔离实例内生效，跨实例仍各探一次，必要时再加 Cloudflare Rate Limiting；⑤全量浏览器回归基线仍是 0.9.127（202 passed），0.9.136 只改 Worker 与版本号未重跑。详见 [下一步待实现](docs/20261212-0025-下一步待实现-豆包.md)、[HANDOFF](docs/HANDOFF.md)。
+**下一步待实现（2026-12-12 02:22）**：①P0 入口 Worker 待线上部署——**部署通路已补齐**：`node deploy/cloudflare/neon-entry/deploy.mjs --verify`（或 Actions 手动触发 `deploy-neon-entry`，需 Secret `CLOUDFLARE_API_TOKEN`），部署后自动核对 `/__gateway.statusCacheMs===1000` 与 `/__status.cached===false`；②P0 真实空闲唤醒仍待三选一拍板（正式箱多项目共用、免费档仅 1 台机器）；③`go.sbbz.tech` 是否正式主入口待用户拍板，旧 8081 链接冷却期仍裸 409；④单飞缓存只在隔离实例内生效，跨实例仍各探一次，必要时再加 Cloudflare Rate Limiting；⑤全量浏览器回归基线仍是 0.9.127（202 passed），0.9.134~0.9.137 只改 Worker、部署工具与文档未重跑。详见 [下一步待实现](docs/20261212-0222-下一步待实现-豆包.md)、[HANDOFF](docs/HANDOFF.md)。
 
 **下一步待实现（2026-12-11 22:09）**：①P0 真实空闲唤醒仍待三选一拍板——正式箱多项目共用、免费档仅 1 台机器，不能靠等待或高频探针制造窗口；②0.9.135 已发布并六处一致（`6e7e2e3`，run 48801069478 success 约 6m），等待页现在按 `retryAfterSeconds` 退避；③下一步给 `/__status` 补真正的边缘限流（Cloudflare Rate Limiting 或 Worker 单飞+缓存），并确认 `go.sbbz.tech` 是否正式主入口；④全量浏览器回归基线仍是 0.9.127（202 passed），0.9.135 只改 Worker 未重跑。详见 [下一步待实现](docs/20261211-2209-下一步待实现-豆包.md)、[HANDOFF](docs/HANDOFF.md)。
 

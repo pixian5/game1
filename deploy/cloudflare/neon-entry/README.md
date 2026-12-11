@@ -1,4 +1,4 @@
-# Cloudflare 箱子外入口 Worker（neon-entry，v0.9.136）
+# Cloudflare 箱子外入口 Worker（neon-entry，v0.9.137）
 
 > 2026-12-11 上线。挂在 `go.sbbz.tech/*`，只做“入口 + 只读探针”，不代理账号/存档 API，不改写游戏 origin。
 
@@ -33,7 +33,22 @@ Instabox 免费箱在 `maxRunMinutes` 用尽后会进入 5–135 分钟冷却，
 | 维护页预览 | `GET https://go.sbbz.tech/__maintenance-preview?retry=600&reason=machine_cooldown` |
 | 唤醒页预览 | `GET https://go.sbbz.tech/__maintenance-preview?reason=wake_timeout` |
 
-部署命令（在仓库根目录，凭据只从环境变量读取）：
+部署命令（在仓库根目录，凭据只从环境变量读取）。**推荐用仓库自带部署器**（0.9.137：直接走
+Workers Scripts multipart，不依赖 wrangler、不改 route，部署后自动核对线上契约）：
+
+```bash
+export CLOUDFLARE_API_TOKEN=...
+node deploy/cloudflare/neon-entry/deploy.mjs --verify
+# 只看将要发送的请求（不联网）：
+node deploy/cloudflare/neon-entry/deploy.mjs --dry-run
+# 只核对线上契约（不需要 token）：
+node deploy/cloudflare/neon-entry/deploy.mjs --verify-only
+```
+
+也可以在 Actions 里配好 Secret `CLOUDFLARE_API_TOKEN` 后手动触发 `deploy-neon-entry` 工作流；
+它每次都会先跑两份单测，部署后自动核对 `/__gateway.statusCacheMs` 与 `/__status.cached`。
+
+备选（wrangler 或裸 curl）：
 
 ```bash
 export CLOUDFLARE_API_TOKEN=...
@@ -62,9 +77,10 @@ curl -sS -X PUT \
 npm run test:neon-entry
 ```
 
-线上只读检查：
+线上只读检查（推荐先跑契约体检，退出 1 即「仓库已改、线上未部署」）：
 
 ```bash
+node deploy/cloudflare/neon-entry/deploy.mjs --verify-only
 curl -sS https://go.sbbz.tech/__gateway  # 含 probeTimeoutMs / wakeNudgeTimeoutMs / wakePollMs / wakePollMaxMs / statusCacheMs
 curl -sS https://go.sbbz.tech/__status
 curl -sSI https://go.sbbz.tech/ | grep -i '^location'
