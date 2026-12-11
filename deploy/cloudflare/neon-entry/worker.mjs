@@ -1,4 +1,4 @@
-// neon-heart 箱子外入口 Worker（v0.9.133）
+// neon-heart 箱子外入口 Worker（v0.9.134）
 // 作用：挂在 go.sbbz.tech，先探正式箱是否可用：
 //   - 200：302 到 Instabox 原站（存档仍留在原 origin，不迁移、不换域）；
 //   - 409/503：返回品牌化维护页，带预计恢复时间与自动重试；
@@ -12,6 +12,12 @@ const SITE = '霓虹心事 · 林夏的手机';
 // 12 秒会让首次访问白屏太久，5 秒足够覆盖正常热请求（通常 <1 秒）。
 export const PROBE_TIMEOUT_MS = 5000;
 const WAKE_POLL_MS = 2000;
+// 5 秒 Abort 可能被平台视为“客户端放弃”，反而中止正在进行的唤醒。
+// 首访超时后由 waitUntil 再挂一条最长 25 秒的保活请求：不阻塞首访响应，
+// 但保证 45 秒唤醒窗口内至少有一条请求持续到上游；15 秒内不重复挂。
+export const WAKE_NUDGE_TIMEOUT_MS = 25000;
+const WAKE_NUDGE_MIN_INTERVAL_MS = 15000;
+let lastWakeNudgeAt = 0;
 
 function parseRetry(res, body) {
   const ra = Number(res && res.headers ? res.headers.get('retry-after') : 0);
@@ -85,6 +91,36 @@ async function probeUpstream() {
   } finally {
     clearTimeout(timer);
   }
+}
+
+// 唤醒保活：只在“正在唤醒/唤醒超时”时追加一条长请求，不改变 /__status 的
+// 5 秒返回语义。ctx 不存在（单测/非 Workers 运行时）时静默跳过。
+function scheduleWakeNudge(ctx, reason) {
+  if (!ctx || typeof ctx.waitUntil !== 'function') return false;
+  if (reason !== 'wake_timeout' && reason !== 'machine_waking') return false;
+  const now = Date.now();
+  if (now - lastWakeNudgeAt < WAKE_NUDGE_MIN_INTERVAL_MS) return false;
+  lastWakeNudgeAt = now;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), WAKE_NUDGE_TIMEOUT_MS);
+  const task = (async () => {
+    try {
+      const res = await fetch(`${UPSTREAM}/VERSION?ts=wake-${now}`, {
+        method: 'GET',
+        redirect: 'manual',
+        signal: controller.signal,
+        headers: { 'cache-control': 'no-store', accept: 'text/plain' },
+        cf: { cacheTtl: 0 },
+      });
+      await res.text();
+    } catch (_) {
+      // 保活失败不改变本次等待页结果；页面仍会按 /__status 继续轮询。
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
+  ctx.waitUntil(task);
+  return true;
 }
 
 function reasonLabel(reason) {
@@ -303,7 +339,7 @@ function statusResponse(probe, method) {
 }
 
 export default {
-  async fetch(request) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const method = request.method;
     const retryPath = safeRetryPath(url.pathname, url.search);
@@ -315,6 +351,7 @@ export default {
         entry: url.origin,
         statusEndpoint: '/__status',
         probeTimeoutMs: PROBE_TIMEOUT_MS,
+        wakeNudgeTimeoutMs: WAKE_NUDGE_TIMEOUT_MS,
         ts: new Date().toISOString(),
       });
     }
@@ -325,6 +362,7 @@ export default {
         return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD', 'cache-control': 'no-store' } });
       }
       const probe = await probeUpstream();
+      scheduleWakeNudge(ctx, probe.reason);
       return statusResponse(probe, method);
     }
 
@@ -364,8 +402,14 @@ export default {
 
     const reason = probe.reason || (probe.status === 409 ? 'machine_cooldown' : 'upstream_503');
     if (reason === 'wake_timeout' || reason === 'upstream_unreachable' || reason === 'machine_waking') {
+      scheduleWakeNudge(ctx, reason);
       return wakeResponse(reason, method, retryPath);
     }
     return maintResponse(probe.retry, reason, method, retryPath);
   },
 };
+
+// 单测隔离用：重置节流时间戳，不参与线上逻辑。
+export function __resetWakeNudgeForTests() {
+  lastWakeNudgeAt = 0;
+}

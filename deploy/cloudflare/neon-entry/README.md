@@ -1,4 +1,4 @@
-# Cloudflare 箱子外入口 Worker（neon-entry，v0.9.132）
+# Cloudflare 箱子外入口 Worker（neon-entry，v0.9.134）
 
 > 2026-12-11 上线。挂在 `go.sbbz.tech/*`，只做“入口 + 只读探针”，不代理账号/存档 API，不改写游戏 origin。
 
@@ -12,11 +12,11 @@ Instabox 免费箱在 `maxRunMinutes` 用尽后会进入 5–135 分钟冷却，
 |---|---|
 | `/VERSION` 200 | **302** 到 Instabox 原站同路径（保留查询串） |
 | 409 / 503 | **503 HTML** 维护页，带 `Retry-After`、预计恢复时间、15 秒自动重试；重试按钮保留原路径 |
-| 5 秒内未响应（空闲唤醒） | **503 HTML** “服务器正在唤醒”，页面每 2 秒探 `/__status`，恢复即自动进入；有 JS 时不做顶层整页刷新，无 JS 时 15 秒兜底 |
+| 5 秒内未响应（空闲唤醒） | **503 HTML** “服务器正在唤醒”，页面每 2 秒探 `/__status`，恢复即自动进入；同时用 `ctx.waitUntil` 挂一条 25 秒保活请求，避免 5 秒 Abort 被平台视为客户端放弃而中止唤醒；有 JS 时不做顶层整页刷新，无 JS 时 15 秒兜底 |
 | 网络失败 | **503 HTML** “服务器暂时无法连接”，默认 60 秒后再探 |
 | `/api/*` | **404 JSON** `entry_only`，不把 go 域变成第二个存档 origin |
 | 非 GET/HEAD | **405**，带 `Allow: GET, HEAD` |
-| `/__status` | 机器可读探针：200 `{ok:true,probeMs}`；冷却/故障 503 `{reason,retryAfterSeconds}`；唤醒超时 5 秒、网络失败 60 秒 |
+| `/__status` | 机器可读探针：200 `{ok:true,probeMs}`；冷却/故障 503 `{reason,retryAfterSeconds}`；唤醒超时 5 秒、网络失败 60 秒；唤醒中同样挂 25 秒保活 |
 
 正常时只是 302，浏览器地址栏会回到 Instabox 原站，`localStorage`、Cookie、Service Worker 仍属于原 origin，**存档不迁移、不丢档**。
 
@@ -56,7 +56,7 @@ curl -sS -X PUT \
 
 ## 三、验证
 
-本地 63 条单测：
+本地 84 条单测：
 
 ```bash
 npm run test:neon-entry
@@ -65,7 +65,7 @@ npm run test:neon-entry
 线上只读检查：
 
 ```bash
-curl -sS https://go.sbbz.tech/__gateway
+curl -sS https://go.sbbz.tech/__gateway  # 含 probeTimeoutMs / wakeNudgeTimeoutMs
 curl -sS https://go.sbbz.tech/__status
 curl -sSI https://go.sbbz.tech/ | grep -i '^location'
 curl -sS https://go.sbbz.tech/__maintenance-preview | head

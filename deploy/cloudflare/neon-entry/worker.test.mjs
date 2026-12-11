@@ -2,7 +2,7 @@
 // 锁入口行为：可用时 302 到原站；409/503 返回维护页；唤醒超时返回“正在唤醒”
 // 且页面会快速轮询 /__status；以及 /api/* 不被入口接管，避免造出第二个存档 origin。
 import assert from 'node:assert/strict';
-import worker, { PROBE_TIMEOUT_MS } from './worker.mjs';
+import worker, { PROBE_TIMEOUT_MS, WAKE_NUDGE_TIMEOUT_MS, __resetWakeNudgeForTests } from './worker.mjs';
 
 let checks = 0;
 function ok(cond, label) {
@@ -19,9 +19,9 @@ globalThis.fetch = async (url, opts = {}) => {
   throw new Error('fetch mock 未设置');
 };
 
-async function call(path, init = {}) {
+async function call(path, init = {}, ctx = undefined) {
   const req = new Request(`https://go.sbbz.tech${path}`, init);
-  return worker.fetch(req);
+  return worker.fetch(req, {}, ctx);
 }
 
 function reply(body, status = 200, headers = {}) {
@@ -29,6 +29,7 @@ function reply(body, status = 200, headers = {}) {
 }
 
 ok(PROBE_TIMEOUT_MS > 0 && PROBE_TIMEOUT_MS <= 6000, '首访探测 ≤ 6 秒，避免长时间白屏');
+ok(WAKE_NUDGE_TIMEOUT_MS > PROBE_TIMEOUT_MS && WAKE_NUDGE_TIMEOUT_MS <= 30000, '唤醒保活请求 5–30 秒，能盖住 45 秒窗口的前半段');
 
 // 1) 正常：302 到原站根路径，no-store
 mock = async () => reply('0.9.129');
@@ -124,6 +125,64 @@ html = await res.text();
 ok(html.includes('服务器暂时无法连接'), '网络失败显示无法连接');
 ok(html.includes('网络或上游暂时不可达'), '网络失败给出不可达说明');
 
+// 7d) 5 秒超时后挂一条 25 秒保活请求，避免首访 Abort 取消平台唤醒
+__resetWakeNudgeForTests();
+let nudgeFetchCalls = 0;
+let nudgeUrl = '';
+const nudgePending = [];
+mock = async (url) => {
+  nudgeFetchCalls += 1;
+  if (nudgeFetchCalls === 1) {
+    const error = new Error('aborted');
+    error.name = 'AbortError';
+    throw error;
+  }
+  nudgeUrl = String(url);
+  await new Promise((r) => setTimeout(r, 5));
+  return reply('0.9.134');
+};
+res = await call('/', {}, { waitUntil(p) { nudgePending.push(p); } });
+ok(res.status === 503 && nudgeFetchCalls === 2, '唤醒超时后追加一条保活请求');
+ok(nudgeUrl.includes('/VERSION?ts=wake-'), '保活请求仍探固定 /VERSION，带 wake 标记');
+ok(nudgePending.length === 1, '保活请求交给 ctx.waitUntil，不阻塞首访响应');
+await Promise.all(nudgePending);
+
+// 7e) 15 秒内不重复挂保活，避免等待页轮询把上游打爆
+const throttledPending = [];
+mock = async () => {
+  const error = new Error('aborted');
+  error.name = 'AbortError';
+  throw error;
+};
+res = await call('/', {}, { waitUntil(p) { throttledPending.push(p); } });
+ok(res.status === 503 && throttledPending.length === 0, '15 秒内不重复挂保活');
+
+// 7f) 手动暂停不会自愈，不应挂保活
+__resetWakeNudgeForTests();
+const pausedPending = [];
+mock = async () => reply('Sandbox offline: it is paused, and only a sandbox that paused itself for being idle wakes on a visit.', 503);
+res = await call('/', {}, { waitUntil(p) { pausedPending.push(p); } });
+ok(res.status === 503 && pausedPending.length === 0, '手动暂停不挂保活');
+
+// 7g) /__status 超时也挂保活，让等待页轮询期间至少有一条长请求
+__resetWakeNudgeForTests();
+let statusFetchCalls = 0;
+const statusPending = [];
+mock = async () => {
+  statusFetchCalls += 1;
+  if (statusFetchCalls === 1) {
+    const error = new Error('aborted');
+    error.name = 'AbortError';
+    throw error;
+  }
+  await new Promise((r) => setTimeout(r, 5));
+  return reply('0.9.134');
+};
+res = await call('/__status', {}, { waitUntil(p) { statusPending.push(p); } });
+ok(res.status === 503 && statusFetchCalls === 2, '/__status 唤醒超时也追加保活请求');
+ok(statusPending.length === 1, '/__status 的保活请求交给 waitUntil');
+await Promise.all(statusPending);
+
 // 7c) HEAD 唤醒页：无正文
 mock = async () => { throw new Error('boom'); };
 res = await call('/', { method: 'HEAD' });
@@ -158,6 +217,7 @@ const gw = await res.json();
 ok(gw.gateway === 'ok' && gw.upstream === UPSTREAM, '/__gateway 返回上游地址');
 ok(gw.statusEndpoint === '/__status', '/__gateway 暴露 /__status');
 ok(gw.probeTimeoutMs === PROBE_TIMEOUT_MS, '/__gateway 暴露探测超时');
+ok(gw.wakeNudgeTimeoutMs === WAKE_NUDGE_TIMEOUT_MS, '/__gateway 暴露唤醒保活超时');
 res = await call('/__maintenance-preview?retry=60&reason=upstream_503');
 ok(res.status === 200, '维护页预览 200');
 html = await res.text();
