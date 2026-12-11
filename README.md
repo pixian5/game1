@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.128**（源码与 GitHub Pages 随 CI 同步；正式 Instabox 由 CI 在冷却结束后自动发布，线上以 `/VERSION` 为准；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.128**（源码与 GitHub Pages 随 CI 同步；正式 Instabox 已于 2026-12-11 12:31 发布 0.9.128，线上以 `/VERSION` 为准；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -19,7 +19,7 @@
 
 | 入口 | 地址 | 说明 |
 |---|---|---|
-| Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上版本以 `/VERSION` 与 `/api/health` 为准，本表不再写死（2026-12-11 10:19 实测平台冷却至 12:24，恢复后 CI 自动发布）。服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`）。本地每 5 分钟用 SDK 做一次真实机器活动；**0.9.128 起 GitHub Actions 每 10 分钟云端保活**（`.github/workflows/instabox-keepalive.yml`），本地容器休眠时也不会再因长时间无活动进入冷却 |
+| Instabox（主入口，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上版本以 `/VERSION` 与 `/api/health` 为准，本表不再写死；**2026-12-11 12:31 六处核对已发布 0.9.128**。服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`）。本地每 5 分钟用 SDK 做一次真实机器活动；0.9.128 已加 GitHub Actions 云端保活模板（`.github/workflows/instabox-keepalive.yml`），但**实测 GitHub `schedule` 0 次触发，暂不能替代本地保活**；免费箱 30 分钟空闲必暂停，容器休眠仍会冷却 |
 | GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；版本以线上 `/VERSION` 为准（本表不写死）；入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
 | 抱脸 Space | https://xbzsb-neon-heart.static.hf.space/index.html | 纯静态，**v0.9.0**，令牌失效待重签 |
 | 自有服务器 `uw` / `ue.sbbz.tech` | — | **2026-11-28 已由用户删除**，不再作为部署或备份目标 |
@@ -184,7 +184,9 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
-**2026-12-11 10:19 云端保活，堵住本地容器休眠导致的冷却（v0.9.128）**：本地 keepalive 依赖 AIO 容器常驻，容器一休眠就停；10:19 实测正式站 `/VERSION` 与 `/api/health` 均返回 409 `machine_cooldown`，冷却到 12:24，距上一次成功保活仅约 57 分钟。新增 `.github/workflows/instabox-keepalive.yml`：每 10 分钟在 GitHub Actions 里用固定版 `@insforge/instabox-sdk@0.5.3` 执行一次远端 `cat /data/neon-heart/VERSION`，不依赖本地电脑是否开机；冷却返回码 3 只记 warning 不报红，配置/SDK 错误仍报红。`--omit=dev` 安装实测仅 476K；YAML `safe_load` 与脚本片段 `bash -n`、真实冷却响应演练均通过。README 入口表同时删掉停在 0.9.121 的旧数字，改为以线上 `/VERSION` 为准。详见 [云端保活工作流](docs/20261211-1019-云端保活工作流-豆包.md)。
+**2026-12-11 12:33 0.9.128 发布核对，GitHub schedule 仍 0 次（v0.9.128，未改源码）**：冷却 12:24:55 结束后，`deploy-precheck` run 227 **success（42m03s）**，12:31 六处核对一致：`/VERSION`、`/api/health`（`database ok`）、标题、meta、SW `neon-heart-v0.9.128`、Pages `health.json`（commit `0ae32e7`）。但 `instabox-keepalive` 只有 push/manual 共 4 次 success，GitHub `schedule` 在 100 分钟内 **0 次触发**；免费箱又禁止 `setAutoSuspend(0)`（固定 30 分钟空闲暂停），云端保活暂不能替代本地保活，冷却问题未根治。详见 [0.9.128 发布与保活失效](docs/20261211-1233-0.9.128发布与保活失效-豆包.md)。
+
+**2026-12-11 10:19 云端保活模板（v0.9.128，后经实测 schedule 不触发）**：本地 keepalive 依赖 AIO 容器常驻，容器一休眠就停；10:19 实测正式站 `/VERSION` 与 `/api/health` 均返回 409 `machine_cooldown`，冷却到 12:24，距上一次成功保活仅约 57 分钟。新增 `.github/workflows/instabox-keepalive.yml`：每 10 分钟在 GitHub Actions 里用固定版 `@insforge/instabox-sdk@0.5.3` 执行一次远端 `cat /data/neon-heart/VERSION`，不依赖本地电脑是否开机；冷却返回码 3 只记 warning 不报红，配置/SDK 错误仍报红。`--omit=dev` 安装实测仅 476K；YAML `safe_load` 与脚本片段 `bash -n`、真实冷却响应演练均通过。README 入口表同时删掉停在 0.9.121 的旧数字，改为以线上 `/VERSION` 为准。详见 [云端保活工作流](docs/20261211-1019-云端保活工作流-豆包.md)。
 
 **2026-12-11 08:08 交接文档刷新（v0.9.127，未改源码）**：`docs/HANDOFF.md` 从停在 0.9.99 的旧版整体刷新到 0.9.127：更新版本表、线上六处状态、0.9.116–0.9.127 功能清单、P0/P1/P2 待办、域名不切换的四条硬证据、关键路径、环境依赖、验证命令、发布顺序、已知坑与交接清单；`文档索引.md` 同步去掉“停在 0.9.99”的提示。08:07 复核 `/VERSION`、`/api/health`、标题、meta、SW、Pages `health.json` 六处一致。详见 [HANDOFF 刷新记录](docs/20261211-0808-HANDOFF刷新-豆包.md)。
 
@@ -288,7 +290,7 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 **2026-12-08 06:31 监控配置自检 PASS**：新增 `scripts/check-live-monitor-config.sh` 与 `npm run check:monitor-config`，只读检查仓库模板、`/opt/gem/supervisord/` 部署一致性、两个 supervisor 服务、`.bashrc`/`.profile` 钩子、`monitor.env` 权限、关键阈值和 `current/status`+租约运行态，共 55 项。当前容器原本缺两份配置、两个服务不存在（`checks 48 | fail 4`），执行 `ensure-live-monitor.sh --once` 后复跑 `checks 55 | fail 0`；临时目录追加注释的漂移负例能被抓到并退出 1。本容器现为 standby（monitor PID 1030、selfheal PID 1031），`current/status` owner 仍属另一容器、未被覆盖。本轮只加自检和文档，不改产品源码，版本仍 `0.9.93`。报告见 [监控配置自检](docs/20261208-0631-监控配置自检-豆包.md)。
 
-**下一步待实现（2026-12-11 10:19）**：①观察 GitHub Actions 云端保活是否把冷却间隔拉到平台上限以上（本次冷却到 12:24，恢复后看 `instabox-keepalive` 每 10 分钟是否持续成功）；②P0 箱子外全站维护页仍待 Workers 权限或独立兜底域名；③冲突/失败记录仍只带元信息、不带槽位，提示条仍只在「消息」App；④长期项：`test:db:instabox`（缺 CLI/密钥）、旧 monitor 实例状态覆盖、备份 trash 处置、Mac 本地仓库从 0.9.103 拉齐。详见 [HANDOFF](docs/HANDOFF.md)、[云端保活工作流](docs/20261211-1019-云端保活工作流-豆包.md)。
+**下一步待实现（2026-12-11 12:33）**：①云端保活换可靠载体——GitHub `schedule` 实测 0 次，需在 Cloudflare Worker Cron（补 Workers 权限）、常开服务器 cron（腾讯云 22 已开但 key 未授权）或付费 Instabox（`autoSuspendMs: 0`）中拍板；②P0 箱子外全站维护页仍待 Workers 权限或独立兜底域名；③冲突/失败记录仍只带元信息、不带槽位，提示条仍只在「消息」App；④长期项：`test:db:instabox`（缺 CLI/密钥）、旧 monitor 实例状态覆盖、备份 trash 处置、Mac 本地仓库从 0.9.103 拉齐。详见 [HANDOFF](docs/HANDOFF.md)、[0.9.128 发布与保活失效](docs/20261211-1233-0.9.128发布与保活失效-豆包.md)。
 
 **下一步待实现（2026-12-08 01:57）**：跨容器监控租约已能选出唯一 owner，但旧版 monitor 仍可能忽略租约、覆盖 `current/status`；下一阶段按 [监控租约收尾与多容器迁移方案](docs/20261208-0157-监控租约收尾与多容器迁移方案-豆包.md) 做旧实例清零、`SIGSTOP` 恢复演练、真实两容器接管和状态防覆盖。该方案待拍板版本号与启动方式，本轮未执行迁移。
 
