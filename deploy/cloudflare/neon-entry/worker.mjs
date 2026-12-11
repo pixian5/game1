@@ -1,4 +1,4 @@
-// neon-heart 箱子外入口 Worker（v0.9.135）
+// neon-heart 箱子外入口 Worker（v0.9.136）
 // 作用：挂在 go.sbbz.tech，先探正式箱是否可用：
 //   - 200：302 到 Instabox 原站（存档仍留在原 origin，不迁移、不换域）；
 //   - 409/503：返回品牌化维护页，带预计恢复时间与自动重试；
@@ -21,6 +21,13 @@ export const WAKE_POLL_MAX_MS = 60000;
 export const WAKE_NUDGE_TIMEOUT_MS = 25000;
 const WAKE_NUDGE_MIN_INTERVAL_MS = 15000;
 let lastWakeNudgeAt = 0;
+// /__status 是公开探针：每个请求都会向免费箱打一条 /VERSION。空闲唤醒时每个等待页
+// 玩家每 2–5 秒轮询一次，叠加外部监控，很容易把刚醒来的箱子再打回冷却。
+// 同一隔离实例内做「单飞 + 1 秒新鲜缓存」：并发请求共用同一次探测，成功/失败结果
+// 最多复用 1 秒，把上游请求量从「每请求一条」压到「每隔离实例每秒一条」。
+export const STATUS_CACHE_MS = 1000;
+let probeCache = null; // { startAt, probe }
+let probeInflight = null;
 
 function parseRetry(res, body) {
   const ra = Number(res && res.headers ? res.headers.get('retry-after') : 0);
@@ -57,6 +64,7 @@ function classifyUpstreamError(status, body) {
 
 async function probeUpstream() {
   const started = Date.now();
+  const checkedAt = new Date(started).toISOString();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
   try {
@@ -76,6 +84,7 @@ async function probeUpstream() {
       // 唤醒中的 503 固定 5 秒后再探，和唤醒页/`/__status` 的 Retry-After 一致。
       retry: reason === 'machine_waking' ? 5 : parseRetry(res, body),
       reason,
+      checkedAt,
       ms: Date.now() - started,
     };
   } catch (error) {
@@ -89,11 +98,32 @@ async function probeUpstream() {
       // 真不可达则 60 秒，避免外部监控把一次唤醒当成 10 分钟故障。
       retry: aborted ? 5 : 60,
       reason: aborted ? 'wake_timeout' : 'upstream_unreachable',
+      checkedAt,
       ms: Date.now() - started,
     };
   } finally {
     clearTimeout(timer);
   }
+}
+
+// 单飞 + 1 秒缓存的入口：/__status 与首页跳转共用。cached 只对「复用了别人的探测」
+// 或「命中 1 秒缓存」为 true，真正发起探测的那个请求返回 cached:false。
+async function probeShared() {
+  const hit = probeCache;
+  if (hit && Date.now() - hit.startAt < STATUS_CACHE_MS) {
+    return { probe: hit.probe, cached: true };
+  }
+  const owner = !probeInflight;
+  if (owner) {
+    const startAt = Date.now();
+    probeInflight = probeUpstream()
+      .then((probe) => {
+        probeCache = { startAt, probe };
+        return probe;
+      })
+      .finally(() => { probeInflight = null; });
+  }
+  return { probe: await probeInflight, cached: !owner };
 }
 
 // 唤醒保活：只在“正在唤醒/唤醒超时”时追加一条长请求，不改变 /__status 的
@@ -324,7 +354,7 @@ function jsonResponse(obj, status = 200) {
   });
 }
 
-function statusResponse(probe, method) {
+function statusResponse(probe, method, cached = false) {
   const reason = probe.ok
     ? 'ok'
     : (probe.reason || (probe.status === 409 ? 'machine_cooldown' : 'upstream_503'));
@@ -334,8 +364,10 @@ function statusResponse(probe, method) {
     retryAfterSeconds: probe.ok ? 0 : Math.max(1, Math.round(probe.retry || 600)),
     reason,
     probeMs: probe.ms,
+    // cached=true 表示这条结果来自 1 秒缓存或同批并发的单飞探测，不是本请求现探的。
+    cached,
     upstream: UPSTREAM,
-    checkedAt: new Date().toISOString(),
+    checkedAt: probe.checkedAt || new Date().toISOString(),
   };
   const headers = {
     'content-type': 'application/json; charset=utf-8',
@@ -365,6 +397,7 @@ export default {
         wakeNudgeTimeoutMs: WAKE_NUDGE_TIMEOUT_MS,
         wakePollMs: WAKE_POLL_MS,
         wakePollMaxMs: WAKE_POLL_MAX_MS,
+        statusCacheMs: STATUS_CACHE_MS,
         ts: new Date().toISOString(),
       });
     }
@@ -374,9 +407,9 @@ export default {
       if (method !== 'GET' && method !== 'HEAD') {
         return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD', 'cache-control': 'no-store' } });
       }
-      const probe = await probeUpstream();
+      const { probe, cached } = await probeShared();
       scheduleWakeNudge(ctx, probe.reason);
-      return statusResponse(probe, method);
+      return statusResponse(probe, method, cached);
     }
 
     if (url.pathname === '/__maintenance-preview') {
@@ -398,7 +431,8 @@ export default {
       return jsonResponse({ ok: false, error: 'entry_only', message: '请从游戏入口访问账号接口' }, 404);
     }
 
-    const probe = await probeUpstream();
+    // 首页跳转也走同一条单飞缓存：一群玩家同时打开入口时只探一次上游。
+    const { probe } = await probeShared();
     if (probe.ok) {
       const target = new URL(UPSTREAM);
       target.pathname = url.pathname === '/go' || url.pathname === '/go/' ? '/' : (url.pathname || '/');
@@ -422,7 +456,12 @@ export default {
   },
 };
 
-// 单测隔离用：重置节流时间戳，不参与线上逻辑。
+// 单测隔离用：重置节流时间戳与探针缓存，不参与线上逻辑。
 export function __resetWakeNudgeForTests() {
   lastWakeNudgeAt = 0;
+}
+
+export function __resetProbeCacheForTests() {
+  probeCache = null;
+  probeInflight = null;
 }

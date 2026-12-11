@@ -1,4 +1,4 @@
-# Cloudflare 箱子外入口 Worker（neon-entry，v0.9.135）
+# Cloudflare 箱子外入口 Worker（neon-entry，v0.9.136）
 
 > 2026-12-11 上线。挂在 `go.sbbz.tech/*`，只做“入口 + 只读探针”，不代理账号/存档 API，不改写游戏 origin。
 
@@ -16,7 +16,7 @@ Instabox 免费箱在 `maxRunMinutes` 用尽后会进入 5–135 分钟冷却，
 | 网络失败 | **503 HTML** “服务器暂时无法连接”，默认 60 秒后再探 |
 | `/api/*` | **404 JSON** `entry_only`，不把 go 域变成第二个存档 origin |
 | 非 GET/HEAD | **405**，带 `Allow: GET, HEAD` |
-| `/__status` | 机器可读探针：200 `{ok:true,probeMs}`；冷却/故障 503 `{reason,retryAfterSeconds}`；唤醒超时 5 秒、网络失败 60 秒；等待页按该值退避（2–60 秒），唤醒中同样挂 25 秒保活 |
+| `/__status` | 机器可读探针：200 `{ok:true,probeMs}`；冷却/故障 503 `{reason,retryAfterSeconds}`；唤醒超时 5 秒、网络失败 60 秒；等待页按该值退避（2–60 秒），唤醒中同样挂 25 秒保活。**单飞 + 1 秒缓存**：同隔离实例内并发/瞬时重复请求共享一次探测，`cached:true` 标明复用 |
 
 正常时只是 302，浏览器地址栏会回到 Instabox 原站，`localStorage`、Cookie、Service Worker 仍属于原 origin，**存档不迁移、不丢档**。
 
@@ -56,7 +56,7 @@ curl -sS -X PUT \
 
 ## 三、验证
 
-本地 87 条单测：
+本地 100 条单测：
 
 ```bash
 npm run test:neon-entry
@@ -65,7 +65,7 @@ npm run test:neon-entry
 线上只读检查：
 
 ```bash
-curl -sS https://go.sbbz.tech/__gateway  # 含 probeTimeoutMs / wakeNudgeTimeoutMs / wakePollMs / wakePollMaxMs
+curl -sS https://go.sbbz.tech/__gateway  # 含 probeTimeoutMs / wakeNudgeTimeoutMs / wakePollMs / wakePollMaxMs / statusCacheMs
 curl -sS https://go.sbbz.tech/__status
 curl -sSI https://go.sbbz.tech/ | grep -i '^location'
 curl -sS https://go.sbbz.tech/__maintenance-preview | head

@@ -1,8 +1,11 @@
-// neon-entry Worker 单测（v0.9.135）
+// neon-entry Worker 单测（v0.9.136）
 // 锁入口行为：可用时 302 到原站；409/503 返回维护页；唤醒超时返回“正在唤醒”
 // 且页面会快速轮询 /__status；以及 /api/* 不被入口接管，避免造出第二个存档 origin。
 import assert from 'node:assert/strict';
-import worker, { PROBE_TIMEOUT_MS, WAKE_NUDGE_TIMEOUT_MS, WAKE_POLL_MAX_MS, __resetWakeNudgeForTests } from './worker.mjs';
+import worker, {
+  PROBE_TIMEOUT_MS, WAKE_NUDGE_TIMEOUT_MS, WAKE_POLL_MAX_MS, STATUS_CACHE_MS,
+  __resetWakeNudgeForTests, __resetProbeCacheForTests,
+} from './worker.mjs';
 
 let checks = 0;
 function ok(cond, label) {
@@ -19,7 +22,10 @@ globalThis.fetch = async (url, opts = {}) => {
   throw new Error('fetch mock 未设置');
 };
 
-async function call(path, init = {}, ctx = undefined) {
+// 每个用例默认从冷缓存开始，避免 1 秒探针缓存串味；
+// 只有测单飞/缓存的用例显式传 { fresh: false }，才允许跨请求复用探测结果。
+async function call(path, init = {}, ctx = undefined, { fresh = true } = {}) {
+  if (fresh) __resetProbeCacheForTests();
   const req = new Request(`https://go.sbbz.tech${path}`, init);
   return worker.fetch(req, {}, ctx);
 }
@@ -277,6 +283,67 @@ ok(stDown.reason === 'upstream_unreachable' && stDown.retryAfterSeconds === 60, 
 // 12b) /__status 不接受非只读方法
 res = await call('/__status', { method: 'POST' });
 ok(res.status === 405, '/__status POST → 405');
+
+// 12c) /__status 单飞 + 1 秒缓存：并发与瞬时重复请求不放大上游
+ok(STATUS_CACHE_MS === 1000, '探针结果最多复用 1 秒');
+__resetProbeCacheForTests();
+let burstCalls = 0;
+mock = async () => {
+  burstCalls += 1;
+  await new Promise((r) => setTimeout(r, 10));
+  return reply('0.9.136');
+};
+const burst = await Promise.all([
+  call('/__status', {}, undefined, { fresh: false }),
+  call('/__status', {}, undefined, { fresh: false }),
+  call('/__status', {}, undefined, { fresh: false }),
+]);
+ok(burstCalls === 1, '三个并发 /__status 只打一次上游');
+ok(burst.every((r) => r.status === 200), '并发请求都拿到 200');
+const burstJson = await Promise.all(burst.map((r) => r.json()));
+ok(burstJson.filter((j) => j.cached === false).length === 1, '只有真正发起探测的请求 cached=false');
+ok(burstJson.filter((j) => j.cached === true).length === 2, '其余并发请求标记 cached=true');
+ok(burstJson.every((j) => j.ok === true && j.checkedAt), '缓存结果仍带 checkedAt，标明真正探测时刻');
+
+// 1 秒内的顺序重复请求也复用，不再逐条打上游
+let seqRes = await call('/__status', {}, undefined, { fresh: false });
+ok(burstCalls === 1, '1 秒内顺序请求不重复探测');
+ok((await seqRes.json()).cached === true, '顺序请求命中 1 秒缓存');
+
+// 缓存过期后必须重新探测，避免把旧状态一直挂在线上
+await new Promise((r) => setTimeout(r, 1100));
+seqRes = await call('/__status', {}, undefined, { fresh: false });
+ok(burstCalls === 2, '缓存过期后重新探测');
+ok((await seqRes.json()).cached === false, '过期后的请求 cached=false');
+
+// 失败结果同样单飞：唤醒中每 2 秒轮询 × 多人等待是最大的放大场景
+__resetProbeCacheForTests();
+let failBurstCalls = 0;
+mock = async () => {
+  failBurstCalls += 1;
+  await new Promise((r) => setTimeout(r, 20));
+  const error = new Error('aborted');
+  error.name = 'AbortError';
+  throw error;
+};
+const failBurst = await Promise.all([
+  call('/__status', {}, undefined, { fresh: false }),
+  call('/__status', {}, undefined, { fresh: false }),
+  call('/__status', {}, undefined, { fresh: false }),
+]);
+ok(failBurstCalls === 1, '并发唤醒超时也只探一次上游');
+ok(failBurst.every((r) => r.status === 503 && r.headers.get('retry-after') === '5'), '并发失败仍返回 5 秒后再探');
+
+// 首页跳转与 /__status 共用同一条探测结果
+__resetProbeCacheForTests();
+let sharedCalls = 0;
+mock = async () => {
+  sharedCalls += 1;
+  return reply('0.9.136');
+};
+await call('/__status', {}, undefined, { fresh: false });
+seqRes = await call('/', {}, undefined, { fresh: false });
+ok(sharedCalls === 1 && seqRes.status === 302, '首页跳转复用 1 秒内的探针结果');
 
 // 13) 唤醒页预览：200 且不注入轮询脚本
 res = await call('/__maintenance-preview?reason=wake_timeout');
