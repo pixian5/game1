@@ -2,7 +2,7 @@
 
 - 更新时间：2026-12-11 14:24（北京时间）
 - 当前版本：**v0.9.129**
-- 当前 HEAD：`f5c24d0`（0.9.129 max-run 重置 + 文档）
+- 当前 HEAD：本轮 0.9.129 提交（以 `git log -1` 为准）
 - 仓库：`/home/user/code/game1`，分支 `main`
 - 线上正式站：`https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech`（唯一来源 `site.config.json`）
 - 预览站：`https://pixian5.github.io/game1/`
@@ -33,7 +33,7 @@
 | Service Worker | `neon-heart-v0.9.129` | 线上 `sw.js` 已一致 |
 | 功能提交 | `9cc44c1` | 0.9.129 max-run 重置、锁与测试 |
 | 最新文档提交 | 本次 docs 提交 | 14:24 报告、进度、下一步、HANDOFF 更新 |
-| 双远端 | `f5c24d01` | `github` 与 `gitcode` 的 `main` 已一致 |
+| 双远端 | 本轮推送后一致 | 以 `git ls-remote github main` / `gitcode main` 为准 |
 
 发布链路状态：
 
