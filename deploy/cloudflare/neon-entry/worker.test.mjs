@@ -1,8 +1,8 @@
-// neon-entry Worker 单测（v0.9.133）
+// neon-entry Worker 单测（v0.9.135）
 // 锁入口行为：可用时 302 到原站；409/503 返回维护页；唤醒超时返回“正在唤醒”
 // 且页面会快速轮询 /__status；以及 /api/* 不被入口接管，避免造出第二个存档 origin。
 import assert from 'node:assert/strict';
-import worker, { PROBE_TIMEOUT_MS, WAKE_NUDGE_TIMEOUT_MS, __resetWakeNudgeForTests } from './worker.mjs';
+import worker, { PROBE_TIMEOUT_MS, WAKE_NUDGE_TIMEOUT_MS, WAKE_POLL_MAX_MS, __resetWakeNudgeForTests } from './worker.mjs';
 
 let checks = 0;
 function ok(cond, label) {
@@ -30,6 +30,7 @@ function reply(body, status = 200, headers = {}) {
 
 ok(PROBE_TIMEOUT_MS > 0 && PROBE_TIMEOUT_MS <= 6000, '首访探测 ≤ 6 秒，避免长时间白屏');
 ok(WAKE_NUDGE_TIMEOUT_MS > PROBE_TIMEOUT_MS && WAKE_NUDGE_TIMEOUT_MS <= 30000, '唤醒保活请求 5–30 秒，能盖住 45 秒窗口的前半段');
+ok(WAKE_POLL_MAX_MS === 60000, '等待页最大轮询间隔 60 秒，和不可达 Retry-After 一致');
 
 // 1) 正常：302 到原站根路径，no-store
 mock = async () => reply('0.9.129');
@@ -113,6 +114,7 @@ ok(html.includes('通常需要 45 秒左右'), '唤醒页给出 45 秒预期');
 ok(html.includes("fetch('/__status"), '唤醒页轮询 /__status');
 ok(html.includes('location.replace'), '唤醒页恢复后自动进入');
 ok(html.includes('id="waited"'), '唤醒页显示已等待秒数');
+ok(html.includes('function nextDelay(j)') && html.includes('j.retryAfterSeconds') && html.includes('setTimeout(poll,nextDelay(j))'), '唤醒页按 /__status 的 retryAfterSeconds 退避，不再固定 2 秒');
 ok(html.includes('<noscript><meta http-equiv="refresh" content="15"></noscript>'), '唤醒页无 JS 时保留 15 秒兜底');
 ok(!html.includes('\n<meta http-equiv="refresh" content="15">'), '唤醒页有 JS 时不做顶层刷新');
 
@@ -218,6 +220,7 @@ ok(gw.gateway === 'ok' && gw.upstream === UPSTREAM, '/__gateway 返回上游地�
 ok(gw.statusEndpoint === '/__status', '/__gateway 暴露 /__status');
 ok(gw.probeTimeoutMs === PROBE_TIMEOUT_MS, '/__gateway 暴露探测超时');
 ok(gw.wakeNudgeTimeoutMs === WAKE_NUDGE_TIMEOUT_MS, '/__gateway 暴露唤醒保活超时');
+ok(gw.wakePollMs === 2000 && gw.wakePollMaxMs === WAKE_POLL_MAX_MS, '/__gateway 暴露等待页轮询节奏');
 res = await call('/__maintenance-preview?retry=60&reason=upstream_503');
 ok(res.status === 200, '维护页预览 200');
 html = await res.text();

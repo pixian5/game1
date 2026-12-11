@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.134**（源码、Worker、GitHub Pages 与正式 Instabox 均已到 0.9.134；2026-12-11 21:26 六处一致，线上以 `/VERSION` 为准；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.135**（源码、Worker、GitHub Pages 与正式 Instabox 均已到 0.9.134；2026-12-11 21:26 六处一致，线上以 `/VERSION` 为准；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 

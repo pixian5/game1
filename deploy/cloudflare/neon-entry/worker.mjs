@@ -1,4 +1,4 @@
-// neon-heart 箱子外入口 Worker（v0.9.134）
+// neon-heart 箱子外入口 Worker（v0.9.135）
 // 作用：挂在 go.sbbz.tech，先探正式箱是否可用：
 //   - 200：302 到 Instabox 原站（存档仍留在原 origin，不迁移、不换域）；
 //   - 409/503：返回品牌化维护页，带预计恢复时间与自动重试；
@@ -12,6 +12,9 @@ const SITE = '霓虹心事 · 林夏的手机';
 // 12 秒会让首次访问白屏太久，5 秒足够覆盖正常热请求（通常 <1 秒）。
 export const PROBE_TIMEOUT_MS = 5000;
 const WAKE_POLL_MS = 2000;
+// 等待页不能无条件每 2 秒探一次：/__status 对真实不可达会给 60 秒，
+// 页面必须按 retryAfterSeconds 退避，否则“60 秒后再探”只是服务端文案。
+export const WAKE_POLL_MAX_MS = 60000;
 // 5 秒 Abort 可能被平台视为“客户端放弃”，反而中止正在进行的唤醒。
 // 首访超时后由 waitUntil 再挂一条最长 25 秒的保活请求：不阻塞首访响应，
 // 但保证 45 秒唤醒窗口内至少有一条请求持续到上游；15 秒内不重复挂。
@@ -226,6 +229,14 @@ function wakePage(reason = 'wake_timeout', retryPath = '/', preview = false) {
   var waited=document.getElementById('waited');
   function tick(){ if(waited) waited.textContent=String(Math.max(0,Math.round((Date.now()-started)/1000))); }
   tick(); setInterval(tick,1000);
+  // /__status 的 retryAfterSeconds 是服务端明确的重试节奏：唤醒/超时 5 秒，
+  // 真不可达 60 秒。页面按它退避，既保持恢复后快速进入，也不在故障时
+  // 每 2 秒打一次不可达的上游。缺失或非法值才回落到 2 秒。
+  function nextDelay(j){
+    var n=Number(j&&j.retryAfterSeconds);
+    if(!isFinite(n)||n<=0) return ${WAKE_POLL_MS};
+    return Math.max(${WAKE_POLL_MS},Math.min(${WAKE_POLL_MAX_MS},Math.round(n*1000)));
+  }
   function poll(){
     fetch('/__status?ts='+Date.now(),{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
       // 只有真正可用，或已确认是冷却/上游维护/管理员暂停时才跳转；
@@ -233,7 +244,7 @@ function wakePage(reason = 'wake_timeout', retryPath = '/', preview = false) {
       if(j && (j.ok || j.reason==='machine_cooldown' || j.reason==='upstream_503' || j.reason==='machine_paused')){
         location.replace(location.pathname+location.search); return;
       }
-      setTimeout(poll,${WAKE_POLL_MS});
+      setTimeout(poll,nextDelay(j));
     }).catch(function(){ setTimeout(poll,${WAKE_POLL_MS}); });
   }
   setTimeout(poll,1200);
@@ -352,6 +363,8 @@ export default {
         statusEndpoint: '/__status',
         probeTimeoutMs: PROBE_TIMEOUT_MS,
         wakeNudgeTimeoutMs: WAKE_NUDGE_TIMEOUT_MS,
+        wakePollMs: WAKE_POLL_MS,
+        wakePollMaxMs: WAKE_POLL_MAX_MS,
         ts: new Date().toISOString(),
       });
     }
