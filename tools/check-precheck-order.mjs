@@ -1,15 +1,17 @@
 #!/usr/bin/env node
-/* ===== 发布 job 顺序契约（v0.9.138） =====
- * 背景：0.9.137 发布时 GitHub Pages 构建瞬时失败，release job 卡在「Pages 断言」，
- *       后面的「自动发布正式站」没执行 —— 预览站的问题把正式站的发布挡住了 20 多分钟。
- *       预览只是附属产物，正式站发布不该以它为前提。
+/* ===== 发布 job 顺序/自愈契约（v0.9.139） =====
+ * 背景：0.9.137 发布时 GitHub Pages 构建瞬时失败，release job 卡在「Pages 断言」，后面的
+ *       「自动发布正式站」没执行，正式站晚了 20 多分钟。
+ *       0.9.138 曾把正式站发布挪到断言之前，结果 release:deploy 内部的 drift 门禁要求
+ *       「preview 版本必须等于目标版本」，Pages 还没构建完 → 直接失败，正式站反而没发出去
+ *       （0.9.138 未上线）。0.9.139 把顺序改回来，并让 Pages 断言自己重触发一次构建。
  *
- * 这里用文本级断言锁住顺序，不依赖 YAML 解析库（本机/CI 都没有装）：
- *   1) gh-pages 推送在前
- *   2) 自动发布正式站早于 Pages 断言
- *   3) Pages 断言 / 预览资源 / release:accept 三个预览检查都是 continue-on-error
+ * 这里用文本级断言锁住：
+ *   1) gh-pages 推送 → Pages 断言 → 预览资源 → release:accept → 自动发布正式站（顺序不乱）
+ *   2) Pages 断言保留硬失败（::error:: + exit 1），不能降级成 warning
+ *   3) Pages 断言里带「空提交重触发 gh-pages 构建」的自愈代码
  *   4) ci-auto-deploy.sh 仍被调用
- * 只改 workflow 区域文本，不联网、不跑发布。
+ * 只读 workflow 文本，不联网、不跑发布。
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -41,26 +43,34 @@ function stepBlock(name) {
 }
 
 const posGhPages = text.indexOf('- name: 自动发布到 gh-pages');
-const posProdDeploy = text.indexOf('- name: 自动发布正式站');
 const posPagesAssert = text.indexOf('- name: 断言 Pages 线上 health.json');
+const posPreviewAssets = text.indexOf('- name: 断言预览站入口资源全部 200');
+const posPreviewAccept = text.indexOf('- name: 发布后验收（release:accept');
+const posProdDeploy = text.indexOf('- name: 自动发布正式站');
 
-ok(posGhPages > 0, 'release job 里有 gh-pages 发布步骤');
-ok(posProdDeploy > 0, 'release job 里有自动发布正式站步骤');
-ok(posPagesAssert > 0, 'release job 里有 Pages 断言步骤');
-ok(posGhPages < posProdDeploy, 'gh-pages 推送在正式站发布之前（预览先上，不等冷却）');
-ok(posProdDeploy < posPagesAssert, '正式站发布早于 Pages 断言（预览失败不再挡住正式站）');
+ok(posGhPages > 0 && posPagesAssert > 0 && posPreviewAssets > 0 && posPreviewAccept > 0 && posProdDeploy > 0,
+  'release job 五个关键步骤都存在');
+ok(posGhPages < posPagesAssert, 'gh-pages 推送先于 Pages 断言');
+ok(posPagesAssert < posPreviewAssets, 'Pages 断言先于预览资源检查');
+ok(posPreviewAssets < posPreviewAccept, '预览资源检查先于 release:accept');
+ok(posPreviewAccept < posProdDeploy, '预览验收先于正式站发布（drift 门禁要求 preview 已就绪）');
 
-const pagesAssertBlock = stepBlock('断言 Pages 线上 health.json 与发布包 manifest 一致（预览，不阻塞正式站）');
-ok(pagesAssertBlock.includes('continue-on-error: true'), 'Pages 断言为 continue-on-error');
-const previewAssets = stepBlock('断言预览站入口资源全部 200（预览，不阻塞正式站）');
-ok(previewAssets.includes('continue-on-error: true'), '预览资源断言为 continue-on-error');
-const previewAccept = stepBlock('发布后验收（release:accept，预览，不阻塞正式站）');
-ok(previewAccept.includes('continue-on-error: true'), '预览验收为 continue-on-error');
+const pagesAssertBlock = stepBlock('断言 Pages 线上 health.json 与发布包 manifest 一致');
+ok(pagesAssertBlock.includes('::error::') && pagesAssertBlock.includes('exit 1'), 'Pages 断言仍是硬失败（不降级 warning）');
+ok(!pagesAssertBlock.includes('continue-on-error: true'), 'Pages 断言没有被 continue-on-error 放行');
+ok(pagesAssertBlock.includes('commit --allow-empty'), 'Pages 断言带空提交重触发构建');
+ok(pagesAssertBlock.includes('HEAD:gh-pages'), '重触发推回 gh-pages 分支');
+ok(pagesAssertBlock.includes('RETRIGGERS'), '重触发只做有限次（有 RETRIGGERS 计数）');
+
+const previewAssetsBlock = stepBlock('断言预览站入口资源全部 200');
+ok(!previewAssetsBlock.includes('continue-on-error: true'), '预览资源断言保持严格');
+const previewAcceptBlock = stepBlock('发布后验收（release:accept，预览）');
+ok(!previewAcceptBlock.includes('continue-on-error: true'), '预览验收保持严格');
+
 ok(text.includes('bash tools/ci-auto-deploy.sh'), '正式站发布仍调用 tools/ci-auto-deploy.sh');
-ok(!text.includes('echo "::error::Pages health.json'), 'Pages 断言失败降级为 warning，不再当作发布失败');
 ok(fs.existsSync(path.join(ROOT, 'tools', 'ci-auto-deploy.sh')), 'tools/ci-auto-deploy.sh 存在');
 
-console.log(`\n发布顺序契约：${checks - failures.length}/${checks} 通过`);
+console.log(`\n发布顺序/自愈契约：${checks - failures.length}/${checks} 通过`);
 if (failures.length) {
   console.error(`✗ 失败项：${failures.join('；')}`);
   process.exit(1);

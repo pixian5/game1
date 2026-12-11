@@ -401,26 +401,13 @@ jobs:
           git -C "$PAGES_DIR" push "$REPO_URL" HEAD:gh-pages
           echo "✓ 已推送 gh-pages：v${VERSION} ${SHORT_SHA}"
 
-      # 自动发布正式站：只在 main push 且本地 VERSION 领先线上时执行。
-      # 同版本跳过；线上落后时按 60 秒一次等待冷却结束（首次 20 分钟，按 retryAfterSeconds 可延长到 170 分钟）再发布；
-      # 等不满就报错退出，不再“不可达即 SKIP”（0.9.115）。逻辑见 tools/ci-auto-deploy.sh。
-      - name: 自动发布正式站（VERSION 领先线上时）
-        if: github.event_name == 'push'
-        env:
-          INSTABOX_API_KEY: ${{ secrets.INSTABOX_API_KEY }}
-          INSTABOX_SDK: ${{ github.workspace }}/node_modules/@insforge/instabox-sdk
-          PROD_BASE: https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/
-          WAIT_MINUTES: "20"
-          MAX_WAIT_MINUTES: "170"
-          PROBE_INTERVAL_SECONDS: "60"
-        run: bash tools/ci-auto-deploy.sh
-
       # Pages 构建是异步的；用带时间戳的 URL 绕过 CDN 缓存，最多 3 次。
       # 期望值必须来自发布包 manifest，而不是触发 workflow 的分支 HEAD。
-      - name: 断言 Pages 线上 health.json 与发布包 manifest 一致（预览，不阻塞正式站）
-        continue-on-error: true
+      - name: 断言 Pages 线上 health.json 与发布包 manifest 一致
         env:
           MANIFEST: release/${{ steps.meta.outputs.version }}/manifest.json
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
           EXPECTED_VERSION="$(node -e 'const fs=require("fs"); const m=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); process.stdout.write(String(m.version || ""));' "$MANIFEST")"
@@ -429,28 +416,46 @@ jobs:
           URL='https://pixian5.github.io/game1/health.json'
           # 0.9.125：Pages 构建完成后 CDN 仍可能几分钟才刷新（2026-12-11 实测 0.9.124
           # 在 60 秒窗口内没对齐、几分钟后才对齐）。把窗口拉到 10×20 秒，避免假红。
+          # 0.9.139：Pages「构建」本身也会瞬时失败（0.9.137 实测 18:32:50Z 失败，
+          # 站点停旧版、断言空等 200 秒后红，正式站发布被拖住）。只等不会自愈：
+          # 一轮等不到就空提交重触发一次构建，再等一轮；两轮都不齐才报错。
           ATTEMPTS=10
-          for attempt in $(seq 1 "$ATTEMPTS"); do
-            echo "第 ${attempt}/${ATTEMPTS} 次检查：${URL}"
-            BODY="$(curl -fsS --max-time 20 "${URL}?ts=$(date +%s)" || true)"
-            if [ -n "$BODY" ]; then
-              printf '%s\n' "$BODY"
-              ACTUAL_VERSION="$(printf '%s' "$BODY" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("version", ""))' 2>/dev/null || true)"
-              ACTUAL_COMMIT="$(printf '%s' "$BODY" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("git_commit_short", ""))' 2>/dev/null || true)"
-              if [ "$ACTUAL_VERSION" = "$EXPECTED_VERSION" ] && [ "$ACTUAL_COMMIT" = "$EXPECTED_SHORT_SHA" ]; then
-                echo "✓ Pages health.json 已对齐：version=${ACTUAL_VERSION}，commit=${ACTUAL_COMMIT}"
-                exit 0
+          RETRIGGERS=1
+          while : ; do
+            for attempt in $(seq 1 "$ATTEMPTS"); do
+              echo "第 ${attempt}/${ATTEMPTS} 次检查：${URL}"
+              BODY="$(curl -fsS --max-time 20 "${URL}?ts=$(date +%s)" || true)"
+              if [ -n "$BODY" ]; then
+                printf '%s\n' "$BODY"
+                ACTUAL_VERSION="$(printf '%s' "$BODY" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("version", ""))' 2>/dev/null || true)"
+                ACTUAL_COMMIT="$(printf '%s' "$BODY" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("git_commit_short", ""))' 2>/dev/null || true)"
+                if [ "$ACTUAL_VERSION" = "$EXPECTED_VERSION" ] && [ "$ACTUAL_COMMIT" = "$EXPECTED_SHORT_SHA" ]; then
+                  echo "✓ Pages health.json 已对齐：version=${ACTUAL_VERSION}，commit=${ACTUAL_COMMIT}"
+                  exit 0
+                fi
+                echo "未对齐：version=${ACTUAL_VERSION:-?}，commit=${ACTUAL_COMMIT:-?}；期望 ${EXPECTED_VERSION} / ${EXPECTED_SHORT_SHA}"
+              else
+                echo "health.json 暂不可读（可能是 Pages 尚未构建完成）"
               fi
-              echo "未对齐：version=${ACTUAL_VERSION:-?}，commit=${ACTUAL_COMMIT:-?}；期望 ${EXPECTED_VERSION} / ${EXPECTED_SHORT_SHA}"
-            else
-              echo "health.json 暂不可读（可能是 Pages 尚未构建完成）"
+              if [ "$attempt" -lt "$ATTEMPTS" ]; then
+                sleep 20
+              fi
+            done
+            if [ "$RETRIGGERS" -gt 0 ]; then
+              echo "Pages 未对齐，空提交重触发构建（剩余重试 ${RETRIGGERS}）"
+              TMP="$RUNNER_TEMP/pages-retrigger"
+              REPO_URL="https://x-access-token:${GH_TOKEN}@github.com/${REPOSITORY}.git"
+              rm -rf "$TMP"
+              git clone --depth=1 --branch gh-pages "$REPO_URL" "$TMP"
+              git -C "$TMP" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+                commit --allow-empty -m "chore: 空提交重触发 Pages 构建（v${EXPECTED_VERSION} ${EXPECTED_SHORT_SHA}）"
+              git -C "$TMP" push "$REPO_URL" HEAD:gh-pages
+              RETRIGGERS=$((RETRIGGERS - 1))
+              continue
             fi
-            if [ "$attempt" -lt "$ATTEMPTS" ]; then
-              sleep 20
-            fi
+            echo "::error::Pages health.json 两轮（各 ${ATTEMPTS} 次、每次约 20 秒，含 1 次重触发构建）后仍未与发布包 manifest 对齐"
+            exit 1
           done
-          echo "::warning::Pages health.json 在 ${ATTEMPTS} 次重试（约 $((ATTEMPTS * 20)) 秒）后仍未与发布包 manifest 对齐（只影响预览，不影响正式站）"
-          exit 1
 
       # 工具从 workflow commit 取，而不是目标 commit；这样手动发历史 commit 时
       # 即使旧提交还没有 tools/check-preview-assets.mjs，也能执行资源检查。
@@ -461,8 +466,7 @@ jobs:
           path: .preview-tools
           fetch-depth: 1
 
-      - name: 断言预览站入口资源全部 200（预览，不阻塞正式站）
-        continue-on-error: true
+      - name: 断言预览站入口资源全部 200
         env:
           PREVIEW_BASE_URL: https://pixian5.github.io/game1/
         run: |
@@ -473,8 +477,7 @@ jobs:
             --base "$PREVIEW_BASE_URL"
 
       # 发布后验收：线上 smoke；失败只让 job 红，不会回滚已发布的预览。
-      - name: 发布后验收（release:accept，预览，不阻塞正式站）
-        continue-on-error: true
+      - name: 发布后验收（release:accept，预览）
         run: |
           set -uo pipefail
           LOG="$RUNNER_TEMP/release-accept.log"
@@ -495,6 +498,20 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$STATUS"
+
+      # 自动发布正式站：只在 main push 且本地 VERSION 领先线上时执行。
+      # 同版本跳过；线上落后时按 60 秒一次等待冷却结束（首次 20 分钟，按 retryAfterSeconds 可延长到 170 分钟）再发布；
+      # 等不满就报错退出，不再“不可达即 SKIP”（0.9.115）。逻辑见 tools/ci-auto-deploy.sh。
+      - name: 自动发布正式站（VERSION 领先线上时）
+        if: github.event_name == 'push'
+        env:
+          INSTABOX_API_KEY: ${{ secrets.INSTABOX_API_KEY }}
+          INSTABOX_SDK: ${{ github.workspace }}/node_modules/@insforge/instabox-sdk
+          PROD_BASE: https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/
+          WAIT_MINUTES: "20"
+          MAX_WAIT_MINUTES: "170"
+          PROBE_INTERVAL_SECONDS: "60"
+        run: bash tools/ci-auto-deploy.sh
 
       # 发布失败时匿名看不到 job 日志（要登录），这里把 release:deploy 的完整日志
       # 传成 artifact，配合 Step Summary 里的失败步骤定位（0.9.122）。
