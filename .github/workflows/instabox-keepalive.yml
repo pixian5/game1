@@ -3,10 +3,12 @@ name: instabox-keepalive
 # 免费箱只把「真实机器活动」算活跃，HTTP 探活不算；本地 AIO 容器会在没人用的时候
 # 被平台挂起，keepalive 一停，箱子少则一小时就进入冷却，首次访问的玩家会直接看到 409。
 # 这个 workflow 把同一套 SDK 保活搬到 GitHub Actions，每 10 分钟在云端执行一次
-# `cat /data/neon-heart/VERSION`，不依赖本地电脑是否开机。
+# `cat /data/neon-heart/VERSION`，不依赖本地电脑是否开机；push 时也跑一次，便于即时验证。
 #
 # 注意：这里只做保活，不发布、不改线上文件；SDK 固定版本临时安装，不写入 package.json。
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: '*/10 * * * *'
   workflow_dispatch:
