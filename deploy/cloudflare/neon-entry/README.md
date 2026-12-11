@@ -1,4 +1,4 @@
-# Cloudflare 箱子外入口 Worker（neon-entry，v0.9.131）
+# Cloudflare 箱子外入口 Worker（neon-entry，v0.9.132）
 
 > 2026-12-11 上线。挂在 `go.sbbz.tech/*`，只做“入口 + 只读探针”，不代理账号/存档 API，不改写游戏 origin。
 
@@ -12,11 +12,11 @@ Instabox 免费箱在 `maxRunMinutes` 用尽后会进入 5–135 分钟冷却，
 |---|---|
 | `/VERSION` 200 | **302** 到 Instabox 原站同路径（保留查询串） |
 | 409 / 503 | **503 HTML** 维护页，带 `Retry-After`、预计恢复时间、15 秒自动重试；重试按钮保留原路径 |
-| 5 秒内未响应（空闲唤醒） | **503 HTML** “服务器正在唤醒”，页面每 2 秒探 `/__status`，恢复即自动进入 |
+| 5 秒内未响应（空闲唤醒） | **503 HTML** “服务器正在唤醒”，页面每 2 秒探 `/__status`，恢复即自动进入；有 JS 时不做顶层整页刷新，无 JS 时 15 秒兜底 |
 | 网络失败 | **503 HTML** “服务器暂时无法连接”，默认 60 秒后再探 |
 | `/api/*` | **404 JSON** `entry_only`，不把 go 域变成第二个存档 origin |
 | 非 GET/HEAD | **405**，带 `Allow: GET, HEAD` |
-| `/__status` | 机器可读探针：200 `{ok:true,probeMs}`；冷却/故障 503 `{reason,retryAfterSeconds}` |
+| `/__status` | 机器可读探针：200 `{ok:true,probeMs}`；冷却/故障 503 `{reason,retryAfterSeconds}`；唤醒超时 5 秒、网络失败 60 秒 |
 
 正常时只是 302，浏览器地址栏会回到 Instabox 原站，`localStorage`、Cookie、Service Worker 仍属于原 origin，**存档不迁移、不丢档**。
 
@@ -42,11 +42,21 @@ npx wrangler deploy deploy/cloudflare/neon-entry/worker.mjs \
   --name neon-entry --compatibility-date 2026-12-11
 ```
 
+如果 `wrangler` 未登录，可直接走 Workers Scripts REST API（multipart 字段 `metadata` + `worker.mjs`）：
+
+```bash
+curl -sS -X PUT \
+  "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/neon-entry" \
+  -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+  -F 'metadata={"main_module":"worker.mjs","compatibility_date":"2026-12-11"};type=application/json' \
+  -F 'worker.mjs=@deploy/cloudflare/neon-entry/worker.mjs;type=application/javascript+module'
+```
+
 首次部署后需要在 Cloudflare 控制台或 API 添加 route `go.sbbz.tech/*`。`*.sbbz.tech` 已有 proxied 通配解析，不需要新建 DNS 记录。
 
 ## 三、验证
 
-本地 55 条单测：
+本地 63 条单测：
 
 ```bash
 npm run test:neon-entry

@@ -1,4 +1,4 @@
-// neon-heart 箱子外入口 Worker（v0.9.131）
+// neon-heart 箱子外入口 Worker（v0.9.132）
 // 作用：挂在 go.sbbz.tech，先探正式箱是否可用：
 //   - 200：302 到 Instabox 原站（存档仍留在原 origin，不迁移、不换域）；
 //   - 409/503：返回品牌化维护页，带预计恢复时间与自动重试；
@@ -61,7 +61,9 @@ async function probeUpstream() {
       status: 0,
       ok: false,
       body: '',
-      retry: 600,
+      // /__status 的 Retry-After 要和唤醒页/等待页一致：冷启动 5 秒后再探，
+      // 真不可达则 60 秒，避免外部监控把一次唤醒当成 10 分钟故障。
+      retry: aborted ? 5 : 60,
       reason: aborted ? 'wake_timeout' : 'upstream_unreachable',
       ms: Date.now() - started,
     };
@@ -158,6 +160,11 @@ function wakePage(reason = 'wake_timeout', retryPath = '/', preview = false) {
   const tip = reason === 'upstream_unreachable'
     ? '网络或上游暂时不可达，页面会自动重试。'
     : '空闲后的首次访问通常需要 45 秒左右；页面会自动进入，不需要手动刷新。';
+  // 实际等待页由脚本轮询，不能再放顶层 meta refresh：否则每 15 秒整页重载，
+  // “已等待”计时归零，还会多打一次 5 秒探测。无 JS 时用 noscript 里的 15 秒兜底。
+  const metaRefresh = preview
+    ? '<meta http-equiv="refresh" content="15">'
+    : '<noscript><meta http-equiv="refresh" content="15"></noscript>';
   const script = preview ? '' : `<script>
 (function(){
   var started=Date.now();
@@ -177,7 +184,7 @@ function wakePage(reason = 'wake_timeout', retryPath = '/', preview = false) {
 </script>`;
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
-<meta http-equiv="refresh" content="15">
+${metaRefresh}
 <title>${SITE} · ${label}</title>
 <style>
 :root{color-scheme:dark}

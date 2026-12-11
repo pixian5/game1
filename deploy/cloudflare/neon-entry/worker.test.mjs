@@ -1,4 +1,4 @@
-// neon-entry Worker 单测（v0.9.131）
+// neon-entry Worker 单测（v0.9.132）
 // 锁入口行为：可用时 302 到原站；409/503 返回维护页；唤醒超时返回“正在唤醒”
 // 且页面会快速轮询 /__status；以及 /api/* 不被入口接管，避免造出第二个存档 origin。
 import assert from 'node:assert/strict';
@@ -78,7 +78,7 @@ ok(res.status === 503, '503 → 503');
 html = await res.text();
 ok(html.includes('云端维护中'), '503 显示云端维护中');
 
-// 7) 唤醒超时：正在唤醒页 + 600 秒 + 2 秒轮询 /__status
+// 7) 唤醒超时：正在唤醒页 + 5 秒后再探 + 2 秒轮询 /__status
 mock = async () => {
   const error = new Error('aborted');
   error.name = 'AbortError';
@@ -93,6 +93,8 @@ ok(html.includes('通常需要 45 秒左右'), '唤醒页给出 45 秒预期');
 ok(html.includes("fetch('/__status"), '唤醒页轮询 /__status');
 ok(html.includes('location.replace'), '唤醒页恢复后自动进入');
 ok(html.includes('id="waited"'), '唤醒页显示已等待秒数');
+ok(html.includes('<noscript><meta http-equiv="refresh" content="15"></noscript>'), '唤醒页无 JS 时保留 15 秒兜底');
+ok(!html.includes('\n<meta http-equiv="refresh" content="15">'), '唤醒页有 JS 时不做顶层刷新');
 
 // 7b) 网络失败：与唤醒超时分开文案，避免把真故障说成“正在唤醒”
 mock = async () => { throw new Error('boom'); };
@@ -158,6 +160,25 @@ ok(res.headers.get('retry-after') === '120', '/__status 透传 Retry-After');
 const st2 = await res.json();
 ok(st2.ok === false && st2.reason === 'machine_cooldown', '/__status 返回冷却原因');
 ok(st2.retryAfterSeconds === 120, '/__status 返回剩余秒数');
+
+// 12a) /__status 的唤醒超时/网络失败 Retry-After 要和等待页一致
+mock = async () => {
+  const error = new Error('aborted');
+  error.name = 'AbortError';
+  throw error;
+};
+res = await call('/__status');
+ok(res.status === 503, '/__status 唤醒超时 → 503');
+ok(res.headers.get('retry-after') === '5', '/__status 唤醒超时 5 秒后再探');
+let stWake = await res.json();
+ok(stWake.reason === 'wake_timeout' && stWake.retryAfterSeconds === 5, '/__status 唤醒超时原因与秒数');
+
+mock = async () => { throw new Error('boom'); };
+res = await call('/__status');
+ok(res.status === 503, '/__status 网络失败 → 503');
+ok(res.headers.get('retry-after') === '60', '/__status 网络失败 60 秒后再探');
+let stDown = await res.json();
+ok(stDown.reason === 'upstream_unreachable' && stDown.retryAfterSeconds === 60, '/__status 网络失败原因与秒数');
 
 // 12b) /__status 不接受非只读方法
 res = await call('/__status', { method: 'POST' });
