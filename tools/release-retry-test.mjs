@@ -6,7 +6,9 @@
  * 1) 瞬时网络错误（fetch failed / UND_ERR_CONNECT_TIMEOUT）按次数重试后成功；
  * 2) 非瞬时错误（invalid API key）立即失败，不浪费重试；
  * 3) exitCode=3（上传失败且回滚失败）绝不重试；
- * 4) attempts=1 时不重试。
+ * 4) attempts=1 时不重试；
+ * 5) 默认 5 次（0.9.141 起）；
+ * 6) 退避指数增长并 30 秒封顶（5/10/20/30 秒）。
  *
  * 通过注入假 upload 函数执行同一份 uploadWithRetry 逻辑，不复制业务代码。
  * 运行：node tools/release-retry-test.mjs
@@ -114,7 +116,7 @@ async function run() {
     console.log('RELEASE RETRY TEST | attempts-1 | calls 1 | retry n');
   }
 
-  // 5) 默认次数：0.9.122 起是 3 次（不传 attempts，delayMs=1 避免等 5 秒）。
+  // 5) 默认次数：0.9.141 起是 5 次（不传 attempts，delayMs=1 避免等 5 秒）。
   {
     const { log } = capture();
     let calls = 0;
@@ -130,18 +132,41 @@ async function run() {
       }),
       /fetch failed/,
     );
-    assert.equal(calls, 3, `默认应重试到 3 次，实际 ${calls}`);
-    console.log('RELEASE RETRY TEST | default-attempts | calls 3 | retry y');
+    assert.equal(calls, 5, `默认应重试到 5 次，实际 ${calls}`);
+    console.log('RELEASE RETRY TEST | default-attempts | calls 5 | retry y');
   }
 
-  // 6) 分类函数本身的边界。
+  // 6) 退避：指数增长、30 秒封顶。
+  {
+    const { log } = capture();
+    let calls = 0;
+    const sleeps = [];
+    await assert.rejects(
+      () => uploadWithRetry('https://example.invalid/', {
+        attempts: 5,
+        delayMs: 5000,
+        sleep: async (ms) => { sleeps.push(ms); },
+        log,
+        uploadGo: async () => {
+          calls += 1;
+          throw transientError();
+        },
+      }),
+      /fetch failed/,
+    );
+    assert.equal(calls, 5, `应尝试 5 次，实际 ${calls}`);
+    assert.deepEqual(sleeps, [5000, 10000, 20000, 30000], `退避序列应为 5/10/20/30 秒，实际 ${sleeps.join('/')}`);
+    console.log('RELEASE RETRY TEST | backoff | waits 5/10/20/30 | cap 30s');
+  }
+
+  // 7) 分类函数本身的边界。
   assert.equal(isRetryableReleaseError(transientError()), true);
   assert.equal(isRetryableReleaseError(Object.assign(new Error('HTTP 503'), {})), true);
   assert.equal(isRetryableReleaseError(Object.assign(new Error('invalid API key'), {})), false);
   assert.equal(isRetryableReleaseError(Object.assign(transientError(), { exitCode: 3 })), false);
   console.log('RELEASE RETRY TEST | classifier | 502/503 y | auth n | exit-3 n');
 
-  console.log('RELEASE RETRY TEST | result pass | cases 6 | prod-touched n');
+  console.log('RELEASE RETRY TEST | result pass | cases 7 | prod-touched n');
 }
 
 run().catch((error) => {

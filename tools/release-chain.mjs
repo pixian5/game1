@@ -161,7 +161,7 @@ function retryInteger(value, fallback, min, max) {
 }
 
 async function withReleaseRetry(fn, options = {}) {
-  const attempts = retryInteger(options.attempts, 2, 1, 5);
+  const attempts = retryInteger(options.attempts, 2, 1, 8);
   const delayMs = retryInteger(options.delayMs, 5000, 0, 60000);
   const label = options.label || 'release';
   const log = options.log || console.log;
@@ -176,7 +176,9 @@ async function withReleaseRetry(fn, options = {}) {
     } catch (error) {
       lastError = error;
       if (!isRetryableReleaseError(error) || attempt >= attempts) throw error;
-      const waitMs = delayMs * attempt;
+      // 0.9.141：退避改为指数（5s→10s→20s→30s 封顶），总窗口约 65 秒；
+      // 0.9.140 首轮 CI 在 upload 连试 3 次（约 15 秒）就中止，平台 API 抖动更久时不够。
+      const waitMs = Math.min(delayMs * 2 ** (attempt - 1), 30000);
       log(`RELEASE RETRY | ${label} | attempt ${attempt}/${attempts} failed | ${formatReleaseError(error)} | next in ${waitMs}ms`);
       await sleep(waitMs);
     }
@@ -402,7 +404,9 @@ async function uploadWithRetry(base, deps = {}) {
   const upload = deps.uploadGo || uploadGo;
   // 0.9.122：默认从 2 次提到 3 次。0.9.121 的 CI 与本地发布各有一次第 1 次上传失败，
   // 上传瞬时抖动（fetch failed / 502）用尽 2 次就会把整个 job 判红。
-  const attempts = retryInteger(deps.attempts ?? process.env.RELEASE_RETRY_ATTEMPTS, 3, 1, 5);
+  // 0.9.141：默认再提到 5 次 + 指数退避（5/10/20/30 秒，约 65 秒窗口）。0.9.140 首轮 CI
+  // 在 upload 连试 3 次 fetch failed 后中止，靠手工 rerun 才上线；3 次约 15 秒覆盖不了这种抖动。
+  const attempts = retryInteger(deps.attempts ?? process.env.RELEASE_RETRY_ATTEMPTS, 5, 1, 8);
   const delayMs = retryInteger(deps.delayMs ?? process.env.RELEASE_RETRY_DELAY_MS, 5000, 0, 60000);
   const log = deps.log || console.log;
   log(`RELEASE RETRY | upload v${VERSION} | attempts ${attempts} | base-delay ${delayMs}ms`);
