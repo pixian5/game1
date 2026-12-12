@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.144**（0.9.137 于 2026-12-12 02:53 六处一致；0.9.138 未上线并已回退；0.9.139 已于 05:26 发布；**0.9.140 已于 07:18 发布**；**0.9.141 已于 09:24 发布**，线上以 `/VERSION` 为准；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.145**（0.9.137 于 2026-12-12 02:53 六处一致；0.9.138 未上线并已回退；0.9.139 已于 05:26 发布；**0.9.140 已于 07:18 发布**；**0.9.141 已于 09:24 发布**，线上以 `/VERSION` 为准；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -197,6 +197,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 **2026-12-12 06:49 Pages 断言脚本化与自测（v0.9.140）**：0.9.139 的自愈是内联 bash——无法单测，改一行只能靠文本断言猜。本轮抽成 `tools/pages-wait.mjs`（等两轮 + 有限次重触发 + `::error::` 硬失败）与 `tools/pages-retrigger.sh`（克隆 gh-pages、空提交、推 `HEAD:gh-pages`，支持 dry-run）；workflow 先检出 `.release-tools`（取自 workflow commit）再跑断言，历史 commit 手动发布也能用新脚本。新增 `tools/pages-wait-selftest.mjs`：本地假 Pages 端点覆盖「陈旧→转绿 / 一直陈旧→退出 1 / 首检即对齐 / 禁用重触发」四场景，并锁重触发脚本动作，**15/15 通过**、并入 `verify:offline`；`check-precheck-order` 扩到 **23 条**。`gate` 10 步全过（离线 **119.6s**）。**07:18 已发布**：首轮 CI 在 upload 连试 3 次 `fetch failed`（Runner→Instabox 网络）中止、线上未动；重跑失败 job 后 07:14 生成 `site-backup-before-v0.9.140-*.tgz`、07:18:38 正式站到 0.9.140，六处一致（Pages `66e9e03` / built_at `23:13:29Z`）。详见 [Pages 断言脚本化与自测](docs/20261212-0649-Pages断言脚本化与自测-豆包.md)、[当前开发进度](docs/20261212-0649-当前开发进度-豆包.md)、[下一步待实现](docs/20261212-0649-下一步待实现-豆包.md)。
 
+**2026-12-13 06:45 守护单例误判修复（v0.9.145）**：`cron-watchdog.sh` 找到同脚本 argv 后只比较字段，容器重建瞬间会把 `cmd:` 为空的瞬态/僵尸进程当成旧实例——01:39 重建后 `ensure-watchdog` 首拉失败（`已有实例 905`），05:23 又复现一次（`已有实例 844`）。现在必须再读 `/proc/<pid>/cmdline` 并确认包含脚本绝对路径才退出；空/不可读 cmdline 只记一行「忽略瞬态实例」后继续接管。集成验证：新守护 pid 812 稳定、第二实例正确退出、`ensure-watchdog` rc=0、`selfheal` 连续 `DONE ok`；`gate` 10 步全过（离线 137.6s）。详见 [守护单例误判修复](docs/20261213-0645-守护单例误判修复-豆包.md)、[当前开发进度](docs/20261213-0645-当前开发进度-豆包.md)、[下一步待实现](docs/20261213-0645-下一步待实现-豆包.md)。
+
 **2026-12-13 04:45 层一恢复演练 PASS（最新快照）**：`npm run drill:restore` 用最新 `game-20261212-033306.db.age`（61640 B，integrity=ok），隔离 8099 实例写 `drill_9zlqdon9` → 备份 → 删库换快照 → 重启 → 原 cookie 读回 `revision=1 / marker` 逐字一致，**23.1s PASS**，已清理临时实例与明文。只动 `/data/home/drill`，不碰生产；`last_drill.txt` 仍保留层二 11-30 记录。详见 [层一恢复演练最新快照](docs/20261213-0445-层一恢复演练最新快照-豆包.md)。
 
 **2026-12-13 03:15 账号与云存档测试 PASS（0.9.144）**：`npm run test:db:instabox -- all` 在正式箱跑，远端克隆 `dce0764` / 0.9.144；账号接口 **125 通过 / 0 失败**，账号与云存档端到端 **1 passed / 6.7s**（注册→云存档→恢复→找回→注销）。补上全量浏览器回归排除的账号路径。详见 [账号与云存档测试 0.9.144](docs/20261213-0315-账号云存档测试0.9.144-豆包.md)。
@@ -213,7 +215,7 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 **2026-12-12 00:25 入口探针单飞与 1 秒缓存（v0.9.136）**：`/__status` 是公开探针，旧实现「一请求一探测」；空闲唤醒时每个等待页玩家按 2–60 秒轮询，叠加外部监控会成倍放大到刚醒来的免费箱。现在 `probeShared()` 在同隔离实例内做**单飞 + 1 秒新鲜缓存**（`STATUS_CACHE_MS=1000`，成功与失败都缓存），`/__status` 与首页 `/` 302 跳转共用同一次探测；响应新增 `cached`（只有真正发起探测的请求为 `false`），`checkedAt` 记为真实探测时刻，`/__gateway` 新增 `statusCacheMs:1000`。单测 **87→100 条**全过，`gate` **10 步全过**（离线集 123.7s）。**00:34 已发布**：提交 `44aa550` 推送后 CI 自动发布，正式站与 Pages 六处一致 0.9.136（VERSION、health `0.9.136 / database ok`、标题、meta、SW `neon-heart-v0.9.136`、Pages `44aa550` / built_at `16:29:54Z`）。**但入口 Worker 未线上部署**：本机无 `CLOUDFLARE_API_TOKEN`、CI 无 Worker 部署步骤，`go.sbbz.tech/__gateway` 仍无 `statusCacheMs`、`/__status` 无 `cached`；拿到 token 后按 [部署说明](deploy/cloudflare/neon-entry/README.md) 手动 deploy 一次即可。详见 [入口探针单飞与 1 秒缓存](docs/20261212-0025-入口探针单飞与1秒缓存-豆包.md)、[当前开发进度](docs/20261212-0025-当前开发进度-豆包.md)、[下一步待实现](docs/20261212-0025-下一步待实现-豆包.md)。
 
-**下一步待实现（2026-12-12 21:15）**：①P0 发布 0.9.144 并六处复核（Worker 已上线 `probeCacheScope=edge`）；②P0 真实空闲唤醒仍待三选一拍板；③P1 `/__status` 真正的边缘限流——共享缓存只压平频率，换参数刷仍每 2 秒一条，可选 Cloudflare Rate Limiting 或 Durable Object 全局单飞（顺带消掉完全同时的突发）；④P1 `go.sbbz.tech` 是否正式主入口待拍板；⑤全量浏览器回归已于 21:15 通过（0.9.144 / 202 passed / 1 skipped / 19.4m），下次 UI/存档/SW 改动对照此基线；详见 [下一步待实现](docs/20261212-2035-下一步待实现-豆包.md)、[HANDOFF](docs/HANDOFF.md)。
+**下一步待实现（2026-12-13 06:45）**：①P0 发布 0.9.145 并六处复核；②P0 层二恢复演练仍待 UTC 18–19 窗口与拍板（层一已于 04:45 用最新快照 PASS）；③P1 `/__status` 边缘限流：免费版 Cloudflare 无 `http_ratelimit` ruleset、DO 需付费计划，暂只能缓存+监控；④P1 `go.sbbz.tech` 主入口待拍板；⑤P1 真实空闲唤醒三选一待拍板；详见 [下一步待实现](docs/20261213-0645-下一步待实现-豆包.md)、[HANDOFF](docs/HANDOFF.md)。
 
 **下一步待实现（2026-12-12 18:06）**：①P1 发布 0.9.143 并六处复核；②P1 容器无 boot hook 的结构性风险（monitor/cron 重建后消失，靠 shell/AGENTS/备份 selfheal 四层兜底，整天无会话仍无解）；③P2 `BARK_URL` 未配置、告警静默；④P1 全量浏览器回归未完成（59/203 后中止）；⑤P0 入口 Worker 只缺 `CLOUDFLARE_API_TOKEN`；⑥P0 真实空闲唤醒三选一待拍板；⑦P1 层二恢复演练待 UTC 18–19 窗口；详见 [下一步待实现](docs/20261212-1806-下一步待实现-豆包.md)、[HANDOFF](docs/HANDOFF.md)。
 
