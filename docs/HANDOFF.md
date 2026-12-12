@@ -2,7 +2,7 @@
 
 - 更新时间：2026-12-12 20:40（北京时间）
 - 当前 HEAD：以 `git log -1` 为准（0.9.135 功能提交为 `6e7e2e3`）
-- 当前版本：**v0.9.144**；线上正式站与 Pages **20:46 六处一致 0.9.144**（run `265` success，备份 `site-backup-before-v0.9.144-20261212204222.tgz` 11,170,563 B，Pages `6ab673a`）。0.9.144 的 Worker 已线上部署（`24505 B`、`sha256:857131d5b5ee`、`statusCacheMs=2000`、`probeCacheScope=edge`）。
+- 当前版本：**v0.9.144**；线上正式站与 Pages **20:46 六处一致 0.9.144**（run `265` success，备份 `site-backup-before-v0.9.144-20261212204222.tgz` 11,170,563 B，Pages `6ab673a`）。0.9.144 的 Worker 已线上部署（`24505 B`、`sha256:857131d5b5ee`、`statusCacheMs=2000`、`probeCacheScope=edge`）。 **21:15 全量浏览器回归 PASS**（203 用例 / 202 passed / 1 skipped / 19.4 分钟），新基线 0.9.144。
 - **2026-12-12 20:35 入口探针跨实例共享缓存（0.9.144）**：先补部署 0.9.136 漂移——token 其实在 `/home/user/接力包-20261210/02-凭据/cf/cred.env` 的 `CF_KEY`（`cfut_` 前缀），`CLOUDFLARE_API_TOKEN="$CF_KEY" node deploy/cloudflare/neon-entry/deploy.mjs --verify` 一条命令就上了线（21333 B、`statusCacheMs=1000`）。实测进程内单飞不跨实例（6 并发 5 真探、8×3 全真探、顺序对 1/8），改用 **Cache API 固定键 `/__probe-cache/latest` + 2 秒窗口**（按 `startAt` 判新鲜度，写缓存走 `ctx.waitUntil`）；`/__gateway` 新增 `probeCacheScope:"edge"`，`deploy.mjs` 体检把「只有进程内单飞」判为未部署。线上实测顺序对 B 命中 7/8、150ms 错峰 10 条只剩 3 条真探、500ms 错峰剩 5 条；完全同时的 8 条突发仍 8 次真探（写入晚于读取，属固有）。单测 **100→109**、部署器 **17→18**、gate 10 步（离线 115.1s）、build 4.17MB / `bundle.feff225a.js` 486,524 B / SW 29/29。
 - **2026-12-12 10:50 恢复演练 + 容器重建**：0.9.141 层一 `drill:restore` PASS（快照 `game-20261211-042525`，写入→备份→恢复→读回 marker `drill_qskdqtsq-第3天` 一致，24.7s）；容器 10:27 重建后 cron/crontab/watchdog 全掉，手动 `bash deploy/backup/selfheal.sh` 恢复；`last_drill.txt` 未更新（层二生产切换待 UTC 18–19 窗口）。
 - 线上正式站：`https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech`（唯一来源 `site.config.json`）
