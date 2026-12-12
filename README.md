@@ -20,7 +20,7 @@
 | 入口 | 地址 | 说明 |
 |---|---|---|
 | 箱子外入口（推荐主入口） | https://go.sbbz.tech | **2026-12-11 16:16 上线**。Cloudflare Worker 只做只读探针：`/VERSION` 200 时 302 到 Instabox 原站；409/503 显示品牌维护页与预计恢复时间（15 秒自动重试）；空闲唤醒超时显示等待页，按 `/__status.retryAfterSeconds` 每 2–60 秒轮询并自动进入；`/api/*` 不在 go 域接管，存档仍留在 Instabox 原 origin，不迁移、不丢档 |
-| Instabox（游戏原站，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上版本以 `/VERSION` 与 `/api/health` 为准，本表不再写死；**2026-12-11 22:26 六处核对已发布 0.9.135**。服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机），本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`）。本地每 5 分钟用 SDK 做一次真实机器活动；0.9.129 起在 run 剩余不足 20 分钟时主动 `pause+resume` 重置 max-run 计时（实测约 2.5–4 秒），避免免费箱 5–135 分钟冷却。GitHub Actions `schedule` 实测 0 次触发，只作 push 兜底；本地容器休眠后 box 空闲暂停**无冷却**，访问会唤醒 |
+| Instabox（游戏原站，含账号与云存档） | https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech | 线上版本以 `/VERSION` 与 `/api/health` 为准，本表不再写死；**2026-12-11 22:26 六处核对已发布 0.9.135**。服务已设开机自启；数据库每日在沙箱内自动快照，**age 公钥加密后只留 14 份密文**（私钥只在本机；失败时 Bark 推手机）。**2026-12-12 10:45 层一恢复演练 PASS**：最新快照解密 integrity ok，隔离实例「写入→备份→恢复→读回」marker 逐字一致（24.7s）；层二生产切换待低峰窗口，本机每天 13:00 由 cron 自动拉回本地，并有启动自检守护每 120 秒确认 cron 与拉取没停（手动仍可 `npm run backup:pull`）。本地每 5 分钟用 SDK 做一次真实机器活动；0.9.129 起在 run 剩余不足 20 分钟时主动 `pause+resume` 重置 max-run 计时（实测约 2.5–4 秒），避免免费箱 5–135 分钟冷却。GitHub Actions `schedule` 实测 0 次触发，只作 push 兜底；本地容器休眠后 box 空闲暂停**无冷却**，访问会唤醒 |
 | GitHub Pages | https://pixian5.github.io/game1/ | 纯静态预览，**v0.9.74** 起由 CI 自动跟随 main；版本以线上 `/VERSION` 为准（本表不写死）；入口使用内容哈希 `bundle.<sha8>.js`；手动入口可指定 commit，限制见 [部署清单](docs/部署清单.md) |
 | 抱脸 Space | https://xbzsb-neon-heart.static.hf.space/index.html | 纯静态，**v0.9.0**，令牌失效待重签 |
 | 自有服务器 `uw` / `ue.sbbz.tech` | — | **2026-11-28 已由用户删除**，不再作为部署或备份目标 |
