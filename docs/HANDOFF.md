@@ -424,3 +424,5 @@ npm run release:deploy -- --go
 - [ ] 未完成项、阻塞项、已否决方案已写回本文或对应 `下一步待实现` 文档。
 
 - **2026-12-13 01:40 容器重建后守护恢复**：01:38 重建清掉 cron/crontab/watchdog/neon supervisor 配置，`selfheal.log` 停在 01:38:05；AGENTS 三条后 watchdog pid 1119、live-monitor standby 960/961、cron running + `pull-daily` 条目恢复，01:42 起每 2 分钟 `DONE ok`，13:00 备份拉取不再漏。详见 `docs/20261213-0140-容器重建后守护恢复-豆包.md`。
+
+- **2026-12-13 03:15 账号/云存档测试 PASS**：正式箱 `test:db:instabox -- all`，远端克隆 `dce0764` / 0.9.144；账号接口 125/0，端到端 1 passed / 6.7s。本机 CLI 不在 PATH 时用 `/home/user/instabox-cli/node_modules/.bin` + `INSTABOX_API_KEY`。详见 `docs/20261213-0315-账号云存档测试0.9.144-豆包.md`。
