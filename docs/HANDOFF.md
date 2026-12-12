@@ -1,8 +1,8 @@
 # 交接文档（HANDOFF）
 
-- 更新时间：2026-12-12 09:15（北京时间）
+- 更新时间：2026-12-12 09:26（北京时间）
 - 当前 HEAD：以 `git log -1` 为准（0.9.135 功能提交为 `6e7e2e3`）
-- 当前版本：**v0.9.141**（1）0.9.140 已于 07:18 六处一致（Pages `66e9e03` / built_at `23:13:29Z`），首轮 upload 连试 3 次 `fetch failed`、rerun 后上线；（2）0.9.141 把 upload 重试提到 5 次 + 指数退避 5/10/20/30 秒封顶（约 65 秒），`release-retry-test` 7 组；（3）0.9.139 已于 05:26 六处一致；0.9.138 未上线并已回退；（4）Pages 等待/重触发已脚本化（`pages-wait.mjs` / `pages-retrigger.sh`）并带 15 条自检；（5）**入口 Worker 未线上部署**，线上 `go.sbbz.tech` 仍是 0.9.135）
+- 当前版本：**v0.9.141**（1）**0.9.141 已于 09:24:21 六处一致**（Pages `70de055`，run `48911944601` success），upload 首轮成功、未用上 5 次窗口；（2）0.9.140 已于 07:18 六处一致，首轮 upload 连试 3 次 `fetch failed`、rerun 后上线；（3）0.9.141 把 upload 重试提到 5 次 + 指数退避 5/10/20/30 秒封顶（约 65 秒），`release-retry-test` 7 组；（4）0.9.139 已于 05:26；0.9.138 未上线并已回退；（5）Pages 等待/重触发已脚本化（`pages-wait.mjs` / `pages-retrigger.sh`）并带 15 条自检；（6）**入口 Worker 未线上部署**，线上 `go.sbbz.tech` 仍是 0.9.135）
 - 线上正式站：`https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech`（唯一来源 `site.config.json`）
 - 预览站：`https://pixian5.github.io/game1/`
 
