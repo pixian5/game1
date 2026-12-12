@@ -31,7 +31,9 @@ export const COMPATIBILITY_DATE = '2026-12-11';
 export const API_BASE = 'https://api.cloudflare.com/client/v4';
 export const LIVE_BASE = 'https://go.sbbz.tech';
 /** 这版线上契约的唯一硬标志：/__gateway.statusCacheMs。缺了就是旧版 Worker。 */
-export const EXPECTED_STATUS_CACHE_MS = 1000;
+export const EXPECTED_STATUS_CACHE_MS = 2000;
+/** 0.9.144 起的硬标志：探针结果进 Cache API，同机房跨实例共享；没有就是只做了进程内单飞。 */
+export const EXPECTED_PROBE_CACHE_SCOPE = 'edge';
 
 /** 组装 Cloudflare 要求的 multipart：metadata（JSON）+ 模块本体（application/javascript+module）。 */
 export function buildForm(source) {
@@ -89,6 +91,7 @@ export async function verifyLive({
   base = LIVE_BASE,
   fetcher = fetch,
   expectedStatusCacheMs = EXPECTED_STATUS_CACHE_MS,
+  expectedProbeCacheScope = EXPECTED_PROBE_CACHE_SCOPE,
 } = {}) {
   const gatewayRes = await fetcher(`${base}/__gateway`, {
     headers: { 'cache-control': 'no-cache' },
@@ -107,6 +110,9 @@ export async function verifyLive({
   }
   if (gateway.statusCacheMs !== expectedStatusCacheMs) {
     throw new Error(`/__gateway.statusCacheMs=${gateway.statusCacheMs}，期望 ${expectedStatusCacheMs}`);
+  }
+  if (gateway.probeCacheScope !== expectedProbeCacheScope) {
+    throw new Error(`/__gateway.probeCacheScope=${gateway.probeCacheScope || '缺失'}，期望 ${expectedProbeCacheScope} —— 线上只有进程内单飞，跨实例共享缓存未部署`);
   }
 
   const statusRes = await fetcher(`${base}/__status`, {
@@ -130,6 +136,7 @@ export async function verifyLive({
   return {
     base,
     statusCacheMs: gateway.statusCacheMs,
+    probeCacheScope: gateway.probeCacheScope,
     probeMs: status.probeMs,
     reason: status.reason,
     upstreamStatus: status.upstreamStatus,
@@ -183,7 +190,7 @@ async function main() {
       if (args.json) console.log(JSON.stringify(summary, null, 2));
       else {
         console.log('✓ 线上契约符合仓库版本：');
-        console.log(`  statusCacheMs=${summary.statusCacheMs}  probeMs=${summary.probeMs}  reason=${summary.reason}`);
+        console.log(`  statusCacheMs=${summary.statusCacheMs}  probeCacheScope=${summary.probeCacheScope}  probeMs=${summary.probeMs}  reason=${summary.reason}`);
       }
       return 0;
     } catch (err) {
@@ -220,7 +227,7 @@ async function main() {
   for (let i = 0; i < 5; i += 1) {
     try {
       const summary = await verifyLive({ base: args.base });
-      console.log(`✓ 线上契约已生效：statusCacheMs=${summary.statusCacheMs}  reason=${summary.reason}`);
+      console.log(`✓ 线上契约已生效：statusCacheMs=${summary.statusCacheMs}  probeCacheScope=${summary.probeCacheScope}  reason=${summary.reason}`);
       return 0;
     } catch (err) {
       lastErr = err;

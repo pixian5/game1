@@ -65,7 +65,7 @@ ok(true, '没有 token 时拒绝上传');
 // 5) 线上契约：正常
 const liveOk = async (url) => {
   if (url.endsWith('/__gateway')) {
-    return { ok: true, status: 200, text: async () => JSON.stringify({ gateway: 'ok', statusCacheMs: EXPECTED_STATUS_CACHE_MS }) };
+    return { ok: true, status: 200, text: async () => JSON.stringify({ gateway: 'ok', statusCacheMs: EXPECTED_STATUS_CACHE_MS, probeCacheScope: 'edge' }) };
   }
   return {
     ok: true,
@@ -88,12 +88,22 @@ ok(true, '缺少 statusCacheMs 判定为「仓库已改、线上未部署」');
 // 7) 有 statusCacheMs 但 /__status 没有 cached → 也报漂移
 const liveHalf = async (url) => {
   if (url.endsWith('/__gateway')) {
-    return { ok: true, status: 200, text: async () => JSON.stringify({ statusCacheMs: EXPECTED_STATUS_CACHE_MS }) };
+    return { ok: true, status: 200, text: async () => JSON.stringify({ statusCacheMs: EXPECTED_STATUS_CACHE_MS, probeCacheScope: 'edge' }) };
   }
   return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, retryAfterSeconds: 0 }) };
 };
 await assert.rejects(() => verifyLive({ fetcher: liveHalf }), /没有 cached 字段/);
 ok(true, '/__status 缺 cached 判定为旧探针');
+
+// 7b) 0.9.136~0.9.143：有 statusCacheMs 但没有 probeCacheScope → 仍算漂移
+const liveInProcess = async (url) => {
+  if (url.endsWith('/__gateway')) {
+    return { ok: true, status: 200, text: async () => JSON.stringify({ statusCacheMs: EXPECTED_STATUS_CACHE_MS }) };
+  }
+  return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, cached: false, probeMs: 100 }) };
+};
+await assert.rejects(() => verifyLive({ fetcher: liveInProcess }), /probeCacheScope=缺失.*跨实例共享缓存未部署/s);
+ok(true, '只有进程内单飞判定为未部署');
 
 // 8) 非 JSON / 网关挂了要给出可读错误
 const liveHtml = async () => ({ ok: false, status: 502, text: async () => '<html>bad gateway</html>' });

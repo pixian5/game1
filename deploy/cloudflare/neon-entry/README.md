@@ -1,4 +1,4 @@
-# Cloudflare 箱子外入口 Worker（neon-entry，v0.9.137）
+# Cloudflare 箱子外入口 Worker（neon-entry，v0.9.144）
 
 > 2026-12-11 上线。挂在 `go.sbbz.tech/*`，只做“入口 + 只读探针”，不代理账号/存档 API，不改写游戏 origin。
 
@@ -16,7 +16,7 @@ Instabox 免费箱在 `maxRunMinutes` 用尽后会进入 5–135 分钟冷却，
 | 网络失败 | **503 HTML** “服务器暂时无法连接”，默认 60 秒后再探 |
 | `/api/*` | **404 JSON** `entry_only`，不把 go 域变成第二个存档 origin |
 | 非 GET/HEAD | **405**，带 `Allow: GET, HEAD` |
-| `/__status` | 机器可读探针：200 `{ok:true,probeMs}`；冷却/故障 503 `{reason,retryAfterSeconds}`；唤醒超时 5 秒、网络失败 60 秒；等待页按该值退避（2–60 秒），唤醒中同样挂 25 秒保活。**单飞 + 1 秒缓存**：同隔离实例内并发/瞬时重复请求共享一次探测，`cached:true` 标明复用 |
+| `/__status` | 机器可读探针：200 `{ok:true,probeMs}`；冷却/故障 503 `{reason,retryAfterSeconds}`；唤醒超时 5 秒、网络失败 60 秒；等待页按该值退避（2–60 秒），唤醒中同样挂 25 秒保活。**单飞 + 2 秒缓存 + 机房共享**：探测结果写进 Cache API（固定键 `/__probe-cache/latest`，按 `startAt` 判 2 秒新鲜度），同机房跨实例共享；`cached:true` 标明复用 |
 
 正常时只是 302，浏览器地址栏会回到 Instabox 原站，`localStorage`、Cookie、Service Worker 仍属于原 origin，**存档不迁移、不丢档**。
 
@@ -46,7 +46,7 @@ node deploy/cloudflare/neon-entry/deploy.mjs --verify-only
 ```
 
 也可以在 Actions 里配好 Secret `CLOUDFLARE_API_TOKEN` 后手动触发 `deploy-neon-entry` 工作流；
-它每次都会先跑两份单测，部署后自动核对 `/__gateway.statusCacheMs` 与 `/__status.cached`。
+它每次都会先跑两份单测，部署后自动核对 `/__gateway.statusCacheMs===2000`、`probeCacheScope==='edge'` 与 `/__status.cached`。
 
 备选（wrangler 或裸 curl）：
 
@@ -69,9 +69,21 @@ curl -sS -X PUT \
 
 首次部署后需要在 Cloudflare 控制台或 API 添加 route `go.sbbz.tech/*`。`*.sbbz.tech` 已有 proxied 通配解析，不需要新建 DNS 记录。
 
+## 二·五、凭据在哪（不要再写「本机没有 token」）
+
+Cloudflare API Token 在 `/home/user/接力包-20261210/02-凭据/cf/cred.env`，变量名是 `CF_KEY`（`cfut_` 前缀）：
+
+```bash
+cd /home/user/code/game1
+set -a; . "/home/user/接力包-20261210/02-凭据/cf/cred.env"; set +a
+CLOUDFLARE_API_TOKEN="$CF_KEY" node deploy/cloudflare/neon-entry/deploy.mjs --verify
+```
+
+账号必须是 zone `sbbz.tech` 所属的 `e16771787e0f6f85e8976ba3befb0c1b`，投默认账号会报 `10019 Worker does not exist`。
+
 ## 三、验证
 
-本地 100 条单测：
+本地 109 条单测：
 
 ```bash
 npm run test:neon-entry
@@ -81,7 +93,7 @@ npm run test:neon-entry
 
 ```bash
 node deploy/cloudflare/neon-entry/deploy.mjs --verify-only
-curl -sS https://go.sbbz.tech/__gateway  # 含 probeTimeoutMs / wakeNudgeTimeoutMs / wakePollMs / wakePollMaxMs / statusCacheMs
+curl -sS https://go.sbbz.tech/__gateway  # 含 probeTimeoutMs / wakeNudgeTimeoutMs / wakePollMs / wakePollMaxMs / statusCacheMs / probeCacheScope
 curl -sS https://go.sbbz.tech/__status
 curl -sSI https://go.sbbz.tech/ | grep -i '^location'
 curl -sS https://go.sbbz.tech/__maintenance-preview | head

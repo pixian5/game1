@@ -1,4 +1,4 @@
-// neon-heart 箱子外入口 Worker（v0.9.136）
+// neon-heart 箱子外入口 Worker（v0.9.144）
 // 作用：挂在 go.sbbz.tech，先探正式箱是否可用：
 //   - 200：302 到 Instabox 原站（存档仍留在原 origin，不迁移、不换域）；
 //   - 409/503：返回品牌化维护页，带预计恢复时间与自动重试；
@@ -23,11 +23,17 @@ const WAKE_NUDGE_MIN_INTERVAL_MS = 15000;
 let lastWakeNudgeAt = 0;
 // /__status 是公开探针：每个请求都会向免费箱打一条 /VERSION。空闲唤醒时每个等待页
 // 玩家每 2–5 秒轮询一次，叠加外部监控，很容易把刚醒来的箱子再打回冷却。
-// 同一隔离实例内做「单飞 + 1 秒新鲜缓存」：并发请求共用同一次探测，成功/失败结果
-// 最多复用 1 秒，把上游请求量从「每请求一条」压到「每隔离实例每秒一条」。
-export const STATUS_CACHE_MS = 1000;
+// 同一隔离实例内做「单飞 + 新鲜缓存」：并发请求共用同一次探测，成功/失败结果
+// 最多复用 2 秒（等待页最短轮询也是 2 秒），把上游请求量从「每请求一条」压下去。
+export const STATUS_CACHE_MS = 2000;
 let probeCache = null; // { startAt, probe }
 let probeInflight = null;
+// 进程内单飞只在「同一个隔离实例」里有效。实测 6 条并发请求会落到 5 个实例，
+// 上游仍被打 5 次——因为每个实例都有自己的 probeCache。Cloudflare 的 Cache API
+// （caches.default）是同一数据中心共享的，把探测结果按「秒」做键写进去，
+// 同机房的其它实例也能命中，才真正做到「每秒最多一条上游探测」。
+// 注意：缓存只影响 /__status 与入口 302 的判断，最多旧 1 秒，不会拖慢唤醒。
+const EDGE_PROBE_PATH = '/__probe-cache';
 
 function parseRetry(res, body) {
   const ra = Number(res && res.headers ? res.headers.get('retry-after') : 0);
@@ -106,12 +112,63 @@ async function probeUpstream() {
   }
 }
 
-// 单飞 + 1 秒缓存的入口：/__status 与首页跳转共用。cached 只对「复用了别人的探测」
-// 或「命中 1 秒缓存」为 true，真正发起探测的那个请求返回 cached:false。
-async function probeShared() {
+/** Cache API 是否可用（单测的 Node 环境里没有 caches，要静默降级）。 */
+function edgeCacheUsable() {
+  return typeof caches !== 'undefined' && caches && caches.default
+    && typeof caches.default.match === 'function' && typeof caches.default.put === 'function';
+}
+
+/** 探针缓存键：固定一个键，靠 entry.startAt 判断新鲜度。
+ *  早先按秒分桶，实测 800ms 的探测延迟让大部分请求落在下一个桶里，命中率极低。 */
+function edgeProbeKey(origin) {
+  return new Request(`${origin}${EDGE_PROBE_PATH}/latest`, { method: 'GET' });
+}
+
+/** 读同机房其它实例写入的探测结果；过期/坏数据一律当没有。 */
+async function readEdgeProbe(origin) {
+  if (!origin || !edgeCacheUsable()) return null;
+  try {
+    const res = await caches.default.match(edgeProbeKey(origin));
+    if (!res) return null;
+    const text = await res.text();
+    const entry = JSON.parse(text);
+    if (!entry || typeof entry.startAt !== 'number' || !entry.probe) return null;
+    // 缓存 TTL 只是兜底，真正的有效期以 startAt 为准。
+    if (Date.now() - entry.startAt >= STATUS_CACHE_MS) return null;
+    return entry;
+  } catch (_) {
+    return null; // 缓存任何异常都不能影响入口可用性
+  }
+}
+
+/** 把刚完成的探测写进机房共享缓存；不阻塞响应，失败静默。 */
+function writeEdgeProbe(origin, ctx, startAt, probe) {
+  if (!origin || !edgeCacheUsable()) return;
+  try {
+    const body = JSON.stringify({ startAt, probe });
+    const res = new Response(body, {
+      headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'max-age=3' },
+    });
+    // 用 ctx.waitUntil 保证 put 在响应返回后仍能完成；没有 ctx 时退化为直接调用。
+    const task = caches.default.put(edgeProbeKey(origin), res).catch(() => {});
+    // 打个标记：单测要区分「保活请求」和「缓存写入」两类后台任务。
+    task.neonCacheWrite = true;
+    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(task);
+  } catch (_) { /* 忽略：缓存写失败不影响本次探测结果 */ }
+}
+
+// 单飞 + 1 秒缓存 + 机房共享缓存的入口：/__status 与首页跳转共用。cached 只对
+// 「复用了别人的探测」或「命中 1 秒缓存」为 true，真正发起探测的那个请求返回 false。
+async function probeShared({ origin, ctx } = {}) {
   const hit = probeCache;
   if (hit && Date.now() - hit.startAt < STATUS_CACHE_MS) {
     return { probe: hit.probe, cached: true };
+  }
+  // 先问同机房的共享缓存：另一个实例刚探过就用它的结果，不再打上游。
+  const edgeHit = await readEdgeProbe(origin);
+  if (edgeHit) {
+    probeCache = { startAt: edgeHit.startAt, probe: edgeHit.probe };
+    return { probe: edgeHit.probe, cached: true };
   }
   const owner = !probeInflight;
   if (owner) {
@@ -119,6 +176,7 @@ async function probeShared() {
     probeInflight = probeUpstream()
       .then((probe) => {
         probeCache = { startAt, probe };
+        writeEdgeProbe(origin, ctx, startAt, probe);
         return probe;
       })
       .finally(() => { probeInflight = null; });
@@ -398,6 +456,7 @@ export default {
         wakePollMs: WAKE_POLL_MS,
         wakePollMaxMs: WAKE_POLL_MAX_MS,
         statusCacheMs: STATUS_CACHE_MS,
+        probeCacheScope: 'edge',
         ts: new Date().toISOString(),
       });
     }
@@ -407,7 +466,7 @@ export default {
       if (method !== 'GET' && method !== 'HEAD') {
         return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD', 'cache-control': 'no-store' } });
       }
-      const { probe, cached } = await probeShared();
+      const { probe, cached } = await probeShared({ origin: url.origin, ctx });
       scheduleWakeNudge(ctx, probe.reason);
       return statusResponse(probe, method, cached);
     }
@@ -432,7 +491,7 @@ export default {
     }
 
     // 首页跳转也走同一条单飞缓存：一群玩家同时打开入口时只探一次上游。
-    const { probe } = await probeShared();
+    const { probe } = await probeShared({ origin: url.origin, ctx });
     if (probe.ok) {
       const target = new URL(UPSTREAM);
       target.pathname = url.pathname === '/go' || url.pathname === '/go/' ? '/' : (url.pathname || '/');

@@ -22,12 +22,34 @@ globalThis.fetch = async (url, opts = {}) => {
   throw new Error('fetch mock 未设置');
 };
 
+// Node 里没有 Cloudflare 的 Cache API，用 Map 模拟「同一机房共享」的那层缓存。
+// clear() 只清缓存、不动内存单飞，正好用来模拟「请求落到另一个隔离实例」。
+const edgeStore = new Map();
+globalThis.caches = {
+  default: {
+    async match(req) {
+      const hit = edgeStore.get(req.url);
+      return hit ? hit.clone() : undefined;
+    },
+    async put(req, res) {
+      edgeStore.set(req.url, res.clone());
+    },
+    clear() { edgeStore.clear(); },
+  },
+};
+
 // 每个用例默认从冷缓存开始，避免 1 秒探针缓存串味；
 // 只有测单飞/缓存的用例显式传 { fresh: false }，才允许跨请求复用探测结果。
 async function call(path, init = {}, ctx = undefined, { fresh = true } = {}) {
+  if (fresh && globalThis.caches && globalThis.caches.default.clear) globalThis.caches.default.clear();
   if (fresh) __resetProbeCacheForTests();
   const req = new Request(`https://go.sbbz.tech${path}`, init);
   return worker.fetch(req, {}, ctx);
+}
+
+// 后台任务里既有保活请求，也有共享缓存写入（带 neonCacheWrite 标记），断言只数保活。
+function bgTasks(list) {
+  return list.filter((p) => !(p && p.neonCacheWrite));
 }
 
 function reply(body, status = 200, headers = {}) {
@@ -152,7 +174,7 @@ mock = async (url) => {
 res = await call('/', {}, { waitUntil(p) { nudgePending.push(p); } });
 ok(res.status === 503 && nudgeFetchCalls === 2, '唤醒超时后追加一条保活请求');
 ok(nudgeUrl.includes('/VERSION?ts=wake-'), '保活请求仍探固定 /VERSION，带 wake 标记');
-ok(nudgePending.length === 1, '保活请求交给 ctx.waitUntil，不阻塞首访响应');
+ok(bgTasks(nudgePending).length === 1, '保活请求交给 ctx.waitUntil，不阻塞首访响应');
 await Promise.all(nudgePending);
 
 // 7e) 15 秒内不重复挂保活，避免等待页轮询把上游打爆
@@ -163,14 +185,14 @@ mock = async () => {
   throw error;
 };
 res = await call('/', {}, { waitUntil(p) { throttledPending.push(p); } });
-ok(res.status === 503 && throttledPending.length === 0, '15 秒内不重复挂保活');
+ok(res.status === 503 && bgTasks(throttledPending).length === 0, '15 秒内不重复挂保活');
 
 // 7f) 手动暂停不会自愈，不应挂保活
 __resetWakeNudgeForTests();
 const pausedPending = [];
 mock = async () => reply('Sandbox offline: it is paused, and only a sandbox that paused itself for being idle wakes on a visit.', 503);
 res = await call('/', {}, { waitUntil(p) { pausedPending.push(p); } });
-ok(res.status === 503 && pausedPending.length === 0, '手动暂停不挂保活');
+ok(res.status === 503 && bgTasks(pausedPending).length === 0, '手动暂停不挂保活');
 
 // 7g) /__status 超时也挂保活，让等待页轮询期间至少有一条长请求
 __resetWakeNudgeForTests();
@@ -188,7 +210,7 @@ mock = async () => {
 };
 res = await call('/__status', {}, { waitUntil(p) { statusPending.push(p); } });
 ok(res.status === 503 && statusFetchCalls === 2, '/__status 唤醒超时也追加保活请求');
-ok(statusPending.length === 1, '/__status 的保活请求交给 waitUntil');
+ok(bgTasks(statusPending).length === 1, '/__status 的保活请求交给 waitUntil');
 await Promise.all(statusPending);
 
 // 7c) HEAD 唤醒页：无正文
@@ -227,6 +249,7 @@ ok(gw.statusEndpoint === '/__status', '/__gateway 暴露 /__status');
 ok(gw.probeTimeoutMs === PROBE_TIMEOUT_MS, '/__gateway 暴露探测超时');
 ok(gw.wakeNudgeTimeoutMs === WAKE_NUDGE_TIMEOUT_MS, '/__gateway 暴露唤醒保活超时');
 ok(gw.wakePollMs === 2000 && gw.wakePollMaxMs === WAKE_POLL_MAX_MS, '/__gateway 暴露等待页轮询节奏');
+ok(gw.probeCacheScope === 'edge', '/__gateway 标明探针缓存跨实例共享');
 res = await call('/__maintenance-preview?retry=60&reason=upstream_503');
 ok(res.status === 200, '维护页预览 200');
 html = await res.text();
@@ -285,8 +308,9 @@ res = await call('/__status', { method: 'POST' });
 ok(res.status === 405, '/__status POST → 405');
 
 // 12c) /__status 单飞 + 1 秒缓存：并发与瞬时重复请求不放大上游
-ok(STATUS_CACHE_MS === 1000, '探针结果最多复用 1 秒');
+ok(STATUS_CACHE_MS === 2000, '探针结果最多复用 2 秒');
 __resetProbeCacheForTests();
+if (globalThis.caches.default.clear) globalThis.caches.default.clear();
 let burstCalls = 0;
 mock = async () => {
   burstCalls += 1;
@@ -311,13 +335,14 @@ ok(burstCalls === 1, '1 秒内顺序请求不重复探测');
 ok((await seqRes.json()).cached === true, '顺序请求命中 1 秒缓存');
 
 // 缓存过期后必须重新探测，避免把旧状态一直挂在线上
-await new Promise((r) => setTimeout(r, 1100));
+await new Promise((r) => setTimeout(r, STATUS_CACHE_MS + 100));
 seqRes = await call('/__status', {}, undefined, { fresh: false });
 ok(burstCalls === 2, '缓存过期后重新探测');
 ok((await seqRes.json()).cached === false, '过期后的请求 cached=false');
 
 // 失败结果同样单飞：唤醒中每 2 秒轮询 × 多人等待是最大的放大场景
 __resetProbeCacheForTests();
+if (globalThis.caches.default.clear) globalThis.caches.default.clear();
 let failBurstCalls = 0;
 mock = async () => {
   failBurstCalls += 1;
@@ -334,8 +359,70 @@ const failBurst = await Promise.all([
 ok(failBurstCalls === 1, '并发唤醒超时也只探一次上游');
 ok(failBurst.every((r) => r.status === 503 && r.headers.get('retry-after') === '5'), '并发失败仍返回 5 秒后再探');
 
+// 12d) 跨隔离实例：一个实例探过，另一个实例（内存缓存清空）直接吃共享缓存
+__resetProbeCacheForTests();
+if (globalThis.caches.default.clear) globalThis.caches.default.clear();
+let edgeCalls = 0;
+mock = async () => {
+  edgeCalls += 1;
+  return reply('0.9.144');
+};
+let edgeRes = await call('/__status', {}, undefined, { fresh: false });
+ok((await edgeRes.json()).cached === false && edgeCalls === 1, '实例 A 真实探测一次');
+// 只清内存：模拟请求落到同机房的实例 B
+__resetProbeCacheForTests();
+edgeRes = await call('/__status', {}, undefined, { fresh: false });
+const edgeJson = await edgeRes.json();
+ok(edgeCalls === 1, '实例 B 命中机房共享缓存，不再打上游');
+ok(edgeJson.cached === true && edgeJson.ok === true, '共享命中也标 cached=true');
+
+// 首页 302 同样吃共享缓存：一群人同时打开入口时上游只有一条探测
+__resetProbeCacheForTests();
+edgeRes = await call('/', {}, undefined, { fresh: false });
+ok(edgeRes.status === 302 && edgeCalls === 1, '首页跳转复用共享探测结果');
+
+// 旧数据不能复活：共享缓存里 startAt 超过窗口就当没有
+__resetProbeCacheForTests();
+const staleKey = 'https://go.sbbz.tech/__probe-cache/latest';
+edgeStore.set(staleKey, new Response(JSON.stringify({
+  startAt: Date.now() - (STATUS_CACHE_MS + 1000),
+  probe: { status: 200, ok: true, body: '0.9.144', retry: 0, reason: '', checkedAt: new Date().toISOString(), ms: 1 },
+}), { headers: { 'content-type': 'application/json' } }));
+edgeRes = await call('/__status', {}, undefined, { fresh: false });
+ok((await edgeRes.json()).cached === false && edgeCalls === 2, '过期的共享缓存被忽略并重新探测');
+
+// 失败结果也共享：唤醒期多人轮询不能变成多人各探一条
+__resetProbeCacheForTests();
+if (globalThis.caches.default.clear) globalThis.caches.default.clear();
+let edgeFailCalls = 0;
+mock = async () => {
+  edgeFailCalls += 1;
+  const error = new Error('aborted');
+  error.name = 'AbortError';
+  throw error;
+};
+await call('/__status', {}, undefined, { fresh: false });
+__resetProbeCacheForTests();
+edgeRes = await call('/__status', {}, undefined, { fresh: false });
+ok(edgeFailCalls === 1, '失败的探测结果同样被共享');
+ok((await edgeRes.json()).cached === true && edgeRes.status === 503, '共享失败结果仍走 5 秒唤醒页');
+
+// Cache API 不可用（老运行时/单测缺全局）时必须静默降级，入口不能因此 500
+const savedCaches = globalThis.caches;
+delete globalThis.caches;
+__resetProbeCacheForTests();
+let noCacheCalls = 0;
+mock = async () => {
+  noCacheCalls += 1;
+  return reply('0.9.144');
+};
+edgeRes = await call('/', {}, undefined, { fresh: false });
+ok(edgeRes.status === 302 && noCacheCalls === 1, '没有 Cache API 时仍能正常 302');
+globalThis.caches = savedCaches;
+
 // 首页跳转与 /__status 共用同一条探测结果
 __resetProbeCacheForTests();
+if (globalThis.caches.default.clear) globalThis.caches.default.clear();
 let sharedCalls = 0;
 mock = async () => {
   sharedCalls += 1;
