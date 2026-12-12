@@ -11,7 +11,8 @@
 #   2) crontab 缺条目 → 重写（先删同名旧条目再追加，不堆叠）
 #   3) 守护进程不在或 pid 文件与实际进程不一致 → 调 ensure-watchdog.sh 恢复/修正
 #      （不依赖 uptime：2026-11-29 05:31–05:33 实测过「uptime 没变但进程与 crontab 被平台清掉」）
-#   4) last_pull.txt 超过 26 小时（或不存在）→ 立即补拉一次
+#   4) last_pull.txt 超过 26 小时（或不存在）→ 立即补拉一次；
+#      否则只要当天过了 14 点还没拉过，也补拉一次（v0.9.142，容器重建常把 13:00 的 cron 打掉）
 #   5) 任一步失败 → 写日志 + Bark 告警（6 小时限流，避免刷屏）
 #   6) 恢复演练超 90 天未记录 → 写 DRILL + Bark 提醒（7 天冷却），不算失败
 #
@@ -194,6 +195,16 @@ if [ "$STALE" = 1 ]; then
   else
     failed "补拉失败（详见 pull.log）"
   fi
+else
+  # v0.9.142：26 小时阈值之外的「当天漏拉」兜底。
+  # 容器重建频繁，13:00 的 cron 可能整天没跑；这里按本地日期判断，过 14 点还没拉就补一次。
+  # 只在 STALE=0 时检查，避免与上面的补拉重复；失败有 30 分钟冷却，不会每 2 分钟连跑。
+  CATCHUP_OUT=$(bash "$PROJECT/deploy/backup/daily-catchup.sh" 2>&1); CATCHUP_RC=$?
+  case "$CATCHUP_OUT" in
+    PULLED*) recovered "每日补拉完成（$TS → 新）" ;;
+    WOULD_PULL*) log "CATCHUP $CATCHUP_OUT" ;;
+    FAILED*) failed "每日补拉失败（详见 pull.log）" ;;
+  esac
 fi
 
 # ---------- 6) 恢复演练到期（季度提醒，不阻塞自检） ----------
