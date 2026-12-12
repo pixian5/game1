@@ -422,3 +422,5 @@ npm run release:deploy -- --go
 - [ ] `经验/` 已补本轮可复用经验。
 - [ ] 代码与文档均已推 `github` + `gitcode`。
 - [ ] 未完成项、阻塞项、已否决方案已写回本文或对应 `下一步待实现` 文档。
+
+- **2026-12-13 01:40 容器重建后守护恢复**：01:38 重建清掉 cron/crontab/watchdog/neon supervisor 配置，`selfheal.log` 停在 01:38:05；AGENTS 三条后 watchdog pid 1119、live-monitor standby 960/961、cron running + `pull-daily` 条目恢复，01:42 起每 2 分钟 `DONE ok`，13:00 备份拉取不再漏。详见 `docs/20261213-0140-容器重建后守护恢复-豆包.md`。
