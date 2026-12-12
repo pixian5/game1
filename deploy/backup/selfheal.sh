@@ -10,6 +10,7 @@
 #   1) cron 进程不在 → sudo -n service cron start
 #   2) crontab 缺条目 → 重写（先删同名旧条目再追加，不堆叠）
 #   3) 守护进程不在或 pid 文件与实际进程不一致 → 调 ensure-watchdog.sh 恢复/修正
+#      游戏侧 monitor/keepalive 守护不在 → 调 ensure-live-monitor.sh 恢复（v0.9.143）
 #      （不依赖 uptime：2026-11-29 05:31–05:33 实测过「uptime 没变但进程与 crontab 被平台清掉」）
 #   4) last_pull.txt 超过 26 小时（或不存在）→ 立即补拉一次；
 #      否则只要当天过了 14 点还没拉过，也补拉一次（v0.9.142，容器重建常把 13:00 的 cron 打掉）
@@ -133,6 +134,22 @@ elif [ "$FILE_PID" != "$REAL_PID" ]; then
   recovered "守护在跑但 pid 文件不一致（文件 ${FILE_PID:-空} → 实际 $REAL_PID），已修正"
 else
   logv "OK 守护在跑（pid $REAL_PID）"
+fi
+
+# ---------- 3b) 游戏监控/保活守护 ----------
+# 容器重建会把 /opt/gem/supervisord 下的配置一起清掉（2026-12-12 17:53 实测 monitor 与 selfheal 服务消失），
+# 结果是 Instabox keepalive 与 max-run 重置没人做，免费箱跑到 480 分钟会进 5–135 分钟冷却。
+# 备份自检比游戏 monitor 更容易被 shell 钩子触发，所以这里顺带把它拉回来（幂等，已在跑就跳过）。
+if pgrep -f 'ensure-live-monitor.sh --daemon' >/dev/null 2>&1; then
+  logv "OK 游戏监控守护在运行"
+else
+  log "MISS 游戏监控守护不在（supervisor 配置可能被重建清掉），尝试恢复"
+  bash "$PROJECT/scripts/ensure-live-monitor.sh" --quiet >/dev/null 2>&1 || true
+  if pgrep -f 'ensure-live-monitor.sh --daemon' >/dev/null 2>&1; then
+    recovered "游戏监控守护已恢复"
+  else
+    failed "游戏监控守护恢复失败"
+  fi
 fi
 
 # ---------- 4) 自检心跳（进程在但循环卡死也要能发现） ----------

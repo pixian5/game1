@@ -44,6 +44,15 @@ const NON_COOLDOWN_RETRY_SECONDS = 60;
 // run 剩余时间低于该值就 pause+resume；免费箱 maxRunMinutes 初始 120，
 // 取 20 分钟留出监控 5 分钟间隔和一次重试的余量。
 const RESET_MARGIN_MIN = clampInteger(process.env.KEEPALIVE_RESET_MARGIN_MIN, 20, 5, 60);
+
+// v0.9.143：maxRun 很大时 20 分钟窗口太窄。2026-12-12 实测 monitor 在 run 446m/480m 时被容器重建带走，
+// 只差 14 分钟才进入重置窗口，只能人工 --reset-now，否则进 5–135 分钟冷却。
+// 480 分钟档提前到剩 45 分钟（每 5 分钟一轮，有 9 次机会）；短档仍用 20 分钟，避免频繁 pause+resume。
+function resetMargin(maxRun) {
+  const n = Number(maxRun);
+  if (!Number.isFinite(n) || n <= 0) return RESET_MARGIN_MIN;
+  return n >= 360 ? Math.max(RESET_MARGIN_MIN, 45) : RESET_MARGIN_MIN;
+}
 const RUN_RESET_ENABLED = process.env.KEEPALIVE_RUN_RESET !== '0';
 const LOCK_FILE = `${STATE_FILE}.lock`;
 const LOCK_STALE_MS = 120000;
@@ -398,6 +407,9 @@ function selfTest() {
   eq('reset-near-480', shouldResetRun(infoAt(465, 480), nowMs, 20).reset, true);
   eq('no-reset-450', shouldResetRun(infoAt(450, 480), nowMs, 20).reset, false);
   eq('reset-unknown', shouldResetRun({ machine: {} }, nowMs, 20).reset, false);
+  eq('adaptive-margin-480', resetMargin(480), 45);
+  eq('adaptive-margin-240', resetMargin(240), RESET_MARGIN_MIN);
+  eq('adaptive-margin-unknown', resetMargin(undefined), RESET_MARGIN_MIN);
 
   const pass = asserts.every(Boolean);
   console.log(`KEEPALIVE TEST | result ${pass ? 'pass' : 'fail'} | cases ${asserts.length} | prod-touched n`);
@@ -436,7 +448,7 @@ try {
 try {
   const sandbox = await Sandbox.connect(BOX, { apiKey, resume: true });
   const before = await sandbox.getInfo();
-  const resetPlan = shouldResetRun(before, now * 1000, RESET_MARGIN_MIN);
+  const resetPlan = shouldResetRun(before, now * 1000, resetMargin(before?.machine?.maxRunMinutes));
   let resetMs = null;
   let after = before;
 
