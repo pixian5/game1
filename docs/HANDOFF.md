@@ -1,7 +1,7 @@
 # 交接文档（HANDOFF）
 
 - 更新时间：2026-12-14 01:12（北京时间）
-- 当前 HEAD：`1aab0a8`（0.9.152 测试修复；双远端一致）
+- 0.9.152 代码提交：`1aab0a8`；当前 HEAD 以 `git log -1` 为准（后续可能有文档提交）
 - 当前版本：**本地源码 v0.9.152（未发布）**；线上正式站与 Pages 仍 **v0.9.151**（2026-12-13 23:02 六处一致，run 286）；备份 `site-backup-before-v0.9.151-20261213225914.tgz` 12,137,868 B，Pages `d15a048` / `built_at 2026-12-13T17:04:29.210Z`；备份 `site-backup-before-v0.9.150-20261213210518.tgz` 11,998,153 B，Pages `30a3d8d` / `built_at 2026-12-13T13:04:15.385Z`；备份 `site-backup-before-v0.9.149-20261213200721.tgz` 11,859,075 B，Pages `36f1c2a` / `built_at 2026-12-13T12:06:39.460Z`；备份 `site-backup-before-v0.9.148-20261213151019.tgz` 11,719,238 B，Pages `25ccd7e` / `built_at 2026-12-13T07:09:28.113Z`。0.9.144 的 Worker 仍为线上版本（`24505 B`、`sha256:857131d5b5ee`、`statusCacheMs=2000`、`probeCacheScope=edge`）。**全量回归基线 0.9.151**（203 用例 / 202 passed / 1 skipped / 0 failed / 20.4 分钟）；账号/云存档最近一次 0.9.148 补跑 125 通过 / 0 失败 + 端到端 1 passed / 6.2s。
 - **2026-12-14 01:12 PWA SW 用例失效修复（0.9.152，未发布）**：唯一长期 skip 的 `public-sw.spec.js` 自 0.9.81 起已失效——仍断言 `./bundle.js`，而构建产物是内容哈希 `bundle.<sha8>.js`；本地 4187 又是开发版分文件脚本，所以从未真正执行。先用修好的断言对线上 0.9.151 只读验收：`/bundle.814c3e04.js`、controller=true、bundle 486,524 B、transfer=0、英文包 0 请求，11.4s 通过，证明产品正常、问题只在测试。修复：用例从页面实际 script src 取哈希 bundle 并按 `ignoreSearch` 匹配；`test_server.js` 支持 `TEST_ROOT=dist`；新增 `tools/public_sw_local.mjs` 与 `npm run test:public-sw`（自动 build、临时端口起 dist 静态服、跑完清理）；gate 新增第 7 步「PWA SW 缓存（dist 产物）」，默认档 **10 步→11 步**。实测 dist 0.9.152 `/bundle.b51e882d.js` 通过，`gate` 11 步全过（离线 137.6s、SW 8.0s）。按「别动生产」未部署 0.9.152，推送带 `[skip ci]`。详见 `docs/20261214-0112-PWA-SW用例失效修复与dist验收-豆包.md`。
 - **2026-12-13 22:49 层二停服与 WAL 安全修复（0.9.151）**：`stop()`/`start()` 增加退出码校验与 `serviceStopped` 状态；停服后 `cp/mv` 失败会自动 `start` 并等 health 30 秒，不再把生产留在停机。停服后若 `game.db-wal` 非 0，先 `PRAGMA wal_checkpoint(TRUNCATE)` 再复制基线，并重算 `baseMd5`；WAL=0 时不变。临时库验证 WAL 12,392 B→0、2 行保留；预检 18.7s PASS。真实 stop 路径仍待 02–03 正式演练。**23:02 已发布**：run 286 success，备份 12,137,868 B，UPLOAD 78/78，六处一致 0.9.151；上传 3m05s 未撞 suspend。详见 `docs/20261213-2249-层二停服与WAL安全修复-豆包.md`。
@@ -46,7 +46,7 @@
 | 功能提交 | `0d8c3da` | 层二 stop/start 退出码校验、停服未换库自动回拉、WAL checkpoint 与停服后重算 `baseMd5` |
 | 入口 Worker | **0.9.144 行为** | 24,505 B、`sha256:857131d5b5ee`；`statusCacheMs=2000`、`probeCacheScope=edge`；自 2026-12-12 20:35 起线上 |
 | Instabox DB 测试 | **125/0 + 1 passed** | 最近一次为 0.9.148 补跑（接口 125 通过、端到端 6.2s）；0.9.149~0.9.152 未改服务端 |
-| 最新文档提交 | `1aab0a8` | 新增 0.9.152 SW 用例修复报告并同步 README/HANDOFF/索引 |
+| 最新文档提交 | 以 `git log -1` 为准 | 新增 0.9.152 SW 用例修复报告并同步 README/HANDOFF/索引 |
 | 双远端 | 推送后 `git ls-remote` 复核 | GitHub 推送带 `[skip ci]` 防止自动发布；gitcode 正常 |
 
 发布链路状态：
