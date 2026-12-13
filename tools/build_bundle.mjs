@@ -82,6 +82,9 @@ function minifyJs(code, label){
     legalComments: 'none',
     charset: 'utf8',
     target: 'es2019',
+    // 重复对象键会让先写的译文被静默覆盖（0.9.152 构建有 6 条警告）。
+    // 0.9.153 清理干净后改为硬失败：以后新增重复键必须在源码里显式改名/去重。
+    logOverride: { 'duplicate-object-key': 'error' },
   });
   if(out.warnings && out.warnings.length){
     for(const w of out.warnings) console.warn(`[构建警告] ${label}: ${w.text}`);

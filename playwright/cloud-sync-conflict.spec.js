@@ -80,11 +80,11 @@ test.describe('云存档冲突可见化', () => {
     await page.locator('#lock-screen').click();
     await page.evaluate(() => openApp('settings'));
     await expect(page.locator('#account-root .acct-head')).toContainText('@' + username, { timeout: 15000 });
-    await page.locator('[data-acct-auto]').check();
-    await expect(page.locator('[data-acct-auto]')).toBeChecked();
 
     // 模拟“别的设备先上传过”：PUT 一律 409 save_conflict，带上云端 revision；
     // v0.9.120：冲突页会 GET 一次云端 4 槽做对比，这里给一份「只有手动槽 1、第 9 天」的云端存档。
+    // 注意：勾选自动同步会立刻发起一次真实上传。路由必须先装好并放行这一笔，
+    // 等它完成后再切到冲突桩；否则 retryNow() 会因「上传在飞」被串行化跳过（0.9.153 实测偶发）。
     const cloudSaves = {
       slot1: {
         v: 5, slot: 'slot1',
@@ -96,7 +96,7 @@ test.describe('云存档冲突可见化', () => {
       }
     };
     let putCount = 0;
-    let conflictOn = true;
+    let conflictOn = false;
     await page.route('**/api/saves', route => {
       const method = route.request().method();
       if(method === 'GET'){
@@ -124,6 +124,12 @@ test.describe('云存档冲突可见化', () => {
         })
       });
     });
+
+    await page.locator('[data-acct-auto]').check();
+    await expect(page.locator('[data-acct-auto]')).toBeChecked();
+    // 等勾选触发的真实上传落地，再开始制造冲突，避免 retryNow 撞上在飞的上传。
+    await expect(page.locator('#toast')).toContainText('已上传到云端', { timeout: 15000 });
+    conflictOn = true;
 
     await page.evaluate(() => window.AccountUI.retryNow());
 

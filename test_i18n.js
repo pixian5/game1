@@ -48,6 +48,20 @@ test('v0.9.12: 首页引用的译包都存在，i18n 目录里没有漏挂的译
   for(const file of enPacks) assert.ok(sw.includes('i18n/' + file), `sw.js 预缓存清单缺少 i18n/${file}`);
 });
 
+test('v0.9.153: 译包源码里没有重复键（重复会让先写的译文被静默覆盖）', ()=>{
+  for(const file of ['zh-CN.js', 'en-US.js']){
+    const src = fs.readFileSync(path.join(__dirname, 'i18n', file), 'utf8');
+    const keys = [...src.matchAll(/^\s*'([^']+)'\s*:/gm)].map(m => m[1]);
+    const seen = new Set();
+    const dup = [];
+    for(const key of keys){
+      if(seen.has(key)) dup.push(key);
+      seen.add(key);
+    }
+    assert.deepEqual(dup, [], `${file} 存在重复键：${dup.join('、')}`);
+  }
+});
+
 test('v0.9.12: 英文字典每条译文都是非空字符串', ()=>{
   const bad = Object.entries(EN).filter(([, v]) => typeof v !== 'string' || !v.trim());
   assert.deepEqual(bad.map(([k]) => k), [], '译文为空或不是字符串');
