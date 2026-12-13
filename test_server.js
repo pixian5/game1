@@ -2,7 +2,8 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
-const root = __dirname;
+// v0.9.152：支持 TEST_ROOT 指向 dist，让 PWA SW 用例能验收构建产物，而不是开发版分文件脚本。
+const root = process.env.TEST_ROOT ? path.resolve(__dirname, process.env.TEST_ROOT) : __dirname;
 const port = Number(process.env.TEST_PORT || 4187)  // v0.1.7: 4173 易与其他本机项目冲突;
 const version = fs.readFileSync(path.join(root, 'VERSION'), 'utf8').trim();
 const mime = {

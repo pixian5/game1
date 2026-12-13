@@ -1,9 +1,9 @@
 # 交接文档（HANDOFF）
 
-- 更新时间：2026-12-14 00:59（北京时间）
-- 当前 HEAD：`3f4322d`（0.9.151 文档提交；功能提交 `0d8c3da`）
-- 当前版本：**v0.9.151（2026-12-13 23:02 六处一致，run 286）**；备份 `site-backup-before-v0.9.151-20261213225914.tgz` 12,137,868 B，Pages `3f4322d` / `built_at 2026-12-13T15:08:05.362Z`；备份 `site-backup-before-v0.9.150-20261213210518.tgz` 11,998,153 B，Pages `30a3d8d` / `built_at 2026-12-13T13:04:15.385Z`；备份 `site-backup-before-v0.9.149-20261213200721.tgz` 11,859,075 B，Pages `36f1c2a` / `built_at 2026-12-13T12:06:39.460Z`；备份 `site-backup-before-v0.9.148-20261213151019.tgz` 11,719,238 B，Pages `25ccd7e` / `built_at 2026-12-13T07:09:28.113Z`。0.9.144 的 Worker 仍为线上版本（`24505 B`、`sha256:857131d5b5ee`、`statusCacheMs=2000`、`probeCacheScope=edge`）。**全量回归基线 0.9.151**（203 用例 / 202 passed / 1 skipped / 0 failed / 20.4 分钟，2026-12-14 00:32 补跑；gate 10 步全过，离线 137.2s）；账号/云存档最近一次 0.9.148 补跑 125 通过 / 0 失败 + 端到端 1 passed / 6.2s。
-- **2026-12-14 00:32 0.9.151 全量回归补基线（未改源码）**：0.9.149～0.9.151 只改层二演练工具和版本串，最近全量基线仍停在 0.9.148，正式层二前补跑三浏览器。结果 **203 用例 / 202 passed / 1 skipped / 0 failed / 20.4 分钟**（chromium 96、firefox 53、webkit 53）；唯一 skip 为 `public-sw.spec.js` 未设 `PUBLIC_BASE`。`gate` 10 步全过（离线 137.2s、lint 10.8s、结局 44.9s、翻译 4.1s、安全 5.9s、PWA 6.8s、英文残留 20.2s、性能 28.3s/8.6s/8.1s），退出码 0。比 0.9.148 的 16.8 分钟慢 3.6 分钟，属容器负载差异。全程本地 4187，未停服、未碰生产库。详见 `docs/20261214-0059-全量回归0.9.151-豆包.md`。
+- 更新时间：2026-12-14 01:12（北京时间）
+- 当前 HEAD：`d15a048`（本轮改动未提交；提交后以 `git log -1` 为准）
+- 当前版本：**本地源码 v0.9.152（未发布）**；线上正式站与 Pages 仍 **v0.9.151**（2026-12-13 23:02 六处一致，run 286）；备份 `site-backup-before-v0.9.151-20261213225914.tgz` 12,137,868 B，Pages `3f4322d` / `built_at 2026-12-13T15:08:05.362Z`；备份 `site-backup-before-v0.9.150-20261213210518.tgz` 11,998,153 B，Pages `30a3d8d` / `built_at 2026-12-13T13:04:15.385Z`；备份 `site-backup-before-v0.9.149-20261213200721.tgz` 11,859,075 B，Pages `36f1c2a` / `built_at 2026-12-13T12:06:39.460Z`；备份 `site-backup-before-v0.9.148-20261213151019.tgz` 11,719,238 B，Pages `25ccd7e` / `built_at 2026-12-13T07:09:28.113Z`。0.9.144 的 Worker 仍为线上版本（`24505 B`、`sha256:857131d5b5ee`、`statusCacheMs=2000`、`probeCacheScope=edge`）。**全量回归基线 0.9.151**（203 用例 / 202 passed / 1 skipped / 0 failed / 20.4 分钟）；账号/云存档最近一次 0.9.148 补跑 125 通过 / 0 失败 + 端到端 1 passed / 6.2s。
+- **2026-12-14 01:12 PWA SW 用例失效修复（0.9.152，未发布）**：唯一长期 skip 的 `public-sw.spec.js` 自 0.9.81 起已失效——仍断言 `./bundle.js`，而构建产物是内容哈希 `bundle.<sha8>.js`；本地 4187 又是开发版分文件脚本，所以从未真正执行。先用修好的断言对线上 0.9.151 只读验收：`/bundle.814c3e04.js`、controller=true、bundle 486,524 B、transfer=0、英文包 0 请求，11.4s 通过，证明产品正常、问题只在测试。修复：用例从页面实际 script src 取哈希 bundle 并按 `ignoreSearch` 匹配；`test_server.js` 支持 `TEST_ROOT=dist`；新增 `tools/public_sw_local.mjs` 与 `npm run test:public-sw`（自动 build、临时端口起 dist 静态服、跑完清理）；gate 新增第 7 步「PWA SW 缓存（dist 产物）」，默认档 **10 步→11 步**。实测 dist 0.9.152 `/bundle.b51e882d.js` 通过，`gate` 11 步全过（离线 137.6s、SW 8.0s）。按「别动生产」未部署 0.9.152，推送带 `[skip ci]`。详见 `docs/20261214-0112-PWA-SW用例失效修复与dist验收-豆包.md`。
 - **2026-12-13 22:49 层二停服与 WAL 安全修复（0.9.151）**：`stop()`/`start()` 增加退出码校验与 `serviceStopped` 状态；停服后 `cp/mv` 失败会自动 `start` 并等 health 30 秒，不再把生产留在停机。停服后若 `game.db-wal` 非 0，先 `PRAGMA wal_checkpoint(TRUNCATE)` 再复制基线，并重算 `baseMd5`；WAL=0 时不变。临时库验证 WAL 12,392 B→0、2 行保留；预检 18.7s PASS。真实 stop 路径仍待 02–03 正式演练。**23:02 已发布**：run 286 success，备份 12,137,868 B，UPLOAD 78/78，六处一致 0.9.151；上传 3m05s 未撞 suspend。详见 `docs/20261213-2249-层二停服与WAL安全修复-豆包.md`。
 - **2026-12-13 20:56 层二预检补齐环境盲区（0.9.150）**：预检新增 AGE_KEY 存在、unit `FragmentPath`+`CanStop=yes`、站点与 data 可写、`/data` ≥64 MiB、无 `.cutover*`、历史 pre-drill 计数；仍不停服、不写沙箱。实测 16.3s PASS（md5 与 11-30 基线一致、快照 61,640 B / 9.4h 前、可用 8,947 MiB）。正式演练仍需窗口与授权；未决风险是停服后 WAL 非空时，现有换库逻辑可能丢未 checkpoint 数据。**21:09 已发布**：run 284 success，备份 11,998,153 B，UPLOAD 78/78，六处一致 0.9.150；上传 3m33s 未撞 suspend。详见 `docs/20261213-2056-层二预检补齐环境盲区-豆包.md`。
 - **2026-12-13 19:57 层二演练只读预检（0.9.149）**：新增 `npm run drill:preflight`（`tools/drill_cutover.mjs --preflight`），只读校验生产 md5、`/api/health`、`systemctl --user is-active`，再取最新 `.db.age` 下载解密、`integrity_check` 与 users/saves 计数；不写沙箱、不停服、不换库，明文临时文件 `finally` 删除。实测 13.6s PASS：md5 `a017fe06…` 与 11-30 层二基线一致，快照 61,640 B / 8.4h 前 / users=0 saves=0；无 `.cutover*` 残留、无新增 `pre-drill`。正式演练仍需 UTC 18–19（北京 02–03）窗口和授权，命令 `npm run drill:cutover -- --yes`。**20:11 已发布**：run 282 success，UPLOAD 78/78，六处一致 0.9.149；上传 3m32s 未撞 suspend。详见 `docs/20261213-1957-层二演练只读预检模式-豆包.md`。
@@ -27,7 +27,7 @@
 7. `docs/20261211-1616-箱子外入口go-豆包.md`（0.9.130：go.sbbz.tech 入口、Worker 部署与验证）。
 8. `docs/20261211-1424-instabox-run重置-豆包.md`（0.9.129：max-run 冷却根因、pause/resume 实测与重置策略）。
 9. `docs/20261211-1019-云端保活工作流-豆包.md`（0.9.128 云端保活，含 409 现场；根因结论已被 0.9.129 更正）。
-10. `docs/20261214-0059-全量回归0.9.151-豆包.md`（最新回归基线 202 passed / 20.4m）；上一份 `docs/20261213-1748-全量回归与账号测试0.9.148-豆包.md`（202 passed / 16.8m）。
+10. `docs/20261214-0112-PWA-SW用例失效修复与dist验收-豆包.md`（0.9.152：唯一 skip 用例为何失效、dist 验收命令、gate 11 步）；上一份 `docs/20261214-0059-全量回归0.9.151-豆包.md`（最新回归基线 202 passed / 20.4m）。
 11. `docs/20261211-0414-矮屏主屏紧凑布局-豆包.md`（0.9.127 的实现与几何数据）。
 12. `docs/20261211-2209-当前开发进度-豆包.md`、`docs/20261211-2209-下一步待实现-豆包.md`（22:09 快照）；上一份 21:12 快照。
 13. `经验/05-测试与验证.md`、`经验/06-部署与运维.md`、`经验/09-监控运维速查.md`。
@@ -35,19 +35,19 @@
 
 ## 1. 当前版本与线上状态
 
-2026-12-14 00:59 现场状态（0.9.151 已发布并六处一致）：
+2026-12-14 01:12 现场状态（本地 0.9.152 未发布，线上仍 0.9.151）：
 
 | 位置 | 版本/状态 | 说明 |
 |---|---|---|
-| 本地源码 | **0.9.151** | `VERSION`、`package.json`、`package-lock.json`、`index.html`、`sw.js` 已同步；本轮全量回归 202 passed / 1 skipped / 20.4m，gate 10 步（离线 137.2s）全过 |
+| 本地源码 | **0.9.152** | `VERSION`、`package.json`、`package-lock.json`、`index.html`、`sw.js` 已同步；gate 11 步（离线 137.6s、SW 8.0s）全过；**未发布** |
 | 正式站 Instabox | **0.9.151** | 2026-12-13 23:02 六处核对；run 286 success；health `0.9.151 / database ok` |
 | GitHub Pages 预览 | **0.9.151** | `health.json` 0.9.151 / commit `3f4322d` / built_at `2026-12-13T15:08:05.362Z` |
-| Service Worker | `neon-heart-v0.9.151` | Instabox 与 Pages 的 `sw.js` 已一致 |
+| Service Worker | 本地 `neon-heart-v0.9.152`，线上 `neon-heart-v0.9.151` | 0.9.152 未发布，线上仍是 0.9.151 |
 | 功能提交 | `0d8c3da` | 层二 stop/start 退出码校验、停服未换库自动回拉、WAL checkpoint 与停服后重算 `baseMd5` |
 | 入口 Worker | **0.9.144 行为** | 24,505 B、`sha256:857131d5b5ee`；`statusCacheMs=2000`、`probeCacheScope=edge`；自 2026-12-12 20:35 起线上 |
-| Instabox DB 测试 | **125/0 + 1 passed** | 最近一次为 0.9.148 补跑（接口 125 通过、端到端 6.2s）；0.9.149~0.9.151 只改演练工具，服务端未变 |
-| 最新文档提交 | 本轮 docs（提交后以 `git log -1` 为准） | 新增 0.9.151 全量回归报告并同步 README/HANDOFF/索引 |
-| 双远端 | 推送后 `git ls-remote` 复核 | 本轮只改文档，不升版本 |
+| Instabox DB 测试 | **125/0 + 1 passed** | 最近一次为 0.9.148 补跑（接口 125 通过、端到端 6.2s）；0.9.149~0.9.152 未改服务端 |
+| 最新文档提交 | 本轮 docs（提交后以 `git log -1` 为准） | 新增 0.9.152 SW 用例修复报告并同步 README/HANDOFF/索引 |
+| 双远端 | 推送后 `git ls-remote` 复核 | GitHub 推送带 `[skip ci]` 防止自动发布；gitcode 正常 |
 
 发布链路状态：
 

@@ -82,6 +82,8 @@ if(MODE !== 'hook'){
   npm('翻译缺口', 'check:i18n');
   npm('安全检查（存档注入 / 跨站脚本 / 恶意图片）', 'check:security');
   npm('离线可用性（PWA）', 'check:pwa');
+  // v0.9.152：全量回归跑开发版 index.html，没有哈希 bundle；这里单独 build dist 并验收真实 SW。
+  npm('PWA SW 缓存（dist 产物）', 'test:public-sw');
   // v0.9.12：在真实浏览器里看英文模式下各应用首层界面还剩多少中文（带对照自检，扫描失效会报错而不是报零）
   npm('英文模式中文残留实测（全部应用首层界面）', 'check:i18n-leak');
   // v0.9.55：三条产品性能硬门。任一红都让总闸失败；只跑 dist 产物，不用源码测试服务器。
