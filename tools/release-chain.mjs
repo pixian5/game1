@@ -133,7 +133,7 @@ function compareVersion(a, b) {
 
 // 发布链重试只处理“可恢复的瞬时错误”，例如 Instabox API 抖动、连接超时、502/503/504、限流。
 // 鉴权失败、版本漂移、参数错误等确定性错误不重试；exitCode=3 表示回滚也失败，必须人工介入，绝不重试。
-const RETRYABLE_RELEASE_ERROR = /fetch failed|network_error|UND_ERR_|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|socket hang up|connect timeout|request_timeout|timed out|timeout|\b502\b|\b503\b|\b504\b|\b429\b|rate limit|machine_cooldown|temporarily unavailable/i;
+const RETRYABLE_RELEASE_ERROR = /fetch failed|network_error|UND_ERR_|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|socket hang up|connect timeout|request_timeout|timed out|timeout|\b502\b|\b503\b|\b504\b|\b429\b|rate limit|machine_cooldown|temporarily unavailable|active suspend operation|machine is suspended|suspend operation/i;
 
 function formatReleaseError(error) {
   const message = error?.message || String(error || 'unknown error');

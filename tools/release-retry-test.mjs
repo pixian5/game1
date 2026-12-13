@@ -162,9 +162,10 @@ async function run() {
   // 7) 分类函数本身的边界。
   assert.equal(isRetryableReleaseError(transientError()), true);
   assert.equal(isRetryableReleaseError(Object.assign(new Error('HTTP 503'), {})), true);
+  assert.equal(isRetryableReleaseError(Object.assign(new Error('machine has an active suspend operation'), {})), true);
   assert.equal(isRetryableReleaseError(Object.assign(new Error('invalid API key'), {})), false);
   assert.equal(isRetryableReleaseError(Object.assign(transientError(), { exitCode: 3 })), false);
-  console.log('RELEASE RETRY TEST | classifier | 502/503 y | auth n | exit-3 n');
+  console.log('RELEASE RETRY TEST | classifier | 502/503/suspend y | auth n | exit-3 n');
 
   console.log('RELEASE RETRY TEST | result pass | cases 7 | prod-touched n');
 }
