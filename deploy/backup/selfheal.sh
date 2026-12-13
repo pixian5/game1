@@ -47,7 +47,11 @@ if [ -f "$LOG" ] && [ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt 204800 ];
   mv -f "$LOG" "$LOG.1"
 fi
 
-log(){ echo "$(date '+%Y-%m-%d %H:%M:%S %z') $*" >> "$LOG"; }
+# v0.9.147：容器重建后多个容器会同时写同一份 selfheal.log，
+# 只看到 "DONE ok" 无法判断是本机还是 lease owner 写的；日志统一带短主机名。
+HOST_TAG=$(hostname -s 2>/dev/null | sed 's/-sandbox$//' | awk -F- '{print $NF}' || true)
+[ -n "${HOST_TAG:-}" ] || HOST_TAG=unknown
+log(){ echo "$(date '+%Y-%m-%d %H:%M:%S %z') [$HOST_TAG] $*" >> "$LOG"; }
 # 守护每 120 秒跑一轮，全 OK 时只落一行汇总，避免日志被噪声灌满
 logv(){ [ "$QUIET" = 1 ] || log "$@"; }
 say(){ [ "$QUIET" = 1 ] || echo "$*"; }
