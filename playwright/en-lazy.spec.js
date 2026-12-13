@@ -102,8 +102,14 @@ test.describe('英文译包懒加载与英文全流程（dist）', () => {
     await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
     await page.waitForFunction(() => window.I18N.getLang() === 'en-US', null, { timeout: 15000 });
     await page.evaluate(() => window.showScreen('home'));
+    // v0.9.146：主屏 active 后再点 App；saves 是懒加载 chunk，等它真正 active 再点读档。
+    // 旧写法在 203 条全量套件里偶发「按钮存在但不可见」90 秒超时（单跑 14 秒通过）。
+    await expect(page.locator('#home-screen')).toHaveClass(/active/, { timeout: 10000 });
     await page.locator('#app-grid [data-app="saves"]').click();
-    await page.locator('[data-save-action="load"][data-slot="slot1"]').click();
+    await expect(page.locator('#saves-app')).toHaveClass(/active/, { timeout: 15000 });
+    const loadBtn = page.locator('[data-save-action="load"][data-slot="slot1"]');
+    await expect(loadBtn).toBeVisible({ timeout: 15000 });
+    await loadBtn.click();
     await waitForStableEnding(page);
     await expect(page.locator('#ending-screen')).toHaveClass(/active/, { timeout: 10000 });
     expect(await page.evaluate(() => window.__neonTest.engine.state.lastEndingId)).toBe('shenyan_good');

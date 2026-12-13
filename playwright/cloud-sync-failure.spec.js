@@ -84,11 +84,9 @@ test.describe('云存档自动同步失败可见化', () => {
     await page.evaluate(() => openApp('settings'));
     await expect(page.locator('#account-root .acct-head')).toContainText('@' + username, { timeout: 15000 });
 
-    // 打开自动同步（同时验证这次改动没把开关弄坏）
-    await page.locator('[data-acct-auto]').check();
-    await expect(page.locator('[data-acct-auto]')).toBeChecked();
-
-    // 让上传失败：503 + internal_error（真实里也可能是冷却 409 或断网）
+    // v0.9.146：先装好 503 失败桩，再打开自动同步。
+    // 旧顺序会先触发一次真实上传成功，toast 显示“已上传到云端”，随后失败断言读到的是这条成功提示；
+    // 全量套件在 firefox 上偶发复现，单跑又正常（时序不同）。先装桩可消除这条竞态。
     let failUploads = true;
     await page.route('**/api/saves', route => {
       if(route.request().method() !== 'PUT') return route.continue();
@@ -100,6 +98,11 @@ test.describe('云存档自动同步失败可见化', () => {
       });
     });
 
+    // 打开自动同步（同时验证这次改动没把开关弄坏）；首个上传就会撞上 503
+    await page.locator('[data-acct-auto]').check();
+    await expect(page.locator('[data-acct-auto]')).toBeChecked();
+
+    // 再显式重试一次，确保「立即重试」路径也走失败态
     await page.evaluate(() => window.AccountUI.retryNow());
 
     // 1) 当次就能看见：toast + 设置图标角标 + 设置页失败块
@@ -148,9 +151,7 @@ test.describe('云存档自动同步失败可见化', () => {
     await page.locator('#lock-screen').click();
     await page.evaluate(() => openApp('settings'));
     await expect(page.locator('#account-root .acct-head')).toContainText('@' + username, { timeout: 15000 });
-    await page.locator('[data-acct-auto]').check();
-    await expect(page.locator('[data-acct-auto]')).toBeChecked();
-
+    // v0.9.146：先装 503 桩，勾选自动同步时首个上传即失败（tries=1），避免先成功一次。
     let failUploads = true;
     await page.route('**/api/saves', route => {
       if(route.request().method() !== 'PUT') return route.continue();
@@ -161,8 +162,8 @@ test.describe('云存档自动同步失败可见化', () => {
         body: JSON.stringify({ error: { code: 'internal_error' } })
       });
     });
-
-    await page.evaluate(() => window.AccountUI.retryNow());
+    await page.locator('[data-acct-auto]').check();
+    await expect(page.locator('[data-acct-auto]')).toBeChecked();
     await expect(page.locator('#acct-sync-fail')).toBeVisible({ timeout: 8000 });
 
     // 1) 失败记录落盘（按用户名分键）
@@ -216,8 +217,7 @@ test.describe('云存档自动同步失败可见化', () => {
     await page.locator('#lock-screen').click();
     await page.evaluate(() => openApp('settings'));
     await expect(page.locator('#account-root .acct-head')).toContainText('@' + username, { timeout: 15000 });
-    await page.locator('[data-acct-auto]').check();
-
+    // v0.9.146：先装 503 桩再勾选自动同步，首个上传就失败，不依赖后续 retryNow 的时序。
     let failUploads = true;
     await page.route('**/api/saves', route => {
       if(route.request().method() !== 'PUT') return route.continue();
@@ -228,6 +228,7 @@ test.describe('云存档自动同步失败可见化', () => {
         body: JSON.stringify({ error: { code: 'internal_error' } })
       });
     });
+    await page.locator('[data-acct-auto]').check();
     await page.evaluate(() => window.AccountUI.retryNow());
     await expect(page.locator('#acct-sync-fail')).toBeVisible({ timeout: 8000 });
 
