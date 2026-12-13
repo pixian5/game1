@@ -14,7 +14,7 @@
 //
 // 用法：npm run drill:cutover                 （默认等 3 秒缓冲，避免误触）
 //       npm run drill:cutover -- --yes        跳过确认缓冲
-//       npm run drill:cutover -- --preflight  只读预检：基线/服务/最新快照解密与 integrity，不停服、不写沙箱
+//       npm run drill:cutover -- --preflight  只读预检：基线/服务/unit/可写/磁盘/残留/最新快照解密与 integrity，不停服、不写沙箱
 // 退出码：0 通过 / 2 演练失败但已回滚（预检失败也是 2） / 3 回滚未完成（人工介入）
 //
 // 注意：正式演练会真实停服两段，每段约 1–3 秒；外网在切换瞬间可能返回平台占位页，属正常（隧道重连 10–20 秒）。
@@ -37,6 +37,10 @@ try {
 const BOX = process.env.INSTABOX_BOX || 'm_agqxoy6u363jxgfufg2onqxbm4';
 const AGE_BIN = process.env.AGE_BIN || (existsSync('/home/user/bin/age') ? '/home/user/bin/age' : '/usr/local/bin/age');
 const AGE_KEY = process.env.AGE_KEY || path.join(os.homedir(), 'neon-backup/backup-key.txt');
+if (!existsSync(AGE_KEY)) {
+  console.error(`[cutover] age 私钥不存在：${AGE_KEY}（可用 AGE_KEY 指定）`);
+  process.exit(2);
+}
 const SITE = '/data/neon-heart';
 const PORT = process.env.NH_PROD_PORT || '8081';
 const t0 = Date.now();
@@ -116,6 +120,25 @@ try {
   const active = await run('systemctl --user is-active neon-heart.service');
   must(active.code === 0 && active.out === 'active', `演练前服务不是 active：${active.out || active.code}`);
   log(`基线 md5=${baseMd5}  health=ok  service=active`);
+
+  // 1b) 演练环境预检：这些条件不满足时，正式流程会在文件操作或停服阶段才失败。
+  const fragment = await run('systemctl --user show neon-heart.service -p FragmentPath --value');
+  must(fragment.code === 0 && fragment.out, `服务 unit 没有 FragmentPath：${fragment.out || fragment.code}`);
+  const unitFile = await run(`test -f ${fragment.out}`);
+  must(unitFile.code === 0, `服务 unit 文件不存在：${fragment.out}`);
+  const canStop = await run('systemctl --user show neon-heart.service -p CanStop --value');
+  must(canStop.code === 0 && canStop.out === 'yes', `服务不可停止（CanStop=${canStop.out || canStop.code}）`);
+  const writable = await run(`test -w ${SITE} && test -w ${SITE}/data && echo ok`);
+  must(writable.code === 0 && writable.out === 'ok', `站点或 data 目录不可写：${writable.out || writable.code}`);
+  const df = await run(`df -Pk ${SITE}/data | tail -1`);
+  must(df.code === 0 && df.out, `读取 /data 可用空间失败：${df.out || df.code}`);
+  const availKb = Number(df.out.trim().split(/\s+/)[3]);
+  must(Number.isFinite(availKb) && availKb >= 65536, `/data 可用空间不足 64 MiB：${availKb} KB`);
+  const leftover = await run(`find ${SITE}/data -maxdepth 1 -name '.cutover*' -print`);
+  must(leftover.code === 0 && !leftover.out, `发现上次失败残留的 .cutover 文件：${leftover.out}`);
+  const preDrills = await run(`ls -1 ${SITE}/data/game.db.pre-drill-* 2>/dev/null | wc -l`);
+  const preDrillCount = Number(preDrills.out.trim() || 0);
+  log(`环境 OK | unit=${fragment.out} | CanStop=yes | data 可写 | 可用 ${(availKb / 1024).toFixed(0)} MiB | 历史 pre-drill ${preDrillCount} 份`);
 
   // 2) 最新快照 → 本机解密
   const ls = await run(`ls -1t ${SITE}/data/backups/*.db.age 2>/dev/null | head -1`);
