@@ -3,14 +3,14 @@
 //
 // 层一（npm run drill:restore）验证的是「快照能写、能读回」，全程在隔离目录，不停服。
 // 层二验证的是**真实生产库**能不能被一份历史密文快照顶上去、再原样退回来：
-//   1) 记基线：线上 game.db 的 md5 + 服务 active + health 200
+//   1) 记基线：线上 game.db 的 md5 + 服务 active + health 200；停服后若 WAL 非 0 先 checkpoint(TRUNCATE) 再重算基线
 //   2) 取最新 .db.age 下载到本机，用私钥解密，integrity_check + 计数（明文只写 600 临时文件）
 //   3) 明文经 base64 传到沙箱，解出 .cutover.db
 //   4) 【停服】原库留档 game.db.pre-drill-<ts> → 换上新库 → 起服务 → 等 health 200
 //   5) 【停服】删掉新库 → 原库挪回 → 起服务 → 等 health 200
 //   6) 验收：回滚后 md5 必须与基线**逐字一致**（不是「能启动就行」）
 //
-// 任何一步抛错，finally 里强制走第 5 步回滚；回滚也失败则以退出码 3 报「需要人工介入」。
+// 任何一步抛错，catch 里强制走第 5 步回滚；若只是停服但未换库，则自动 start 回拉；回滚/回拉失败以退出码 3 报「需要人工介入」。
 //
 // 用法：npm run drill:cutover                 （默认等 3 秒缓冲，避免误触）
 //       npm run drill:cutover -- --yes        跳过确认缓冲
@@ -83,8 +83,32 @@ async function healthOk(waitMs = 30000) {
   }
   return null;
 }
-async function stop() { await run('systemctl --user stop neon-heart.service'); }
-async function start() { await run('systemctl --user start neon-heart.service'); }
+let serviceStopped = false;
+async function stop() {
+  // 先标记“可能已停”：即使 systemctl 调用超时/报错，异常兜底也要尝试 start，
+  // 避免停服后 cp 失败把生产服务留在停止状态（旧逻辑只看 swapped，会漏这一段）。
+  serviceStopped = true;
+  const r = await run('systemctl --user stop neon-heart.service');
+  must(r.code === 0, `停服失败：${r.out || r.code}`);
+}
+async function start() {
+  const r = await run('systemctl --user start neon-heart.service');
+  must(r.code === 0, `起服失败：${r.out || r.code}`);
+  serviceStopped = false;
+}
+async function checkpointWal() {
+  // 停服后若 WAL 非空，先把已提交事务 checkpoint 进主库，再复制基线。
+  // 否则「只 cp game.db 再 rm wal」会丢掉 WAL 里尚未合并的数据。
+  const st = await run(`stat -c '%s' ${SITE}/data/game.db-wal 2>/dev/null || echo 0`);
+  const bytes = Number(st.out.trim() || 0);
+  if (!bytes) { log('WAL 0 字节，无需 checkpoint'); return 0; }
+  const ck = await run(`cd ${SITE} && node --no-warnings -e "const{DatabaseSync}=require('node:sqlite');const d=new DatabaseSync('data/game.db');d.exec('PRAGMA wal_checkpoint(TRUNCATE)');d.close()"`);
+  must(ck.code === 0, `WAL checkpoint 失败：${ck.out}`);
+  const after = await run(`stat -c '%s' ${SITE}/data/game.db-wal 2>/dev/null || echo 0`);
+  must(Number(after.out.trim() || 0) === 0, `WAL checkpoint 后仍非空：${after.out} B`);
+  log(`WAL ${bytes} B 已 checkpoint(TRUNCATE)`);
+  return bytes;
+}
 
 let plainPath = '';
 let backupName = '';
@@ -114,7 +138,7 @@ try {
   }
 
   // 1) 基线
-  const baseMd5 = await md5();
+  let baseMd5 = await md5();
   const h0 = await healthOk(10000);
   must(h0, '演练前线上 health 不正常，先查故障再演练');
   const active = await run('systemctl --user is-active neon-heart.service');
@@ -194,6 +218,10 @@ try {
   preDrill = `data/game.db.pre-drill-${ts}`;
   const tSwitch = Date.now();
   await stop();
+  const beforeStopMd5 = baseMd5;
+  await checkpointWal();
+  baseMd5 = await md5();
+  if (baseMd5 !== beforeStopMd5) log(`停服 checkpoint 后基线 md5 更新：${beforeStopMd5} → ${baseMd5}`);
   const cp = await run(`cd ${SITE} && cp -p data/game.db ${preDrill} && rm -f data/game.db-wal data/game.db-shm && mv data/.cutover.db data/game.db && chmod 600 data/game.db && ls -l ${preDrill}`);
   must(cp.code === 0, '切换时文件操作失败：' + cp.out);
   swapped = true;
@@ -236,6 +264,18 @@ try {
       process.exitCode = 2;
     } catch (e2) {
       console.error('[cutover] ✗✗ 回滚失败，需要人工介入：' + (e2 && e2.message ? e2.message : e2));
+      process.exitCode = 3;
+    }
+  } else if (serviceStopped) {
+    // 已停服但还没走到换库（例如 checkpoint、cp 或 mv 失败）：必须把服务拉回来。
+    try {
+      await start();
+      const h = await healthOk(30000);
+      must(h, '失败兜底起服后 health 不正常');
+      console.error('[cutover] 已恢复服务（未换库，线上基线未动）');
+      process.exitCode = 2;
+    } catch (e2) {
+      console.error('[cutover] ✗✗ 服务未恢复，需要人工介入：' + (e2 && e2.message ? e2.message : e2));
       process.exitCode = 3;
     }
   } else {
