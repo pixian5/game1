@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.148**（0.9.137 于 2026-12-12 02:53 六处一致；0.9.138 未上线并已回退；0.9.139 已于 05:26 发布；**0.9.140 已于 07:18 发布**；**0.9.141 已于 09:24 发布**，线上以 `/VERSION` 为准；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.149**（0.9.137 于 2026-12-12 02:53 六处一致；0.9.138 未上线并已回退；0.9.139 已于 05:26 发布；**0.9.140 已于 07:18 发布**；**0.9.141 已于 09:24 发布**，线上以 `/VERSION` 为准；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2026-12-13 19:57 层二演练只读预检（v0.9.149）**：层二生产切换演练自 11-30 后一直未跑，原 `drill:cutover` 只有真实停服模式，密钥/快照/服务问题要等停服后才暴露。新增 `--preflight`（`npm run drill:preflight`）：校验生产 md5、`/api/health`、`systemctl --user is-active`，再取最新 `.db.age` 下载解密、`integrity_check` 与 users/saves 计数；**不写沙箱、不停服、不换库**，明文临时文件在 `finally` 删除。实测 **13.6 秒 PASS**：md5 `a017fe06…` 与 11-30 层二基线逐字相同，快照 61,640 B / 8.4 小时前 / users=0 saves=0；预检后无 `.cutover*` 残留、无新增 `pre-drill` 备份，服务仍 active。详见 [层二演练只读预检](docs/20261213-1957-层二演练只读预检模式-豆包.md)、[当前开发进度](docs/20261213-1957-当前开发进度-豆包.md)、[下一步待实现](docs/20261213-1957-下一步待实现-豆包.md)。
 
 **2026-12-13 15:10 发布重试识别 suspend + selfheal 主机日志（v0.9.148，已发布）**：0.9.147 的 release run **278** 在「自动发布正式站」被 `machine has an active suspend operation` 打断——备份包已生成（11,590,963 B），但上传撞上 keepalive 的 pause+resume 窗口，`release-chain.mjs` 不识别该错误，第二次尝试直接终止；0.9.147 只上了 Pages，正式站留在 0.9.146。0.9.148 把 `active suspend operation` / `machine is suspended` / `suspend operation` 加入 `RETRYABLE_RELEASE_ERROR`，沿用 5 次指数退避（5/10/20/30 秒，约 65 秒）；`release-retry-test` 增加断言，7 组全过。另把 `selfheal.sh` 日志加短主机标识（如 `[dcf3ruo5loq1049av1bg]`），解决跨容器 `DONE ok` 无法判断本机是否恢复；14:41 重建实测 `.profile` 钩子约 18 秒自动恢复 cron/watchdog/monitor（pid 741）。`gate` 10 步全过（离线 139.8 秒）。**15:10 已发布**：提交 `25ccd7e`，run `279` success，UPLOAD 78/78 sha256 匹配，备份 `site-backup-before-v0.9.148-20261213151019.tgz`（11,719,238 B），六处一致 0.9.148（Pages `25ccd7e` / built_at `2026-12-13T07:09:28.113Z`）；0.9.147 未上线。**17:48 补跑 0.9.148 验证**：账号接口 **125 通过 / 0 失败**、端到端 **1 passed / 6.2s**；三浏览器全量 **203 用例 / 202 passed / 1 skipped / 0 failed / 16.8 分钟**（chromium 96、firefox 53、webkit 53），新基线 0.9.148。详见 [发布重试与主机日志](docs/20261213-1510-发布重试识别suspend与主机日志-豆包.md)、[全量回归与账号测试](docs/20261213-1748-全量回归与账号测试0.9.148-豆包.md)、[当前开发进度](docs/20261213-1510-当前开发进度-豆包.md)、[下一步待实现](docs/20261213-1510-下一步待实现-豆包.md)。
 

@@ -12,11 +12,13 @@
 //
 // 任何一步抛错，finally 里强制走第 5 步回滚；回滚也失败则以退出码 3 报「需要人工介入」。
 //
-// 用法：npm run drill:cutover            （默认等 3 秒缓冲，避免误触）
-//       npm run drill:cutover -- --yes   跳过确认缓冲
-// 退出码：0 通过 / 2 演练失败但已回滚 / 3 回滚未完成（人工介入）
+// 用法：npm run drill:cutover                 （默认等 3 秒缓冲，避免误触）
+//       npm run drill:cutover -- --yes        跳过确认缓冲
+//       npm run drill:cutover -- --preflight  只读预检：基线/服务/最新快照解密与 integrity，不停服、不写沙箱
+// 退出码：0 通过 / 2 演练失败但已回滚（预检失败也是 2） / 3 回滚未完成（人工介入）
 //
-// 注意：会真实停服两段，每段约 1–3 秒；外网在切换瞬间可能返回平台占位页，属正常（隧道重连 10–20 秒）。
+// 注意：正式演练会真实停服两段，每段约 1–3 秒；外网在切换瞬间可能返回平台占位页，属正常（隧道重连 10–20 秒）。
+//      --preflight 只读生产状态，可在任意时间跑；建议正式窗口前先跑一次，把密钥/快照/服务问题提前暴露。
 import { readFileSync, writeFileSync, unlinkSync, existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -38,7 +40,8 @@ const AGE_KEY = process.env.AGE_KEY || path.join(os.homedir(), 'neon-backup/back
 const SITE = '/data/neon-heart';
 const PORT = process.env.NH_PROD_PORT || '8081';
 const t0 = Date.now();
-const log = (m) => console.log(`[cutover +${((Date.now() - t0) / 1000).toFixed(1)}s] ${m}`);
+const PREFLIGHT = process.argv.includes('--preflight') || process.argv.includes('--dry-run');
+const log = (m) => console.log(`[cutover${PREFLIGHT ? ':preflight' : ''} +${((Date.now() - t0) / 1000).toFixed(1)}s] ${m}`);
 
 function resolveKey() {
   if (process.env.INSTABOX_API_KEY) return process.env.INSTABOX_API_KEY;
@@ -101,7 +104,7 @@ async function rollback(reason) {
 }
 
 try {
-  if (!process.argv.includes('--yes')) {
+  if (!process.argv.includes('--yes') && !PREFLIGHT) {
     log('3 秒后开始（真实停服两段），Ctrl-C 可中止');
     await new Promise((r) => setTimeout(r, 3000));
   }
@@ -110,14 +113,21 @@ try {
   const baseMd5 = await md5();
   const h0 = await healthOk(10000);
   must(h0, '演练前线上 health 不正常，先查故障再演练');
-  log(`基线 md5=${baseMd5}  health=ok`);
+  const active = await run('systemctl --user is-active neon-heart.service');
+  must(active.code === 0 && active.out === 'active', `演练前服务不是 active：${active.out || active.code}`);
+  log(`基线 md5=${baseMd5}  health=ok  service=active`);
 
   // 2) 最新快照 → 本机解密
   const ls = await run(`ls -1t ${SITE}/data/backups/*.db.age 2>/dev/null | head -1`);
   must(ls.code === 0 && ls.out, '沙箱上没有快照文件');
   const snap = ls.out.split('\n')[0].trim();
   backupName = path.basename(snap);
-  log(`最新快照 ${backupName}`);
+  const snapStat = await run(`stat -c '%s %Y' ${snap}`);
+  must(snapStat.code === 0, '读取快照大小/时间失败：' + snapStat.out);
+  const [snapBytes, snapEpoch] = snapStat.out.split(/\s+/).map(Number);
+  const snapAgeHours = (Date.now() / 1000 - snapEpoch) / 3600;
+  log(`最新快照 ${backupName}（${snapBytes} B，${snapAgeHours.toFixed(1)} 小时前）`);
+  if (snapAgeHours > 48) log(`WARN 快照已超过 48 小时（${snapAgeHours.toFixed(1)}h），优先检查远端每日备份 timer`);
   const b64 = await run(`base64 -w0 ${snap}`, 120000);
   must(b64.code === 0, '下载快照失败');
   const cipher = Buffer.from(b64.out.trim(), 'base64');
@@ -141,6 +151,13 @@ try {
   log(`快照校验 ok：users=${stat.users} saves=${stat.saves}`);
   const plainSize = readFileSync(plainPath).length;
   log(`明文 ${plainSize} 字节`);
+
+  if (PREFLIGHT) {
+    // 只读预检到此为止：没有写沙箱、没有停服、没有换库。
+    // 把密钥、快照、integrity、服务状态问题提前暴露，正式窗口只做切换与回滚。
+    log(`PREFLIGHT PASS：基线/服务/快照/解密/integrity 全部通过；未停服、未写沙箱（快照 users=${stat.users} saves=${stat.saves}）`);
+    process.exitCode = 0;
+  } else {
 
   // 3) 明文传沙箱
   await sb.files.write(`${SITE}/data/.cutover.b64`, readFileSync(plainPath).toString('base64'));
@@ -185,6 +202,7 @@ try {
   log(`PASS：切换 → 回滚 全程 ${((Date.now() - t0) / 1000).toFixed(1)}s，md5 回到基线 ${baseMd5}`);
   console.log(`[cutover] 快照 ${backupName}（users=${stat.users} saves=${stat.saves}）已演练切换与回滚`);
   process.exitCode = 0;
+  }
 } catch (e) {
   console.error('[cutover] ✗ ' + (e && e.message ? e.message : e));
   if (swapped && !rolledBack) {
