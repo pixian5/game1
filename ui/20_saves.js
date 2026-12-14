@@ -3,6 +3,9 @@
  */
 
   // ===== v0.1.0 存档 App =====
+  // v0.9.159：上次渲染生成的 HTML 签名。内容没变就跳过 innerHTML 重写，避免打断玩家点击。
+  // 用 var 而不是 let：脚本万一被重复注入，let 会因重复声明整页报错，var 不会。
+  var savesLastHtml = '';
   function formatSaveTime(iso){
     if(!iso) return '—';
     try {
@@ -146,7 +149,15 @@
       </div>`;
     });
     html += `<div class="saves-intro" style="margin-top:8px;">${escapeHtml(window.t('提示：删除仅影响本地浏览器存档，不会回滚剧情文件。'))}</div>`;
-    content.innerHTML = html;
+    // v0.9.159：内容一字未变就不重建 DOM。自动存档每轮都会发 gameSaved，旧实现无条件 innerHTML 重写，
+    // 玩家指尖下的「读取」按钮被换成新节点，点击会落空（0.9.158 全量回归里读档按钮「先可见后不可见」的可疑源头）。
+    // 只在真的变了（写入/删除/切换语言等）时才重排，保留正在交互的节点与焦点。
+    // 用上次生成的字符串做签名，不拿 innerHTML 回读比较——浏览器会把 style 等属性重新序列化，回读必然不相等。
+    if(!content.dataset.savesRendered || savesLastHtml !== html){
+      content.innerHTML = html;
+      content.dataset.savesRendered = '1';
+      savesLastHtml = html;
+    }
     updateSavesBadge();
   }
   function downloadText(filename, text){

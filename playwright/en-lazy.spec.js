@@ -26,12 +26,59 @@ async function openLanguageSettings(page){
   await expect(page.locator('#settings-app')).toHaveClass(/active/);
 }
 
+// v0.9.159：读档按钮「先可见、后不可见」在 0.9.158 全量回归里偶发过一次，当时没有留下任何现场。
+// 点不到时把按钮自身与父链的盒模型/可见性、当前 active 屏、存档区 DOM 摘要一并塞进报告，
+// 用来区分三种可能：①只是慢（节点健康）②整屏被别的屏顶掉（active 屏变化）③存档区被重渲染（节点脱链/槽位数变化）。
+async function dumpSaveClickDiag(page, testInfo, label){
+  try{
+    const info = await page.evaluate(() => {
+      const btn = document.querySelector('[data-save-action="load"][data-slot="slot1"]');
+      const chain = [];
+      let el = btn;
+      while(el && chain.length < 8){
+        const cs = getComputedStyle(el);
+        const rect = el.getBoundingClientRect();
+        chain.push({
+          tag: el.tagName + (el.id ? '#' + el.id : ''),
+          cls: typeof el.className === 'string' ? el.className.slice(0, 80) : '',
+          display: cs.display,
+          visibility: cs.visibility,
+          opacity: cs.opacity,
+          transform: String(cs.transform).slice(0, 40),
+          w: Math.round(rect.width),
+          h: Math.round(rect.height),
+          connected: el.isConnected,
+          inline: (el.getAttribute('style') || '').slice(0, 100),
+        });
+        el = el.parentElement;
+      }
+      const savesContent = document.getElementById('saves-content');
+      return {
+        lang: window.I18N && window.I18N.getLang ? window.I18N.getLang() : null,
+        activeScreens: Array.from(document.querySelectorAll('[id$="-screen"]')).filter(e => e.classList.contains('active')).map(e => e.id),
+        activeApps: Array.from(document.querySelectorAll('[id$="-app"]')).filter(e => e.classList.contains('active')).map(e => e.id),
+        loadButtons: document.querySelectorAll('[data-save-action="load"]').length,
+        saveSlots: document.querySelectorAll('#saves-content .save-slot').length,
+        savesContentHead: (savesContent ? savesContent.innerHTML : '').slice(0, 500),
+        toast: (document.getElementById('toast').textContent || '').slice(0, 80),
+        endingActive: document.getElementById('ending-screen').classList.contains('active'),
+        chain,
+      };
+    });
+    console.log(`[en-lazy] ${label} 现场：${JSON.stringify(info)}`);
+    await testInfo.attach(label, { body: JSON.stringify(info, null, 2), contentType: 'application/json' });
+  }catch(err){
+    console.log(`[en-lazy] ${label} 现场采集失败：${err}`);
+  }
+}
+
 test.describe('英文译包懒加载与英文全流程（dist）', () => {
   test.setTimeout(90000);
   // 懒加载用例只看 dist 的脚本行为，不让上一轮的 Service Worker 缓存干扰 404 / 预取断言。
   test.use({ serviceWorkers: 'block' });
 
-  test('中文首屏零英文请求，首次切英文再加载，英文全流程 pageerror 0', async ({ page }) => {
+  test('中文首屏零英文请求，首次切英文再加载，英文全流程 pageerror 0', async ({ page }, testInfo) => {
+    const t0 = Date.now();
     const pageErrors = [];
     const enRequests = [];
     page.on('pageerror', error => pageErrors.push(String(error).slice(0, 300)));
@@ -109,7 +156,16 @@ test.describe('英文译包懒加载与英文全流程（dist）', () => {
     await expect(page.locator('#saves-app')).toHaveClass(/active/, { timeout: 15000 });
     const loadBtn = page.locator('[data-save-action="load"][data-slot="slot1"]');
     await expect(loadBtn).toBeVisible({ timeout: 15000 });
-    await loadBtn.click();
+    // v0.9.159：用显式的 20 秒动作超时替代「等到整个用例 90 秒上限」，
+    // 这样超时信息能直接说明是动作慢还是整屏掉档；失败时先落现场再抛出，不吞异常。
+    const loadClickStart = Date.now();
+    try{
+      await loadBtn.click({ timeout: 20000 });
+    }catch(err){
+      await dumpSaveClickDiag(page, testInfo, 'save-load-click-failed');
+      throw err;
+    }
+    console.log(`[en-lazy] 读档点击 ${Date.now() - loadClickStart}ms，读档前用例已用 ${loadClickStart - t0}ms`);
     await waitForStableEnding(page);
     await expect(page.locator('#ending-screen')).toHaveClass(/active/, { timeout: 10000 });
     expect(await page.evaluate(() => window.__neonTest.engine.state.lastEndingId)).toBe('shenyan_good');
