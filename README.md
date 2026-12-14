@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.153**（本地源码；**线上正式站与 Pages 仍 0.9.151，0.9.152/0.9.153 均未发布**。0.9.151 于 2026-12-13 23:02 六处一致，run 286；全量回归基线为 0.9.152 的 203 用例 / 202 passed / 1 skipped / 16.9 分钟；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)，线上以 `/VERSION` 为准）
+- 当前版本：**v0.9.154**（本地源码；**线上正式站与 Pages 仍 0.9.151，0.9.152/0.9.153/0.9.154 均未发布**。0.9.151 于 2026-12-13 23:02 六处一致，run 286；全量回归基线为 0.9.154 的 203 用例 / 202 passed / 1 skipped / 21.0 分钟；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)，线上以 `/VERSION` 为准）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -185,6 +185,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
+**2026-12-14 15:04 跨译包重复键清理与双重守卫（v0.9.154，未发布）**：0.9.153 的重复键检查只查单引号和 `zh-CN.js`/`en-US.js`，漏掉 `en-US.js` 跨 `Object.assign` 段的 `已解锁`（单/双引号各一处），以及 13 个英文剧情包与基础包之间的 **39 个跨文件重复 key**（33 个译文不同）。按真实加载顺序保留最后一次赋值、删除前面的 40 处多余定义，合并包仍 **2953 key / 逐 key 值完全一致**，`dist/i18n/en-US.bundle.js` 313KB→309KB；`闪回`/`后日谈` 两个静态 key 归位基础包。`test_i18n.js` 扩到单/双引号 + 文件内跨段 + 跨文件三层检查，`tools/build_bundle.mjs` 新增 `assertEnPacksUnique()` 构建前硬失败；`npm run gate` 11 步全过，三浏览器全量 **202 passed / 1 skipped / 0 failed / 21.0 分钟**。详见 [跨译包重复键清理](docs/20261214-1504-跨译包重复键清理与静态键守卫-豆包.md)、[当前开发进度](docs/20261214-1504-当前开发进度-豆包.md)、[下一步待实现](docs/20261214-1504-下一步待实现-豆包.md)。
+
 **2026-12-14 12:40 今日快照补拉与恢复验证（未改源码）**：容器再次重建（host `dcfncvo4…`，uptime 26 分钟），守护全掉，已恢复 watchdog 749 / cron 788 / monitor 847/848 并回写 13:00 拉取。手动 `backup:pull` 拉到今日生产快照 `game-20261214-033406.db.age`（61,640 B，integrity ok / users=0 / saves=0），本地保留 14 份；层一 `drill:restore` 用它隔离写入→备份→换库→读回 marker `drill_7vq046zy-第3天` 逐字一致，**PASS 22.6s**；层二 `drill:preflight` 生产 md5 `a017fe06…`、CanStop=yes、快照 1.4 小时前，**PASS 13.2s**，未停服未换库。详见 [今日快照补拉与恢复验证](docs/20261214-1240-今日快照补拉与恢复验证-豆包.md)。
 
 **2026-12-14 11:05 备份链复核：层一恢复演练 + 层二只读预检（未改源码）**：容器刚重建（host `dcflq5g3…`，uptime 2 分钟），守护再次全掉，已恢复 watchdog 937 / cron 976 / monitor 1035/1036 并回写 13:00 拉取。层一 `drill:restore` 用最新快照 `game-20261213-033206.db.age` 在隔离 8099 写入→备份→换库→读回，marker `drill_w7ixc85i-第3天` 逐字一致，**PASS 22.6s**；层二 `drill:preflight` 校验生产 md5 `a017fe06…`、service active、CanStop=yes、快照 integrity/users=0/saves=0，**PASS 13.0s**，未停服、未写沙箱。详见 [层一恢复与层二预检](docs/20261214-1105-层一恢复演练与层二预检-豆包.md)。
@@ -239,7 +241,7 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 **2026-12-12 00:25 入口探针单飞与 1 秒缓存（v0.9.136）**：`/__status` 是公开探针，旧实现「一请求一探测」；空闲唤醒时每个等待页玩家按 2–60 秒轮询，叠加外部监控会成倍放大到刚醒来的免费箱。现在 `probeShared()` 在同隔离实例内做**单飞 + 1 秒新鲜缓存**（`STATUS_CACHE_MS=1000`，成功与失败都缓存），`/__status` 与首页 `/` 302 跳转共用同一次探测；响应新增 `cached`（只有真正发起探测的请求为 `false`），`checkedAt` 记为真实探测时刻，`/__gateway` 新增 `statusCacheMs:1000`。单测 **87→100 条**全过，`gate` **10 步全过**（离线集 123.7s）。**00:34 已发布**：提交 `44aa550` 推送后 CI 自动发布，正式站与 Pages 六处一致 0.9.136（VERSION、health `0.9.136 / database ok`、标题、meta、SW `neon-heart-v0.9.136`、Pages `44aa550` / built_at `16:29:54Z`）。**但入口 Worker 未线上部署**：本机无 `CLOUDFLARE_API_TOKEN`、CI 无 Worker 部署步骤，`go.sbbz.tech/__gateway` 仍无 `statusCacheMs`、`/__status` 无 `cached`；拿到 token 后按 [部署说明](deploy/cloudflare/neon-entry/README.md) 手动 deploy 一次即可。详见 [入口探针单飞与 1 秒缓存](docs/20261212-0025-入口探针单飞与1秒缓存-豆包.md)、[当前开发进度](docs/20261212-0025-当前开发进度-豆包.md)、[下一步待实现](docs/20261212-0025-下一步待实现-豆包.md)。
 
-**下一步待实现（2026-12-13 15:10）**：①P0 层二恢复演练仍待 UTC 18–19 窗口与拍板（层一已于 13:00 用 12-13 最新快照 PASS 25.0s）；②P1 下次发布若再撞 suspend，确认 65 秒窗口是否够，必要时让 keepalive 在发布窗口跳过 reset；③P1 `/__status` 边缘限流：免费版 Cloudflare 无 `http_ratelimit` ruleset、DO 需付费计划，暂只能缓存+监控；④P1 `go.sbbz.tech` 主入口待拍板；⑤P1 真实空闲唤醒三选一待拍板；⑥P2 容器 boot hook 与 `BARK_URL` 告警；详见 [下一步待实现](docs/20261213-1510-下一步待实现-豆包.md)、[HANDOFF](docs/HANDOFF.md)。
+**下一步待实现（2026-12-14 15:04）**：①P0 发布 0.9.152/0.9.153/0.9.154 待授权（三版均未上线，正式站仍 0.9.151）；②P0 层二正式演练仍待 UTC 18–19（北京 02–03）窗口与授权；③P1 容器重建后 cron/watchdog/monitor 仍会消失，缺 boot hook 与 `BARK_URL` 告警；④P2 下次发布前可再跑 Instabox 账号/云存档回归；详见 [下一步待实现](docs/20261214-1504-下一步待实现-豆包.md)、[HANDOFF](docs/HANDOFF.md)。
 
 **下一步待实现（2026-12-12 18:06）**：①P1 发布 0.9.143 并六处复核；②P1 容器无 boot hook 的结构性风险（monitor/cron 重建后消失，靠 shell/AGENTS/备份 selfheal 四层兜底，整天无会话仍无解）；③P2 `BARK_URL` 未配置、告警静默；④P1 全量浏览器回归未完成（59/203 后中止）；⑤P0 入口 Worker 只缺 `CLOUDFLARE_API_TOKEN`；⑥P0 真实空闲唤醒三选一待拍板；⑦P1 层二恢复演练待 UTC 18–19 窗口；详见 [下一步待实现](docs/20261212-1806-下一步待实现-豆包.md)、[HANDOFF](docs/HANDOFF.md)。
 

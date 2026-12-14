@@ -48,10 +48,18 @@ test('v0.9.12: 首页引用的译包都存在，i18n 目录里没有漏挂的译
   for(const file of enPacks) assert.ok(sw.includes('i18n/' + file), `sw.js 预缓存清单缺少 i18n/${file}`);
 });
 
-test('v0.9.153: 译包源码里没有重复键（重复会让先写的译文被静默覆盖）', ()=>{
-  for(const file of ['zh-CN.js', 'en-US.js']){
+test('v0.9.154: 译包源码里没有重复键，跨译包合并时也不互相覆盖', ()=>{
+  // 0.9.153 只查了单引号，漏掉 en-US.js 里 '已解锁' 与 "已解锁" 的双引号重复，
+  // 也漏掉 en-US.js / story-en-translations-*.js 之间的 39 个跨文件重复。
+  // esbuild 只能发现同一个对象字面量里的重复；跨 Object.assign 段与跨文件覆盖必须在源码层查。
+  const dictFiles = packs.filter(f => f === 'zh-CN.js' || f === 'en-US.js' || /^story-en-translations(-\d+)?\.js$/.test(f));
+  const keyRe = /^\s*(["'])((?:\\.|(?!\1).)*)\1\s*:/gm;
+  const decodeKey = m => {
+    try { return vm.runInNewContext(m[1] + m[2] + m[1]); } catch { return m[2]; }
+  };
+  for(const file of dictFiles){
     const src = fs.readFileSync(path.join(__dirname, 'i18n', file), 'utf8');
-    const keys = [...src.matchAll(/^\s*'([^']+)'\s*:/gm)].map(m => m[1]);
+    const keys = [...src.matchAll(keyRe)].map(decodeKey);
     const seen = new Set();
     const dup = [];
     for(const key of keys){
@@ -60,6 +68,19 @@ test('v0.9.153: 译包源码里没有重复键（重复会让先写的译文被�
     }
     assert.deepEqual(dup, [], `${file} 存在重复键：${dup.join('、')}`);
   }
+  // 中文包与英文包可以出现同一个中文键；这里只查同一语言内部（英文 UI 包 + 13 个剧情包）。
+  const owners = new Map();
+  const cross = [];
+  for(const file of dictFiles.filter(f => f !== 'zh-CN.js')){
+    const src = fs.readFileSync(path.join(__dirname, 'i18n', file), 'utf8');
+    for(const m of src.matchAll(keyRe)){
+      const key = decodeKey(m);
+      const prev = owners.get(key);
+      if(prev && prev !== file) cross.push(`${key}（${prev} / ${file}）`);
+      else owners.set(key, file);
+    }
+  }
+  assert.deepEqual(cross, [], '英文译包之间存在跨文件重复键：' + cross.join('、'));
 });
 
 test('v0.9.12: 英文字典每条译文都是非空字符串', ()=>{

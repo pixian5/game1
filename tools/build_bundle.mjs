@@ -18,6 +18,7 @@
  */
 'use strict';
 import crypto from 'node:crypto';
+import vm from 'node:vm';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -139,6 +140,28 @@ const EN_SRC_RE = /^i18n\/(?:en-US|story-en-translations(?:-\d+)?)\.js$/;
 const enSrcs = srcs.filter(src => EN_SRC_RE.test(src));
 const mainSrcs = srcs.filter(src => !EN_SRC_RE.test(src));
 if (enSrcs.length < 10) throw new Error('英文译包清单异常：仅解析到 ' + enSrcs.length + ' 个');
+
+// v0.9.154：esbuild 的 duplicate-object-key 只看同一个对象字面量，看不到
+// 「en-US.js 多个 Object.assign 段之间」和「14 个译包 Object.assign 合并时」的覆盖。
+// 构建前按真实加载顺序扫一遍 key，任何重复都直接失败，避免译文被静默换掉。
+function assertEnPacksUnique(files){
+  const owners = new Map();
+  const dups = [];
+  for (const file of files){
+    const src = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    const local = new Map();
+    for (const m of src.matchAll(/^\s*(["'])((?:\\.|(?!\1).)*)\1\s*:/gm)){
+      let key;
+      try { key = vm.runInNewContext(m[1] + m[2] + m[1]); } catch { continue; }
+      if (local.has(key)) dups.push(`${key}（${file} 内重复）`);
+      local.set(key, true);
+      if (owners.has(key)) dups.push(`${key}（${owners.get(key)} / ${file}）`);
+      else owners.set(key, file);
+    }
+  }
+  if (dups.length) throw new Error(`英文译包存在 ${dups.length} 处重复键，会让先写译文被静默覆盖：${dups.slice(0, 5).join('、')}`);
+}
+assertEnPacksUnique(enSrcs);
 if (!mainSrcs.includes('i18n/lazy-en.js')) throw new Error('主 bundle 缺少 i18n/lazy-en.js 加载器');
 
 // v0.9.57：路由 chunk。每个 UI 文件只能属于一个 chunk，避免重复执行导致重复绑定事件。

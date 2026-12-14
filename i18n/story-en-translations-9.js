@@ -92,7 +92,6 @@
     "周六 09:00": "Saturday 09:00",
     "{n} 位成员": "{n} members",
     "家": "Home",
-    "闪回": "Flashback",
     "九年前": "Nine years ago",
     "八年前": "Eight years ago",
     "高一的纸条": "The note from freshman year",

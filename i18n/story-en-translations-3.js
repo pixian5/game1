@@ -95,10 +95,6 @@
     "到家记得喝热的！别感冒！霓城的雨，说大就大。": "Drink something hot when you're home! Don't catch a cold! Nicheng's rain turns heavy without warning.",
     // ===== 中后期日常 =====
     "（来霓城的第七天。闹钟响之前你就醒了——身体先接受了这座城市的节奏。）": "(Day seven in Nicheng. You wake before the alarm — your body has accepted the city's rhythm first.)",
-    "躺在床上，你想：": "Lying in bed, you think:",
-    "这一周认识了三个人，不错": "Met three people this week. Not bad",
-    "好像还是没适应": "Still haven't adjusted, it seems",
-    "先起来，想这些没用": "Get up first. Thinking is useless now",
     "布展方案通过了。今晚不留下来加班？——这是陈述，不是命令。": "The exhibition plan was approved. You're not staying late tonight? — That's a statement, not an order.",
     "（你注意到，他开始区分\"命令\"和\"请求\"了。）": "(You notice he's learned to tell \"orders\" from \"requests\".)",
     "[图片] 早上扫街拍的。霓城早上七点和晚上七点，是两个城市。": "[Photo] Street shots from this morning. Nicheng at 7 AM and 7 PM are two different cities.",
@@ -268,9 +264,6 @@
     "给江屿发条消息，什么都不说": "Message Jiang Yu, say nothing",
     "深呼吸，把灯全打开": "Breathe. Turn on every light",
     // ===== 邀约消息 =====
-    "明天晚上，来我私人画室。有幅画，画了三年，想让你看。": "Tomorrow night, come to my private studio. There's a painting — three years in the making — I want you to see.",
-    "周末有空吗？带你重走一遍我们以前的学校。往返四小时，赶得及吃晚饭。": "Free this weekend? Let me walk you through our old school. Four hours round trip — back in time for dinner.",
-    "今晚雾港有我新歌的首唱。来吗？留了你最爱的位置。": "Wugang tonight, the premiere of my new song. Coming? Your favorite seat is saved.",
     "夏夏！我朋友在美术馆实习，她说沈砚之本周有个神秘会面，对象是从北方来的女人！": "Xiaxia! My friend interns at the museum — she says Shen Yanzhi has a mysterious meeting this week, with a woman from the north!",
     "陆辞最近是不是在收拾行李？我看见他朋友圈发了张机票照片，又秒删了！目的地好像是国外！": "Has Lu Ci been packing lately? I saw a plane ticket photo on his Moments — deleted in a second! The destination looked like abroad!",
     "雾港的调酒师小杨告诉我，江屿最近每晚都在写歌，写到天亮。他写的歌，副歌部分全是\"夏\"字！": "Xiao Yang the bartender at Wugang told me Jiang Yu's been writing songs every night lately — till dawn. And in the choruses? Nothing but \"summer\"!",
