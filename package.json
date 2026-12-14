@@ -1,7 +1,7 @@
 {
   "name": "neon-heart-game",
   "private": true,
-  "version": "0.9.159",
+  "version": "0.9.160",
   "scripts": {
     "test:regressions": "node test_regressions.js",
     "test:story": "node test_story.js",
@@ -34,6 +34,7 @@
     "check:i18n-choices": "node tools/i18n-choice-coverage.mjs",
     "check:i18n-literals": "node tools/i18n-literal-coverage.mjs",
     "check:i18n-leak": "node tools/i18n-leak-scan.mjs --selftest",
+    "check:layout:apps": "playwright test playwright/layout-apps-200.spec.js --project=chromium",
     "check:i18n-leak:deep": "node tools/i18n-leak-scan.mjs --deep --selftest",
     "check:security": "node tools/security-check.mjs",
     "check:pwa": "node tools/pwa-check.mjs",

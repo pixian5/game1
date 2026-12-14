@@ -1,0 +1,133 @@
+const { test, expect } = require('@playwright/test');
+
+/* ===== 小屏 + 200% 字号：全部应用首层的布局体检（v0.9.160）=====
+ * 起因：英文 + 320×568 + 200% 字号下，消息页右上角的「Mark all read」被挤出屏幕右侧 17.9px，
+ * 父容器 overflow:hidden 把它裁掉——文字放大用户看到的是一个点不到的残缺按钮。
+ * 这条用例对 28 个应用的**首层界面**做三件事：
+ *   1. 页面本身不能横向溢出；
+ *   2. 可见元素不能跑出视口右边（可横向滚动的容器内部除外，那是设计允许的）；
+ *   3. 按钮里的文字不能超出按钮边框。
+ * 中英各跑一遍：英文词更长、放大后最容易先坏。
+ * 注意：屏幕切换动画 screenIn 是 0.35 秒的 scale(1.03)，动画没结束时量宽度会把整屏误判成溢出，
+ * 所以每次打开应用后固定等 450ms（同 en-all-endings.spec.js 里记录过的坑）。
+ */
+test.use({ viewport: { width: 320, height: 568 } });
+
+const APPS_MIN = 25;
+
+// 把全页字号按当前计算值放大一倍（等价浏览器 200% 文字缩放），同一元素只放大一次
+async function applyTextScale200(page){
+  await page.evaluate(() => {
+    if(window.__font200Applied) return;
+    const items = [];
+    for(const el of document.body.querySelectorAll('*')){
+      if(el.dataset && el.dataset.font200 === '1') continue;
+      const st = getComputedStyle(el);
+      if(st.display === 'none' || st.visibility === 'hidden') continue;
+      const size = parseFloat(st.fontSize);
+      if(Number.isFinite(size) && size > 0) items.push([el, size]);
+    }
+    // 先全部取完再写，避免父元素先放大导致子元素被重复翻倍
+    for(const [el, size] of items){
+      el.style.fontSize = (size * 2) + 'px';
+      if(el.dataset) el.dataset.font200 = '1';
+    }
+    window.__font200Applied = true;
+  });
+}
+
+// 等屏幕切换动画真正结束：screenIn 是 0.35 秒的 scale(1.03→1)，
+// 固定 sleep 在 firefox 上偶发不够（实测 450ms 仍量到 323.8/320 的缩放态），所以直接等动画 finished。
+async function settleScreen(page){
+  await page.evaluate(async () => {
+    const finite = document.getAnimations().filter(a => {
+      try { return a.playState === 'running' && a.effect.getTiming().iterations !== Infinity; } catch (_) { return false; }
+    });
+    await Promise.race([
+      Promise.all(finite.map(a => a.finished.catch(() => {}))),
+      new Promise(r => setTimeout(r, 1500)),
+    ]);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  });
+  await page.waitForTimeout(50);
+}
+
+async function scanLayout(page, lang){
+  await page.goto('/?debug=1');
+  await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+  await page.evaluate(() => { try { localStorage.clear(); } catch (_) {} });
+  await page.click('#lock-screen');
+
+  // 补齐进度，避免渐进解锁拦住大部分应用；弹窗一律按取消处理
+  await page.evaluate(async (lang) => {
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const e = window.__neonTest.engine, S = window.STORY;
+    window.confirm = () => false; window.alert = () => {}; window.prompt = () => null;
+    e.state.day = 12; e.state.minute = 20 * 60;
+    e.state.affection = { shenyan: 16, luci: 16, jiangyu: 16 };
+    e.state.collected = Object.keys(S.collectibles || {}).slice(0, 12);
+    e.state.photos = Object.keys(S.photos || {}).map(id => ({ id, ...S.photos[id], unlocked: true }));
+    e.state.achievements = Object.fromEntries(Object.keys(S.achievements).slice(0, 8).map(k => [k, 1]));
+    e.state.moments = Object.keys(S.moments || {}).slice(0, 4).map(id => ({ id, ...S.moments[id], likes: [], comments: [] }));
+    e.state.flags = { ...(e.state.flags || {}), group_created_group_neon: true };
+    e.state.endingSeen = { shenyan_normal: { day: 12 } };
+    await window.I18N.setLang(lang);
+    e.emit('stateChange', e.state);
+    await sleep(400);
+    e.state.appsUnlocked = Object.fromEntries([...document.querySelectorAll('[data-app]')].map(el => [el.dataset.app, true]));
+  }, lang);
+
+  await applyTextScale200(page);
+
+  const apps = await page.evaluate(() => [...document.querySelectorAll('[data-app]')].map(el => el.dataset.app));
+  expect(apps.length).toBeGreaterThan(APPS_MIN);
+
+  const issues = [];
+  for(const id of apps){
+    await page.evaluate(appId => window.openApp(appId), id);
+    await settleScreen(page);   // 等 screenIn 动画（0.35 秒）结束，否则 scale(1.03) 会误判成整屏溢出
+    const found = await page.evaluate(() => {
+      const out = [];
+      const vw = window.innerWidth;
+      const labelOf = el => (el.id ? '#' + el.id : el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''));
+      // 祖先里有「真的能横向滚」的容器时，元素超出视口是设计允许的（例如图鉴标签条）
+      const inScrollableX = el => {
+        for(let p = el.parentElement; p && p !== document.body; p = p.parentElement){
+          const st = getComputedStyle(p);
+          if(/(auto|scroll)/.test(st.overflowX) && p.scrollWidth > p.clientWidth + 1) return true;
+        }
+        return false;
+      };
+      if(document.documentElement.scrollWidth > vw + 1) out.push(`页面横向溢出 ${document.documentElement.scrollWidth}/${vw}`);
+      let visibleTexts = 0;
+      for(const el of document.querySelectorAll('#phone-frame *')){
+        const st = getComputedStyle(el);
+        if(el.offsetParent === null || st.visibility === 'hidden') continue;   // 顺带跳过 position:fixed 的浮层
+        if(el.closest('#toast, .notif, #save-health-notice, [hidden], script, style')) continue;
+        const box = el.getBoundingClientRect();
+        if(box.width <= 0 || box.height <= 0) continue;
+        if(el.childElementCount === 0 && (el.textContent || '').trim()) visibleTexts++;
+        if(inScrollableX(el)) continue;
+        if(box.right > vw + 1) out.push(`${labelOf(el)} 跑出视口右边 right=${box.right.toFixed(1)} vw=${vw}`);
+        if(el.matches('button, .btn, [data-route], [data-narrator-choice]')){
+          for(const child of el.querySelectorAll('*')){
+            if(child.childElementCount !== 0) continue;
+            const c = child.getBoundingClientRect();
+            if(c.width > 0 && (c.left < box.left - 1 || c.right > box.right + 1)) out.push(`${labelOf(el)} 内文字超出按钮 "${(child.textContent || '').trim().slice(0, 24)}"`);
+          }
+        }
+      }
+      return { out: [...new Set(out)], visibleTexts };
+    });
+    expect(found.visibleTexts, `${id} 在 ${lang} 下几乎看不到文字，检查是否被解锁拦截`).toBeGreaterThan(0);
+    for(const item of found.out) issues.push(`${id}｜${item}`);
+  }
+  return issues;
+}
+
+for(const lang of ['en-US', 'zh-CN']){
+  test(`${lang} + 320×568 + 200% 字号：全部应用首层无溢出、按钮文字不越界`, async ({ page }) => {
+    const issues = await scanLayout(page, lang);
+    expect(issues, `${lang} 布局问题：\n${issues.join('\n')}`).toEqual([]);
+  });
+}

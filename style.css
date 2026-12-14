@@ -244,7 +244,9 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 
 /* App header */
 .app-header{
-  padding:36px 16px 12px;display:flex;align-items:center;gap:8px;
+  /* v0.9.160：允许换行。英文 + 200% 字号时「Mark all read」这类右侧动作按钮会被挤出 320 宽屏幕并被裁掉，
+     换行后它会落到第二行右对齐，至少完整可点；常规字号下宽度足够，不会换行。 */
+  padding:36px 16px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;
   background:rgba(20,15,32,0.7);backdrop-filter:blur(20px);
   border-bottom:0.5px solid rgba(255,255,255,0.08);position:relative;z-index:10;
 }
