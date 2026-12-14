@@ -185,6 +185,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
+**2026-12-14 12:40 今日快照补拉与恢复验证（未改源码）**：容器再次重建（host `dcfncvo4…`，uptime 26 分钟），守护全掉，已恢复 watchdog 749 / cron 788 / monitor 847/848 并回写 13:00 拉取。手动 `backup:pull` 拉到今日生产快照 `game-20261214-033406.db.age`（61,640 B，integrity ok / users=0 / saves=0），本地保留 14 份；层一 `drill:restore` 用它隔离写入→备份→换库→读回 marker `drill_7vq046zy-第3天` 逐字一致，**PASS 22.6s**；层二 `drill:preflight` 生产 md5 `a017fe06…`、CanStop=yes、快照 1.4 小时前，**PASS 13.2s**，未停服未换库。详见 [今日快照补拉与恢复验证](docs/20261214-1240-今日快照补拉与恢复验证-豆包.md)。
+
 **2026-12-14 11:05 备份链复核：层一恢复演练 + 层二只读预检（未改源码）**：容器刚重建（host `dcflq5g3…`，uptime 2 分钟），守护再次全掉，已恢复 watchdog 937 / cron 976 / monitor 1035/1036 并回写 13:00 拉取。层一 `drill:restore` 用最新快照 `game-20261213-033206.db.age` 在隔离 8099 写入→备份→换库→读回，marker `drill_w7ixc85i-第3天` 逐字一致，**PASS 22.6s**；层二 `drill:preflight` 校验生产 md5 `a017fe06…`、service active、CanStop=yes、快照 integrity/users=0/saves=0，**PASS 13.0s**，未停服、未写沙箱。详见 [层一恢复与层二预检](docs/20261214-1105-层一恢复演练与层二预检-豆包.md)。
 
 **2026-12-14 09:26 0.9.153 账号与云存档测试补跑（未改源码）**：账号路径不在 `test:browser` 内，最近记录停在 0.9.148，本轮在 Instabox 正式箱补跑。前置检查本地与 GitHub 正式源均为 `feeeb04` / 0.9.153、沙箱可达；远端重新克隆并使用临时 SQLite。结果 **账号接口 125 通过 / 0 失败**，账号与云存档端到端 **1 passed / 6.2 秒**（注册 → 云存档 → 恢复 → 找回 → 注销），未碰生产库与正式站。详见 [账号云存档测试](docs/20261214-0926-账号云存档测试0.9.153-豆包.md)。
