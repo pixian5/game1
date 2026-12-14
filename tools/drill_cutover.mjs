@@ -65,7 +65,19 @@ if (!API_KEY) { console.error('[cutover] 缺少 INSTABOX_API_KEY'); process.exit
 const sb = await Sandbox.connect(BOX, { apiKey: API_KEY });
 
 async function run(cmd, timeoutMs = 300000) {
-  const r = await sb.commands.run(cmd, { timeoutMs });
+  // Instabox SDK 在命令非零退出时会**抛 CommandExitError**，不是返回 exitCode。
+  // 旧写法直接 await，等于把「curl 连不上（7）」「test 不存在（1）」这类预期失败变成致命异常：
+  // healthOk 的轮询循环永远进不去，服务刚起 1 秒内必失败。这里统一转成 {code,out}。
+  try {
+    return pick(await sb.commands.run(cmd, { timeoutMs }));
+  } catch (e) {
+    if (e && typeof e.exitCode === 'number') {
+      return { code: e.exitCode, out: `${e.stdout || ''}${e.stderr ? '\n' + e.stderr : ''}`.trim() };
+    }
+    throw e;
+  }
+}
+function pick(r) {
   const code = r?.exitCode ?? r?.status ?? 1;
   const out = `${r?.stdout || ''}${r?.stderr ? '\n' + r.stderr : ''}`.trim();
   return { code, out };
