@@ -8,10 +8,12 @@
 //   C 停服后 cp 失败：必须把服务拉起来，基线库一字不动，退出码 2（不能把生产留在停止状态）
 //   D 换库后 health 起不来：必须自动回滚到基线，退出码 2
 //   E 回滚本身失败：退出码 3（人工介入），且不得谎报成功
+//   F --preflight 只读：零 stop/start 调用、站点 data 逐文件 md5 与子目录条目数不变
+//   G 传输失败（upload 抛错）：发生在停服之前，退出 2、服务始终 active、基线不动
 //
 // 全程不联网、不需要 Instabox 授权、不碰 /data/neon-heart；跑完删除临时目录。
 // 退出码：0 全部通过 / 1 有断言失败。
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, copyFileSync, unlinkSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, chmodSync, copyFileSync, unlinkSync, rmSync, statSync } from 'node:fs';
 import { spawnSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
@@ -28,6 +30,17 @@ function check(cond, msg) {
   else { failures++; console.error(`  ✗ ${msg}`); }
 }
 function md5File(p) { return crypto.createHash('md5').update(readFileSync(p)).digest('hex'); }
+
+// 站点 data 目录快照（文件: 大小+md5，子目录: 条目数），用来证明「只读预检真的没写」
+function dataSnapshot(site) {
+  const dir = path.join(site, 'data');
+  const out = {};
+  for (const f of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const p = path.join(dir, f.name);
+    out[f.name] = f.isDirectory() ? `dir:${readdirSync(p).length}` : `${statSync(p).size}:${md5File(p)}`;
+  }
+  return out;
+}
 
 // 造一个真 sqlite 库：users/saves 两张表，行数与快照计数校验对应
 function makeDb(file, { users = 0, saves = 0, probe = false } = {}) {
@@ -97,7 +110,7 @@ exec /bin/mv "$@"
 `,
 };
 
-function makeCtx(name, { probe = false, markers = [] } = {}) {
+function makeCtx(name, { probe = false, markers = [], preflight = false, uploadFail = false } = {}) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'cutover-sim-'));
   const site = path.join(root, 'site');
   const bin = path.join(root, 'bin');
@@ -124,6 +137,7 @@ function makeCtx(name, { probe = false, markers = [] } = {}) {
 
   const logs = [];
   const errs = [];
+  const cmds = [];
   const env = {
     site,
     port: '18081',
@@ -132,10 +146,12 @@ function makeCtx(name, { probe = false, markers = [] } = {}) {
     ageKey: path.join(root, 'backup-key.txt'),
     assumeYes: true,
     healthWaitMs: 1500,
+    preflight,
     log: (m) => { logs.push(m); },
     error: (m) => { errs.push(m); },
     emit: (m) => { logs.push(m); },
     run: async (cmd, timeoutMs = 60000) => {
+      cmds.push(cmd);
       const r = spawnSync('/bin/bash', ['-c', cmd], {
         cwd: site,
         encoding: 'utf8',
@@ -148,9 +164,12 @@ function makeCtx(name, { probe = false, markers = [] } = {}) {
       const r = spawnSync(b, args, { encoding: 'utf8' });
       return { code: r.status ?? 1, out: `${r.stdout || ''}${r.stderr || ''}`.trim() };
     },
-    upload: async (dest, content) => { writeFileSync(dest, content); },
+    upload: async (dest, content) => {
+      if (uploadFail) throw new Error('模拟上传失败');
+      writeFileSync(dest, content);
+    },
   };
-  return { name, root, site, state, env, logs, errs, baseMd5, probe,
+  return { name, root, site, state, env, logs, errs, cmds, baseMd5, probe,
     cleanup() { try { rmSync(root, { recursive: true, force: true }); } catch (_) {} } };
 }
 
@@ -248,12 +267,46 @@ async function scenarioE() {
   } finally { ctx.cleanup(); }
 }
 
+async function scenarioF() {
+  console.log('\n[F] --preflight 只读：不停服、不写站点');
+  const ctx = makeCtx('F', { preflight: true });
+  try {
+    const before = dataSnapshot(ctx.site);
+    const code = await runCutover(ctx.env);
+    const after = dataSnapshot(ctx.site);
+    check(code === 0, `退出码 0（实际 ${code}）`);
+    check(ctx.logs.some((l) => l.includes('PREFLIGHT PASS')), '日志出现 PREFLIGHT PASS');
+    check(!ctx.cmds.some((c) => c.includes('systemctl --user stop')), '没有任何 stop 调用');
+    check(!ctx.cmds.some((c) => c.includes('systemctl --user start')), '没有任何 start 调用');
+    check(JSON.stringify(before) === JSON.stringify(after), '站点 data 目录逐文件 md5/子目录条目数未变');
+    check(existsSync(path.join(ctx.state, 'active')), '服务仍在 active');
+    results.push(['F 预检只读', code === 0 && JSON.stringify(before) === JSON.stringify(after)]);
+  } finally { ctx.cleanup(); }
+}
+
+async function scenarioG() {
+  console.log('\n[G] 传输失败（upload 抛错）：不停服、基线不动');
+  const ctx = makeCtx('G', { uploadFail: true });
+  try {
+    const code = await runCutover(ctx.env);
+    const md5 = md5File(path.join(ctx.site, 'data', 'game.db'));
+    check(code === 2, `退出码 2（实际 ${code}）`);
+    check(md5 === ctx.baseMd5, '基线库未被改动');
+    check(existsSync(path.join(ctx.state, 'active')), '服务始终 active（从未停服）');
+    check(!ctx.cmds.some((c) => c.includes('systemctl --user stop')), '上传失败发生在停服之前，没有 stop 调用');
+    check(ctx.errs.some((l) => l.includes('模拟上传失败')), '原因记录为「模拟上传失败」');
+    results.push(['G 传输失败', code === 2 && md5 === ctx.baseMd5]);
+  } finally { ctx.cleanup(); }
+}
+
 try {
   await scenarioA();
   await scenarioB();
   await scenarioC();
   await scenarioD();
   await scenarioE();
+  await scenarioF();
+  await scenarioG();
   console.log('\n[cutover-sim] 汇总');
   for (const [n, ok] of results) console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${n}`);
   if (failures) { console.error(`\n[cutover-sim] ✗ ${failures} 项断言失败`); process.exitCode = 1; }
