@@ -331,6 +331,9 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 
 .chat-input-bar{
   position:absolute;bottom:0;left:0;right:0;
+  /* v0.9.162：200% 字号 + 长英文选项时，这条绝对定位浮层会被内容顶到屏幕外（实测 top=-154，
+     提示语和第一个选项的顶部点不到）。给它一个高度上限并允许内部滚动，保证提示语始终在屏幕内。 */
+  max-height:calc(100% - 88px);overflow-y:auto;
   background:rgba(20,15,32,0.95);backdrop-filter:blur(20px);
   border-top:0.5px solid rgba(255,255,255,0.1);
   padding:12px 16px 20px;

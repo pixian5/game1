@@ -157,3 +157,82 @@ for(const lang of ['en-US', 'zh-CN']){
     expect(issues, `${lang}（${zoomMode}）布局问题：\n${issues.join('\n')}`).toEqual([]);
   });
 }
+/* ===== 聊天页选项栏：200% 字号下不能被顶出屏幕（v0.9.162）=====
+ * 真问题：.chat-input-bar 是 position:absolute;bottom:0 的吸底浮层，没有高度上限也没有内部滚动。
+ * 200% 字号 + 三条长英文选项时实测浮层 top=-154——提示语（玩家要看的问题）整段在屏幕外，
+ * 第一个选项也被切掉一截，而且因为绝对定位不可滚动，用户怎么拖都看不到。
+ * 修法是 max-height:calc(100% - 88px) + overflow-y:auto；这条用例锁住三件事：
+ *   1. 浮层整体在视口内（top >= 0）；
+ *   2. 提示语可见（top >= 0 且高度 > 0）；
+ *   3. 内容超高时必须可滚动（overflowY 是 auto/scroll），否则底部选项又点不到。
+ */
+const LONG_OPTIONS_EN = [
+  'Tell her you were scared too, and that you stayed up all night thinking about what she said',
+  'Change the subject and ask whether she has eaten anything since yesterday afternoon',
+  'Say nothing for now, keep the message unread and open it again after the shift ends',
+];
+
+test('en-US + 320×568 + 200% 字号：聊天页三条长选项不把吸底选项栏顶出屏幕', async ({ page }) => {
+  await page.goto('/?debug=1');
+  await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+  await page.evaluate(() => { try { localStorage.clear(); } catch (_) {} });
+  await page.click('#lock-screen');
+  await page.evaluate(async () => {
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const e = window.__neonTest.engine;
+    window.confirm = () => false; window.alert = () => {}; window.prompt = () => null;
+    e.state.day = 12; e.state.minute = 20 * 60;
+    e.state.affection = { shenyan: 16, luci: 16, jiangyu: 16 };
+    await window.I18N.setLang('en-US');
+    e.emit('stateChange', e.state);
+    await sleep(400);
+    e.state.appsUnlocked = Object.fromEntries([...document.querySelectorAll('[data-app]')].map(el => [el.dataset.app, true]));
+  });
+
+  const zoomMode = await enableTextZoom200(page);
+  // 造一个真实的三选一：pendingChoice 挂在会话上，openConversation 会在 400ms 后渲染选项
+  await page.evaluate((options) => {
+    const e = window.__neonTest.engine;
+    const conv = e.state.conversations.shenyan;
+    // 会话列表只显示有消息的会话（renderConvList 的过滤条件），先补两条真实消息
+    conv.messages = [
+      { from: 'them', text: 'Are you still awake?', time: '23:40', ts: Date.now() - 60000 },
+      { from: 'me', text: 'Yes. Could not sleep.', time: '23:41', ts: Date.now() - 30000 },
+    ];
+    conv.unread = 1;
+    conv.pendingChoice = {
+      id: 'layout_probe_long',
+      prompt: 'She finally replied after three days of silence. You are still holding the phone, standing in the hallway with your coat half off.',
+      options: options.map(text => ({ text })),
+      timeout: 0,
+    };
+    e.emit('stateChange', e.state);
+    window.openApp('messages');
+  }, LONG_OPTIONS_EN);
+  await page.waitForSelector('[data-conv="shenyan"]', { timeout: 10000 });
+  await page.click('[data-conv="shenyan"]');
+  await page.waitForFunction(() => document.querySelectorAll('#chat-options .chat-opt').length === 3, null, { timeout: 10000 });
+  await settleScreen(page);
+
+  const m = await page.evaluate(() => {
+    const bar = document.getElementById('chat-input-bar');
+    const prompt = document.getElementById('chat-prompt');
+    const b = bar.getBoundingClientRect(), p = prompt.getBoundingClientRect();
+    return {
+      barTop: b.top, barBottom: b.bottom, barHeight: b.height,
+      promptTop: p.top, promptHeight: p.height,
+      overflowY: getComputedStyle(bar).overflowY,
+      scrollH: bar.scrollHeight, clientH: bar.clientHeight,
+      vh: window.innerHeight,
+      pageScrollWidth: document.documentElement.scrollWidth,
+      vw: window.innerWidth,
+    };
+  });
+  console.log(`[chat-200] 放大方式：${zoomMode}，浮层 top=${m.barTop.toFixed(1)} 高=${m.barHeight.toFixed(1)} 滚动=${m.overflowY} ${m.scrollH}/${m.clientH}`);
+  expect(m.pageScrollWidth, '聊天页出现横向溢出').toBeLessThanOrEqual(m.vw + 1);
+  expect(m.barTop, '吸底选项栏被顶出屏幕上沿，提示语不可见也不可滚').toBeGreaterThanOrEqual(0);
+  expect(m.barBottom).toBeLessThanOrEqual(m.vh + 1);
+  expect(m.promptTop, '提示语跑到屏幕外').toBeGreaterThanOrEqual(0);
+  expect(m.promptHeight, '提示语被压扁成 0 高').toBeGreaterThan(0);
+  if(m.scrollH > m.clientH + 1) expect(['auto', 'scroll']).toContain(m.overflowY);
+});
