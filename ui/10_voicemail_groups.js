@@ -460,6 +460,7 @@
     body.scrollTop = body.scrollHeight;
   }
   function showGroupChoice(groupId, choice){
+    installChatBarInset('group-chat-input-bar', 'group-chat-body');   // v0.9.163：群聊输入条同样吸底
     const bar = $('group-chat-input-bar');
     if(!choice || !Array.isArray(choice.options) || choice.options.length === 0){
       if(bar) bar.hidden = true;

@@ -114,7 +114,30 @@
     });
   }
 
+  /* v0.9.163：选项栏是 position:absolute 吸底浮层，会盖住消息区最后几条。
+   * 之前 .chat-body 写死 padding-bottom:100px，而 320 屏 + 三条选项的栏高实测 239px，
+   * 最新一条消息被盖掉 138.8px——玩家看不到自己在回什么。
+   * 这里用 ResizeObserver + MutationObserver 把栏高实时写进消息区下内边距：
+   * 栏隐藏/未渲染时还原 CSS 默认值；至少留 96px 给消息，避免超大字号下把消息区压没。
+   */
+  function installChatBarInset(barId, bodyId){
+    const bar = $(barId), body = $(bodyId);
+    if(!bar || !body || bar.dataset.insetWired === '1') return;
+    bar.dataset.insetWired = '1';
+    const apply = ()=>{
+      if(bar.hidden || !bar.offsetHeight){ body.style.paddingBottom = ''; return; }
+      const cap = Math.max(96, body.clientHeight - 96);
+      body.style.paddingBottom = Math.min(bar.offsetHeight + 12, cap) + 'px';
+      body.scrollTop = body.scrollHeight;
+    };
+    if(typeof ResizeObserver === 'function') new ResizeObserver(apply).observe(bar);
+    else window.addEventListener('resize', apply);
+    new MutationObserver(apply).observe(bar, { attributes: true, attributeFilter: ['hidden'] });
+    apply();
+  }
+
   function showChatChoice(convId, choice){
+    installChatBarInset('chat-input-bar', 'chat-body');
     const bar = $('chat-input-bar');
     if(!choice || !Array.isArray(choice.options) || choice.options.length === 0){
       if(bar) bar.hidden = true;

@@ -172,7 +172,9 @@ const LONG_OPTIONS_EN = [
   'Say nothing for now, keep the message unread and open it again after the shift ends',
 ];
 
-test('en-US + 320×568 + 200% 字号：聊天页三条长选项不把吸底选项栏顶出屏幕', async ({ page }) => {
+// 进入「沈砚之会话 + 三条长英文选项」现场：造数两个坑——
+// ①renderConvList 只显示有消息的会话，必须先塞 conv.messages；②选项要挂 conv.pendingChoice 后点会话项，400ms 才渲染。
+async function openChatWithThreeLongOptions(page, { zoom = false } = {}){
   await page.goto('/?debug=1');
   await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
   await page.evaluate(() => { try { localStorage.clear(); } catch (_) {} });
@@ -188,17 +190,17 @@ test('en-US + 320×568 + 200% 字号：聊天页三条长选项不把吸底选�
     await sleep(400);
     e.state.appsUnlocked = Object.fromEntries([...document.querySelectorAll('[data-app]')].map(el => [el.dataset.app, true]));
   });
-
-  const zoomMode = await enableTextZoom200(page);
-  // 造一个真实的三选一：pendingChoice 挂在会话上，openConversation 会在 400ms 后渲染选项
+  const zoomMode = zoom ? await enableTextZoom200(page) : 'none';
   await page.evaluate((options) => {
     const e = window.__neonTest.engine;
     const conv = e.state.conversations.shenyan;
-    // 会话列表只显示有消息的会话（renderConvList 的过滤条件），先补两条真实消息
-    conv.messages = [
-      { from: 'them', text: 'Are you still awake?', time: '23:40', ts: Date.now() - 60000 },
-      { from: 'me', text: 'Yes. Could not sleep.', time: '23:41', ts: Date.now() - 30000 },
-    ];
+    // 十二条消息：让消息区真的能滚起来，才能量「最新一条是否被选项栏盖住」
+    conv.messages = Array.from({ length: 12 }, (_, i) => ({
+      from: i % 2 ? 'me' : 'them',
+      text: 'Line ' + (i + 1) + ' of the conversation, long enough to wrap once or twice on a small screen.',
+      time: '23:' + String(10 + i),
+      ts: Date.now() - (60 - i) * 1000,
+    }));
     conv.unread = 1;
     conv.pendingChoice = {
       id: 'layout_probe_long',
@@ -213,21 +215,36 @@ test('en-US + 320×568 + 200% 字号：聊天页三条长选项不把吸底选�
   await page.click('[data-conv="shenyan"]');
   await page.waitForFunction(() => document.querySelectorAll('#chat-options .chat-opt').length === 3, null, { timeout: 10000 });
   await settleScreen(page);
+  return zoomMode;
+}
 
-  const m = await page.evaluate(() => {
-    const bar = document.getElementById('chat-input-bar');
-    const prompt = document.getElementById('chat-prompt');
-    const b = bar.getBoundingClientRect(), p = prompt.getBoundingClientRect();
+function measureChat(page, ids){
+  const sel = Object.assign({ bar: 'chat-input-bar', prompt: 'chat-prompt', body: 'chat-body' }, ids || {});
+  return page.evaluate(({ barId, promptId, bodyId }) => {
+    const bar = document.getElementById(barId);
+    const prompt = document.getElementById(promptId);
+    const body = document.getElementById(bodyId);
+    const msgs = [...body.querySelectorAll('.msg')];
+    const last = msgs[msgs.length - 1];
+    const b = bar.getBoundingClientRect(), p = prompt.getBoundingClientRect(), lr = last.getBoundingClientRect();
     return {
       barTop: b.top, barBottom: b.bottom, barHeight: b.height,
       promptTop: p.top, promptHeight: p.height,
       overflowY: getComputedStyle(bar).overflowY,
       scrollH: bar.scrollHeight, clientH: bar.clientHeight,
+      bodyPad: parseFloat(getComputedStyle(body).paddingBottom),
+      lastTop: lr.top, lastBottom: lr.bottom,
+      coveredPx: lr.bottom - b.top,
       vh: window.innerHeight,
       pageScrollWidth: document.documentElement.scrollWidth,
       vw: window.innerWidth,
     };
-  });
+  }, { barId: sel.bar, promptId: sel.prompt, bodyId: sel.body });
+}
+
+test('en-US + 320×568 + 200% 字号：聊天页三条长选项不把吸底选项栏顶出屏幕', async ({ page }) => {
+  const zoomMode = await openChatWithThreeLongOptions(page, { zoom: true });
+  const m = await measureChat(page);
   console.log(`[chat-200] 放大方式：${zoomMode}，浮层 top=${m.barTop.toFixed(1)} 高=${m.barHeight.toFixed(1)} 滚动=${m.overflowY} ${m.scrollH}/${m.clientH}`);
   expect(m.pageScrollWidth, '聊天页出现横向溢出').toBeLessThanOrEqual(m.vw + 1);
   expect(m.barTop, '吸底选项栏被顶出屏幕上沿，提示语不可见也不可滚').toBeGreaterThanOrEqual(0);
@@ -235,4 +252,66 @@ test('en-US + 320×568 + 200% 字号：聊天页三条长选项不把吸底选�
   expect(m.promptTop, '提示语跑到屏幕外').toBeGreaterThanOrEqual(0);
   expect(m.promptHeight, '提示语被压扁成 0 高').toBeGreaterThan(0);
   if(m.scrollH > m.clientH + 1) expect(['auto', 'scroll']).toContain(m.overflowY);
+});
+
+/* ===== 聊天页：选项栏不能盖住最新一条消息（v0.9.163）=====
+ * 真问题：选项栏是 absolute 吸底浮层，而 .chat-body 的下内边距写死 100px。
+ * 320×568 + 三条选项时栏高实测 239px，最新一条消息被盖掉 138.8px——玩家看不到自己在回什么；
+ * 200% 字号下栏高 478px > 消息区 459px，消息区被完全吃掉。
+ * 修法：ResizeObserver + MutationObserver 把栏高实时写成 body 的下内边距（至少留 96px 消息区），
+ * 并把选项栏高度上限收到「60% 视口」。这条用例两档都量：常规字号与 200% 字号下，
+ * 最新一条消息的下沿都必须在选项栏上沿之上。
+ */
+test('en-US + 320×568：三条选项不遮住最新一条消息（常规字号与 200% 字号各测一次）', async ({ page }) => {
+  await openChatWithThreeLongOptions(page);
+  const normal = await measureChat(page);
+  console.log(`[chat-cover] 常规：栏高=${normal.barHeight.toFixed(1)} 下内边距=${normal.bodyPad} 最新消息底=${normal.lastBottom.toFixed(1)} 栏顶=${normal.barTop.toFixed(1)} 盖住=${normal.coveredPx.toFixed(1)}px`);
+  expect(normal.bodyPad, '消息区没有按选项栏高度补下内边距').toBeGreaterThan(100);
+  expect(normal.coveredPx, '常规字号下最新消息被选项栏盖住').toBeLessThanOrEqual(0);
+
+  const zoomMode = await enableTextZoom200(page);
+  await page.waitForTimeout(600);   // 等 ResizeObserver 重算内边距
+  await settleScreen(page);
+  const zoomed = await measureChat(page);
+  console.log(`[chat-cover] ${zoomMode}：栏高=${zoomed.barHeight.toFixed(1)} 下内边距=${zoomed.bodyPad} 最新消息底=${zoomed.lastBottom.toFixed(1)} 栏顶=${zoomed.barTop.toFixed(1)} 盖住=${zoomed.coveredPx.toFixed(1)}px`);
+  expect(zoomed.barHeight, '200% 字号下选项栏吃掉了整屏').toBeLessThan(zoomed.vh * 0.65);
+  expect(zoomed.coveredPx, '200% 字号下最新消息被选项栏盖住').toBeLessThanOrEqual(0);
+});
+
+/* 群聊是另一条渲染路径（showGroupChoice + #group-chat-body），单独锁一遍：v0.9.163 实测群聊同样被盖，
+ * 修完下内边距 251px、最新消息距选项栏 12px。 */
+test('en-US + 320×568：群聊三条选项同样不遮住最新一条消息', async ({ page }) => {
+  await page.goto('/?debug=1');
+  await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+  await page.evaluate(() => { try { localStorage.clear(); } catch (_) {} });
+  await page.click('#lock-screen');
+  await page.evaluate(async () => {
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const e = window.__neonTest.engine;
+    window.confirm = () => false; window.alert = () => {}; window.prompt = () => null;
+    e.state.day = 12; e.state.minute = 20 * 60;
+    await window.I18N.setLang('en-US');
+    e.state.groups = { gprobe: {
+      name: 'Rooftop Group', members: ['shenyan', 'luci', 'jiangyu'], unread: 1,
+      messages: Array.from({ length: 12 }, (_, i) => ({
+        from: i % 2 ? 'me' : 'luci',
+        text: 'Line ' + (i + 1) + ' of the group chat, long enough to wrap on a small screen.',
+        time: '23:' + String(10 + i),
+      })),
+      pendingChoice: { id: 'gp', prompt: 'Everyone is waiting for you to answer.', options: [
+        { text: 'Tell them you were scared too and stayed up all night thinking about it' },
+        { text: 'Ask whether anyone has eaten since yesterday afternoon' },
+        { text: 'Say nothing and open it again after the shift ends' },
+      ], timeout: 0 },
+    } };
+    e.emit('stateChange', e.state);
+    await sleep(300);
+    window.openGroupChat('gprobe');
+  });
+  await page.waitForFunction(() => document.querySelectorAll('#group-chat-options .chat-opt').length === 3, null, { timeout: 10000 });
+  await settleScreen(page);
+  const m = await measureChat(page, { bar: 'group-chat-input-bar', prompt: 'group-chat-prompt', body: 'group-chat-body' });
+  console.log(`[group-cover] 栏高=${m.barHeight.toFixed(1)} 下内边距=${m.bodyPad} 盖住=${m.coveredPx.toFixed(1)}px`);
+  expect(m.bodyPad, '群聊消息区没有按选项栏高度补下内边距').toBeGreaterThan(100);
+  expect(m.coveredPx, '群聊最新消息被选项栏盖住').toBeLessThanOrEqual(0);
 });
