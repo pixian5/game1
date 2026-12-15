@@ -666,19 +666,28 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 }
 .dream-opt:active{background:var(--accent2);color:#fff;border-color:var(--accent2);transform:scale(0.97);}
 
-/* ===== 限时回复进度条 ===== */
+/* ===== 限时回复倒计时条 =====
+   v0.9.165：旧版整条只有 3px 高且 overflow:hidden，秒数文字却绝对定位在 top:-16px，
+   结果完全落在裁切区外——正常字号下只剩一根 3px 进度条，玩家看不到「120s」；
+   200% 字号时文字还会反向压到提示语上。现改为 flex 一行：左侧是 3px 进度轨道（由轨道自己裁切），
+   右侧秒数文字回到正常文档流，不被裁切、不叠字，放大字号时随行高自然撑开。 */
 .chat-timeout-bar{
-  height:3px;background:rgba(255,255,255,0.1);border-radius:2px;
-  overflow:hidden;position:relative;margin-bottom:8px;
+  display:flex;align-items:center;gap:8px;margin-bottom:8px;
+}
+.chat-timeout-track{
+  flex:1 1 auto;min-width:0;height:3px;background:rgba(255,255,255,0.1);
+  border-radius:2px;overflow:hidden;
 }
 .chat-timeout-fill{
-  height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));
+  width:100%;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));
   border-radius:2px;transition:width .1s linear;
 }
 .chat-timeout-bar.urgent .chat-timeout-fill{background:var(--red);}
 .chat-timeout-text{
-  position:absolute;right:0;top:-16px;font-size:10px;color:var(--ink-mute);
+  flex:none;font-size:10px;line-height:1.4;color:var(--ink-dim);
+  font-variant-numeric:tabular-nums;min-width:3.5ch;text-align:right;
 }
+.chat-timeout-bar.urgent .chat-timeout-text{color:var(--red);}
 
 /* ===== 自由输入 ===== */
 .chat-free-input{

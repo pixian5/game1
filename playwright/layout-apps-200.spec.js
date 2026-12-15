@@ -174,7 +174,7 @@ const LONG_OPTIONS_EN = [
 
 // 进入「沈砚之会话 + 三条长英文选项」现场：造数两个坑——
 // ①renderConvList 只显示有消息的会话，必须先塞 conv.messages；②选项要挂 conv.pendingChoice 后点会话项，400ms 才渲染。
-async function openChatWithThreeLongOptions(page, { zoom = false } = {}){
+async function openChatWithThreeLongOptions(page, { zoom = false, timeout = 0 } = {}){
   await page.goto('/?debug=1');
   await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
   await page.evaluate(() => { try { localStorage.clear(); } catch (_) {} });
@@ -191,7 +191,7 @@ async function openChatWithThreeLongOptions(page, { zoom = false } = {}){
     e.state.appsUnlocked = Object.fromEntries([...document.querySelectorAll('[data-app]')].map(el => [el.dataset.app, true]));
   });
   const zoomMode = zoom ? await enableTextZoom200(page) : 'none';
-  await page.evaluate((options) => {
+  await page.evaluate(({ options, timeout }) => {
     const e = window.__neonTest.engine;
     const conv = e.state.conversations.shenyan;
     // 十二条消息：让消息区真的能滚起来，才能量「最新一条是否被选项栏盖住」
@@ -206,11 +206,11 @@ async function openChatWithThreeLongOptions(page, { zoom = false } = {}){
       id: 'layout_probe_long',
       prompt: 'She finally replied after three days of silence. You are still holding the phone, standing in the hallway with your coat half off.',
       options: options.map(text => ({ text })),
-      timeout: 0,
+      timeout,
     };
     e.emit('stateChange', e.state);
     window.openApp('messages');
-  }, LONG_OPTIONS_EN);
+  }, { options: LONG_OPTIONS_EN, timeout });
   await page.waitForSelector('[data-conv="shenyan"]', { timeout: 10000 });
   await page.click('[data-conv="shenyan"]');
   await page.waitForFunction(() => document.querySelectorAll('#chat-options .chat-opt').length === 3, null, { timeout: 10000 });
@@ -252,6 +252,67 @@ test('en-US + 320×568 + 200% 字号：聊天页三条长选项不把吸底选�
   expect(m.promptTop, '提示语跑到屏幕外').toBeGreaterThanOrEqual(0);
   expect(m.promptHeight, '提示语被压扁成 0 高').toBeGreaterThan(0);
   if(m.scrollH > m.clientH + 1) expect(['auto', 'scroll']).toContain(m.overflowY);
+});
+
+/* ===== 限时回复倒计时：秒数必须真的看得见（v0.9.165）=====
+ * 真问题：旧 .chat-timeout-bar 整条只有 3px 高且 overflow:hidden，而 .chat-timeout-text 绝对定位在 top:-16px，
+ * 文字框（常规字号实测 top 432–443）整体落在进度条（448–451）之外的裁切区里：
+ * DOM 里有字、textContent 能读到，屏幕截图里却只有一根 3px 渐变条，玩家根本看不到还剩几秒。
+ * playwright/timeout-reset.spec.js 只读 textContent 断言数字递减，所以一直没暴露。
+ * 修法：改为 flex 一行——左侧 3px 轨道自己 overflow:hidden，右侧秒数回到正常文档流。
+ * 这条用例在 200% 字号 + 三条长英文选项的最坏布局下量：文字框非零、不被任何祖先裁切、
+ * 不出视口、不压提示语与选项。
+ */
+function measureTimeout(page){
+  return page.evaluate(() => {
+    const txt = document.getElementById('chat-timeout-text');
+    const bar = document.getElementById('chat-timeout-bar');
+    const prompt = document.getElementById('chat-prompt');
+    const opts = document.getElementById('chat-options');
+    const t = txt.getBoundingClientRect();
+    const b = bar.getBoundingClientRect();
+    // 逐级检查祖先裁切：任一 overflow 非 visible 的祖先，其盒子必须完整包住文字框（>0.5px 即算被裁）
+    let clippedBy = '';
+    for(let el = txt.parentElement; el && el !== document.documentElement; el = el.parentElement){
+      const st = getComputedStyle(el);
+      if(st.overflowX === 'visible' && st.overflowY === 'visible') continue;
+      const a = el.getBoundingClientRect();
+      if(t.left < a.left - 0.5 || t.right > a.right + 0.5 || t.top < a.top - 0.5 || t.bottom > a.bottom + 0.5){
+        clippedBy = el.id || String(el.className) || el.tagName;
+        break;
+      }
+    }
+    const overlap = x => Math.max(0, Math.min(t.right, x.right) - Math.max(t.left, x.left)) * Math.max(0, Math.min(t.bottom, x.bottom) - Math.max(t.top, x.top));
+    return {
+      text: txt.textContent, fontSize: parseFloat(getComputedStyle(txt).fontSize),
+      w: t.width, h: t.height, top: t.top, bottom: t.bottom, left: t.left, right: t.right,
+      barTop: b.top, barBottom: b.bottom, barLeft: b.left, barRight: b.right,
+      overlapPrompt: overlap(prompt.getBoundingClientRect()),
+      overlapOptions: overlap(opts.getBoundingClientRect()),
+      clippedBy, vw: window.innerWidth, vh: window.innerHeight,
+    };
+  });
+}
+
+test('en-US + 320×568 + 200% 字号：限时回复的剩余秒数可见、不被裁切、不压住提示语', async ({ page }) => {
+  const zoomMode = await openChatWithThreeLongOptions(page, { zoom: true, timeout: 120 });
+  const m = await measureTimeout(page);
+  console.log(`[timeout-200] 放大方式：${zoomMode}，文字「${m.text}」字号=${m.fontSize.toFixed(1)} 盒=${m.left.toFixed(1)},${m.top.toFixed(1)}–${m.right.toFixed(1)},${m.bottom.toFixed(1)} 条=${m.barTop.toFixed(1)}–${m.barBottom.toFixed(1)} 裁切=${m.clippedBy || '无'}`);
+  expect(m.text, '倒计时秒数没写进文字').toMatch(/^\d+s$/);
+  expect(m.fontSize, '文字缩放没生效（应约为 20px）').toBeGreaterThanOrEqual(18);
+  expect(m.w, '倒计时文字宽度为 0').toBeGreaterThan(0);
+  expect(m.h, '倒计时文字高度为 0').toBeGreaterThan(0);
+  expect(m.clippedBy, '倒计时文字被祖先 overflow 裁掉').toBe('');
+  expect(m.left).toBeGreaterThanOrEqual(0);
+  expect(m.right).toBeLessThanOrEqual(m.vw + 0.5);
+  expect(m.top).toBeGreaterThanOrEqual(0);
+  expect(m.bottom).toBeLessThanOrEqual(m.vh + 0.5);
+  expect(m.top, '文字没落在倒计时条这一行内').toBeGreaterThanOrEqual(m.barTop - 0.5);
+  expect(m.bottom, '文字没落在倒计时条这一行内').toBeLessThanOrEqual(m.barBottom + 0.5);
+  expect(m.left).toBeGreaterThanOrEqual(m.barLeft - 0.5);
+  expect(m.right).toBeLessThanOrEqual(m.barRight + 0.5);
+  expect(m.overlapPrompt, '倒计时文字压住了提示语').toBe(0);
+  expect(m.overlapOptions, '倒计时文字压住了选项').toBe(0);
 });
 
 /* ===== 聊天页：选项栏不能盖住最新一条消息（v0.9.163）=====
