@@ -13,7 +13,8 @@ const { PNG } = require('playwright-core/lib/utilsBundle');
  * 各应用的底是渐变（background-image），纯 CSS 合成算不出来。
  * 只验不透明、非锁定/禁用态的文字：opacity<1 的 locked/unseen/past 属于「未激活控件」，WCAG 不要求。
  * 说明：pngjs 取自 playwright-core 自带的 utilsBundle（package-lock 锁版本），免新增依赖；
- * 实测 chromium / firefox / webkit 三内核都能跑（0.9.166 三浏览器全量均通过）。
+ * 实测真 Chromium 149 / 真 Firefox 151 / 真 WebKit 26.5 均可跑通（0.9.167 轮补测；
+ * 注意 0.9.166 那次的「三浏览器全量」实为 3×Chromium，见 docs/20261216-0631-三浏览器回归实为Chromium-豆包.md）。
  */
 test.use({ viewport: { width: 390, height: 844 } });
 

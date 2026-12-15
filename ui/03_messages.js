@@ -131,6 +131,7 @@
     updateBadges();
     // 关闭可能存在的旧选项栏
     $('chat-input-bar').hidden = true;
+    const chatChoiceSr = $('chat-choice-sr'); if(chatChoiceSr) chatChoiceSr.textContent = '';   // v0.9.167：清掉上一个会话残留的读屏播报
     showScreen('chat');
     // 如果有待处理选项，立即显示
     if(conv.pendingChoice){

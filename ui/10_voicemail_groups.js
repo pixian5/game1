@@ -418,6 +418,7 @@
     engine.markGroupRead(groupId);
     updateGroupBadge();
     $('group-chat-input-bar').hidden = true;
+    const groupChoiceSr = $('group-chat-choice-sr'); if(groupChoiceSr) groupChoiceSr.textContent = '';   // v0.9.167：清掉上一个群残留的读屏播报
     showScreen('groupChat');
     if(g.pendingChoice){
       setUiTimeout(()=> showGroupChoice(groupId, g.pendingChoice), 400);
@@ -467,12 +468,19 @@
       return;
     }
     bar.hidden = false;
-    $('group-chat-prompt').textContent = optTranslate(choice.prompt);
+    const promptText = optTranslate(choice.prompt);
+    $('group-chat-prompt').textContent = promptText;
+    // v0.9.167：读屏播报——群聊新选项出现时把提示语写进常驻的 sr-only 状态区
+    const srStatus = $('group-chat-choice-sr');
+    if(srStatus) srStatus.textContent = promptText;
     const opts = $('group-chat-options');
     opts.innerHTML = '';
     choice.options.forEach((opt, i)=>{
       const btn = document.createElement('button');
       btn.className = 'chat-opt';
+      // v0.9.167：读屏无障碍——显式按钮类型 + 用提示语作为可访问描述
+      btn.type = 'button';
+      btn.setAttribute('aria-describedby', 'group-chat-prompt');
         btn.innerHTML = escapeHtml(optText(opt)) + (opt.hint?` <span style="color:var(--ink-mute);font-size:11px">(${escapeHtml(optHint(opt))})</span>`:'');
       btn.dataset.groupOpt = i;
       opts.appendChild(btn);
@@ -511,6 +519,7 @@
           // sendGroupMessage 内部已经清掉了本次作答的选择，并可能把队列里的下一个亮出来；
           // 事后再清一次会把刚亮出的下一个选择抹掉（它的后续事件就永远不会触发）。
           $('group-chat-input-bar').hidden = true;
+          const groupChoiceSr = $('group-chat-choice-sr'); if(groupChoiceSr) groupChoiceSr.textContent = '';   // v0.9.167：作答后清掉播报文本
         }
       }
       return;

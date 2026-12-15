@@ -80,6 +80,7 @@
     if(bar) bar.hidden = true;
     const opts = $('chat-options');
     if(opts) opts.innerHTML = '';
+    const sr = $('chat-choice-sr'); if(sr) sr.textContent = '';   // v0.9.167：选项被系统清掉，播报区一起清
   });
 
   function showNarratorChoice(choice){
@@ -172,10 +173,15 @@
     const bar = $('chat-input-bar');
     if(!choice || !Array.isArray(choice.options) || choice.options.length === 0){
       if(bar) bar.hidden = true;
+      const sr = $('chat-choice-sr'); if(sr) sr.textContent = '';   // v0.9.167：收起时清掉读屏播报文本
       return;
     }
     if(bar) delete bar.dataset.answered;   // v0.8.6：新选择重置防重复标记
-    $('chat-prompt').textContent = _t(choice.prompt);
+    const promptText = _t(choice.prompt);
+    $('chat-prompt').textContent = promptText;
+    // v0.9.167：读屏播报——新回复选项出现时把提示语写进常驻的 sr-only 状态区
+    const srStatus = $('chat-choice-sr');
+    if(srStatus) srStatus.textContent = promptText;
     const opts = $('chat-options');
     const timeoutBar = $('chat-timeout-bar');
     const freeInput = $('chat-free-input');
@@ -211,6 +217,9 @@
     choice.options.forEach((opt)=>{
       const btn = document.createElement('button');
       btn.className = 'chat-opt';
+      // v0.9.167：读屏无障碍——显式按钮类型 + 用提示语作为可访问描述（聚焦按钮时先读到问题）
+      btn.type = 'button';
+      btn.setAttribute('aria-describedby', 'chat-prompt');
       // v0.0.16: 当 showOptionHints 开启时，追加智能提示
       const smartHint = engine.getOptionHint(opt);
       const hintHtml = opt.hint ? ` <span style="color:var(--ink-mute);font-size:11px">(${escapeHtml(_t(opt.hint))})</span>` : '';
@@ -238,6 +247,7 @@
         engine.sendMessage(convId, opt.text, mergeOptionEffects(opt));
         bar.hidden = true;
         opts.innerHTML = '';
+        const sr = $('chat-choice-sr'); if(sr) sr.textContent = '';   // v0.9.167：作答后清掉播报文本
       };
       opts.appendChild(btn);
     });
@@ -255,6 +265,7 @@
         if(conv) conv.pendingChoice = null;
         engine.sendMessage(convId, opt.text, mergeOptionEffects(opt));
         bar.hidden = true;
+        const sr = $('chat-choice-sr'); if(sr) sr.textContent = '';
         toast('（沉默）');
       };
       if(expired){ setUiTimeout(applyDefault, 0); return; }
@@ -317,6 +328,7 @@
     const finalEffects = matched ? {...(matched.effects||{})} : {...defaultEffect};
     engine.sendMessage(convId, finalText, finalEffects);
     bar.hidden = true;
+    const sr = $('chat-choice-sr'); if(sr) sr.textContent = '';   // v0.9.167：发送后清掉播报文本
     if(matched && matched.reply){
       setUiTimeout(()=> toast(matched.reply), 1200);
     }
