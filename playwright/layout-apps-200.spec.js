@@ -315,3 +315,48 @@ test('en-US + 320×568：群聊三条选项同样不遮住最新一条消息', a
   expect(m.bodyPad, '群聊消息区没有按选项栏高度补下内边距').toBeGreaterThan(100);
   expect(m.coveredPx, '群聊最新消息被选项栏盖住').toBeLessThanOrEqual(0);
 });
+
+/* 320×480 短屏：栏高上限用「60% 视口」在 480 高的屏上会给到 288px，
+ * 减去 96px 消息保底后最新消息仍会被盖 ~12px。这条用例把短屏也锁住。
+ * （0.9.164 把上限改成 min(60%, 100% - 208px)：短屏按比例吃掉的高度更多，长屏行为不变。） */
+test.describe('320×480 短屏', () => {
+  test.use({ viewport: { width: 320, height: 480 }, isMobile: true, hasTouch: true });
+
+  test('常规与 200% 字号：选项栏不出屏且不遮住最新消息', async ({ page }) => {
+    await openChatWithThreeLongOptions(page);
+    const normal = await measureChat(page);
+    console.log(`[chat-480] 常规：栏高=${normal.barHeight.toFixed(1)} 下内边距=${normal.bodyPad} 盖住=${normal.coveredPx.toFixed(1)}px`);
+    expect(normal.coveredPx, '短屏常规字号下最新消息被选项栏盖住').toBeLessThanOrEqual(0);
+
+    const zoomMode = await enableTextZoom200(page);
+    await page.waitForTimeout(600);
+    await settleScreen(page);
+    const m = await measureChat(page);
+    console.log(`[chat-480] ${zoomMode}：栏高=${m.barHeight.toFixed(1)} 栏顶=${m.barTop.toFixed(1)} 下内边距=${m.bodyPad} 最新消息底=${m.lastBottom.toFixed(1)} 盖住=${m.coveredPx.toFixed(1)}px`);
+    expect(m.pageScrollWidth, '短屏聊天页出现横向溢出').toBeLessThanOrEqual(m.vw + 1);
+    expect(m.barTop, '短屏下选项栏被顶出屏幕上沿').toBeGreaterThanOrEqual(0);
+    expect(m.barBottom).toBeLessThanOrEqual(m.vh + 1);
+    expect(m.promptTop, '短屏下提示语跑到屏幕外').toBeGreaterThanOrEqual(0);
+    expect(m.coveredPx, '短屏下最新消息被选项栏盖住').toBeLessThanOrEqual(0);
+  });
+});
+
+/* 贴底策略的另一面：用户翻旧消息时，新消息不能把他拽回底部（v0.9.164）。
+ * 接线里用 scroll 事件记录「是否贴底」，只有贴底才跟着滚。
+ * 这条用例滚到顶部后追加一条消息，scrollTop 必须基本不动。 */
+test('en-US + 320×568：翻旧消息时新消息不会把视图拽回底部', async ({ page }) => {
+  await openChatWithThreeLongOptions(page);
+  const r = await page.evaluate(async () => {
+    const body = document.getElementById('chat-body');
+    body.scrollTop = 0;
+    body.dispatchEvent(new WheelEvent('wheel', { deltaY: -240 }));   // 模拟用户往上翻
+    await new Promise(done => setTimeout(done, 100));
+    const before = body.scrollTop;
+    window.appendMessage({ from: 'them', text: 'A brand new line arrives while you are reading older ones.', time: '23:59' });
+    await new Promise(done => setTimeout(done, 300));
+    return { before, after: body.scrollTop };
+  });
+  console.log(`[chat-stick] 顶部读到一半：scrollTop ${r.before} → ${r.after}`);
+  expect(r.before).toBe(0);
+  expect(r.after, '用户翻旧消息时被新消息拽回底部').toBeLessThan(40);
+});

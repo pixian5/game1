@@ -124,14 +124,45 @@
     const bar = $(barId), body = $(bodyId);
     if(!bar || !body || bar.dataset.insetWired === '1') return;
     bar.dataset.insetWired = '1';
+    // 「用户是否贴着底部」：只在他本来就看着最新消息时才自动滚到底，
+    // 否则翻旧消息时会被新消息强行拽下去。重新排版（字号/语言变化）不触发 scroll 事件，
+    // 所以这个值会保留上一次滚动后的判断，正好用来决定要不要跟到底部。
+    // 只有「用户自己往上翻」才解除贴底：滚动条触底重新贴回。
+    // 不能用 scroll 事件直接把 stick 置 false——字号/语言变化时浏览器的滚动锚定会动 scrollTop，
+    // 那不是用户意图，否则一改字号就再也不跟到底部了。
+    let stick = true;
+    const atBottom = ()=> body.scrollHeight - body.scrollTop - body.clientHeight < 40;
+    const leaveBottom = ()=>{ stick = false; };
+    body.addEventListener('scroll', ()=>{ if(atBottom()) stick = true; }, { passive: true });
+    body.addEventListener('wheel', leaveBottom, { passive: true });
+    body.addEventListener('touchmove', leaveBottom, { passive: true });
+    body.addEventListener('keydown', (e)=>{ if(['PageUp', 'ArrowUp', 'Home'].includes(e.key)) stick = false; });
     const apply = ()=>{
       if(bar.hidden || !bar.offsetHeight){ body.style.paddingBottom = ''; return; }
       const cap = Math.max(96, body.clientHeight - 96);
       body.style.paddingBottom = Math.min(bar.offsetHeight + 12, cap) + 'px';
-      body.scrollTop = body.scrollHeight;
+      if(stick) body.scrollTop = body.scrollHeight;
     };
-    if(typeof ResizeObserver === 'function') new ResizeObserver(apply).observe(bar);
-    else window.addEventListener('resize', apply);
+    if(typeof ResizeObserver === 'function'){
+      const barRO = new ResizeObserver(apply);
+      barRO.observe(bar);
+      // 观察最后一条消息：字号/语言切换只改排版不改 DOM，栏高也可能被上限卡住不变，
+      // 这时只有最后一条消息的尺寸变化能提醒我们重新贴底。
+      let lastEl = null;
+      const msgRO = new ResizeObserver(apply);
+      const watchLast = ()=>{
+        const kids = body.children;
+        const el = kids[kids.length - 1] || null;
+        if(el === lastEl) return;
+        if(lastEl) { try { msgRO.unobserve(lastEl); } catch (_) {} }
+        lastEl = el;
+        if(lastEl) msgRO.observe(lastEl);
+      };
+      watchLast();
+      new MutationObserver(()=>{ watchLast(); apply(); }).observe(body, { childList: true });
+    } else {
+      window.addEventListener('resize', apply);
+    }
     new MutationObserver(apply).observe(bar, { attributes: true, attributeFilter: ['hidden'] });
     apply();
   }
