@@ -11,9 +11,15 @@
   --bubble-send:#5a3a8a;
   --ink:#f4e8ff;
   --ink-dim:#b8a6d4;
-  --ink-mute:#7d6d9b;
+  /* v0.9.166：对比度（WCAG AA 4.5:1）——旧 #7d6d9b 在面板/气泡/毛玻璃底上实测只有 3.1–4.3:1，
+     10–13px 的次要文字（时间戳、描述、提示语）普遍不达标。提亮到 #a092c8（保持色相），
+     最浅的常见底（--bubble-recv / accent2 12%–18% 染色块）上仍有 5.0–5.2:1。 */
+  --ink-mute:#a092c8;
   --accent:#ff5fa8;
   --accent2:#7a5cff;
+  /* v0.9.166：--accent2 直接当文字色只有 3.3–4.0:1（紫底太深）；文字场景统一改用提亮版 --accent2-ink，
+     渐变/描边/底色仍用 --accent2。新色在面板/气泡/染色块上 5.2–7.3:1。 */
+  --accent2-ink:#a08cff;
   --accent3:#39d6ff;
   --green:#4ade80;
   --red:#f87171;
@@ -317,6 +323,9 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .msg.sys{align-self:center;background:transparent;color:var(--ink-mute);font-size:12px;max-width:90%;text-align:center;padding:6px;}
 .msg .time{display:block;font-size:10px;color:var(--ink-mute);margin-top:3px;text-align:right;}
 .msg.recv .time{text-align:left;}
+/* v0.9.166：发送气泡底 #5a3a8a 偏亮，--ink-mute（即便提亮到 #a092c8）在上面对比度只有 3.0:1；
+   发送侧时间戳单独用浅一档的 #d8cbf0（实测 5.7:1）。接收气泡底够暗，--ink-mute 已有 5.1:1，不用另设。 */
+.msg.send .time{color:#d8cbf0;}
 .typing-indicator{
   align-self:flex-start;background:var(--bubble-recv);padding:12px 16px;border-radius:16px;border-bottom-left-radius:4px;
   display:flex;gap:4px;
@@ -350,7 +359,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
   transition:all .15s;font-family:var(--sans);
 }
 .chat-opt:active{background:var(--accent);color:#fff;border-color:var(--accent);}
-.chat-opt-smart-hint{display:block;margin-top:4px;font-size:10px;color:var(--accent2);font-style:italic;letter-spacing:0.02em;line-height:1.4;}
+.chat-opt-smart-hint{display:block;margin-top:4px;font-size:10px;color:var(--accent2-ink);font-style:italic;letter-spacing:0.02em;line-height:1.4;}
 .chat-opt:active .chat-opt-smart-hint{color:rgba(255,255,255,0.85);}
 
 /* 通话记录 */
@@ -586,7 +595,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
   font-size:15px;color:#fff;font-weight:600;
 }
 .moment-body{flex:1;min-width:0;}
-.moment-name{font-size:14px;font-weight:600;color:var(--accent2);}
+.moment-name{font-size:14px;font-weight:600;color:var(--accent2-ink);}
 .moment-text{
   font-size:14px;color:var(--ink);line-height:1.6;margin-top:4px;
   white-space:pre-wrap;word-wrap:break-word;
@@ -650,7 +659,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 }
 @keyframes dreamIn{from{opacity:0;transform:scale(0.95)}to{opacity:1;transform:scale(1)}}
 .dream-title{
-  font-family:var(--serif);font-size:20px;color:var(--accent2);
+  font-family:var(--serif);font-size:20px;color:var(--accent2-ink);
   margin-bottom:16px;letter-spacing:0.1em;
 }
 .dream-desc{
@@ -712,7 +721,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
   text-align:center;margin-bottom:32px;
 }
 .profile-hero-title{
-  font-family:var(--serif);font-size:22px;color:var(--accent2);
+  font-family:var(--serif);font-size:22px;color:var(--accent2-ink);
   letter-spacing:0.1em;margin-bottom:8px;
 }
 .profile-hero-sub{font-size:13px;color:var(--ink-mute);}
@@ -741,7 +750,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
   padding:12px 16px;background:rgba(255,255,255,0.03);border-radius:8px;
   margin-bottom:8px;border-left:3px solid var(--accent2);
 }
-.profile-shard-title{font-size:14px;color:var(--accent2);font-weight:600;}
+.profile-shard-title{font-size:14px;color:var(--accent2-ink);font-weight:600;}
 .profile-shard-meaning{font-size:12px;color:var(--ink-mute);margin-top:4px;font-style:italic;}
 .profile-empty{
   text-align:center;color:var(--ink-mute);font-size:14px;padding:60px 20px;
@@ -862,7 +871,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .vm-actions{display:flex;gap:8px;margin-top:6px;}
 .vm-btn{padding:6px 12px;border-radius:8px;border:0.5px solid rgba(255,255,255,0.15);background:rgba(255,255,255,0.06);color:var(--ink);font-size:12px;cursor:pointer;font-family:var(--sans);}
 .vm-btn:active{background:var(--accent);color:#fff;border-color:var(--accent);}
-.vm-btn.callback{background:rgba(122,92,255,0.2);border-color:var(--accent2);color:var(--accent2);}
+.vm-btn.callback{background:rgba(122,92,255,0.2);border-color:var(--accent2);color:var(--accent2-ink);}
 
 /* 群聊列表 */
 .group-item{padding:12px 16px;display:flex;gap:12px;align-items:center;cursor:pointer;transition:background .15s;border-bottom:0.5px solid rgba(255,255,255,0.04);}
@@ -914,7 +923,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .flashback-options{display:flex;flex-direction:column;gap:8px;}
 
 /* 邀约消息标识 */
-.msg .invitation-tag{font-size:10px;color:var(--accent2);font-weight:600;display:block;margin-bottom:4px;letter-spacing:0.05em;}
+.msg .invitation-tag{font-size:10px;color:var(--accent2-ink);font-weight:600;display:block;margin-bottom:4px;letter-spacing:0.05em;}
 
 /* ===== v0.0.9 新玩法：礼物商城 / 心情 / 塔罗 / 成就 ===== */
 
@@ -1020,7 +1029,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .coll-card-icon{font-size:36px;margin-bottom:6px;}
 .coll-card-name{font-size:12px;color:var(--ink);font-weight:600;margin-bottom:4px;line-height:1.3;}
 .coll-card-desc{font-size:10px;color:var(--ink-mute);line-height:1.4;}
-.coll-card-how{font-size:9px;color:var(--accent2);margin-top:6px;padding-top:6px;border-top:0.5px solid rgba(255,255,255,0.05);}
+.coll-card-how{font-size:9px;color:var(--accent2-ink);margin-top:6px;padding-top:6px;border-top:0.5px solid rgba(255,255,255,0.05);}
 .collection-eggs-section{padding:12px 14px;border-top:0.5px solid rgba(255,255,255,0.06);}
 .coll-eggs-title{font-size:12px;color:var(--ink-mute);letter-spacing:0.1em;margin-bottom:10px;text-transform:uppercase;}
 .coll-egg{display:flex;align-items:center;gap:10px;padding:8px 10px;background:rgba(255,255,255,0.03);border-radius:10px;margin-bottom:6px;font-size:12px;}
@@ -1072,7 +1081,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .cal2-upcoming-info{flex:1;}
 .cal2-upcoming-name{font-size:13px;color:var(--ink);font-weight:600;}
 .cal2-upcoming-date{font-size:11px;color:var(--ink-mute);margin-top:2px;}
-.cal2-upcoming-in{font-size:11px;color:var(--accent2);font-weight:600;}
+.cal2-upcoming-in{font-size:11px;color:var(--accent2-ink);font-weight:600;}
 
 /* 男主视角App */
 .perspective-content{flex:1;overflow-y:auto;padding:14px;}
@@ -1082,7 +1091,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .persp-card-avatar{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;color:#fff;font-weight:600;}
 .persp-card-title{font-size:14px;color:var(--ink);font-weight:600;}
 .persp-card-status{font-size:11px;color:var(--ink-mute);margin-top:2px;}
-.persp-card-progress{font-size:11px;color:var(--accent2);margin-top:4px;}
+.persp-card-progress{font-size:11px;color:var(--accent2-ink);margin-top:4px;}
 .persp-card-scenes{margin-top:10px;display:flex;flex-direction:column;gap:6px;}
 .persp-scene-item{padding:8px 10px;background:rgba(255,255,255,0.04);border-radius:8px;font-size:12px;color:var(--ink);display:flex;justify-content:space-between;align-items:center;cursor:pointer;border:0.5px solid transparent;}
 .persp-scene-item:hover{background:rgba(255,255,255,0.08);}
@@ -1096,16 +1105,16 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 
 /* 男主视角场景屏 */
 .pscene-content{flex:1;overflow-y:auto;padding:20px;}
-.pscene-time{font-size:11px;color:var(--accent2);letter-spacing:0.1em;margin-bottom:8px;text-transform:uppercase;}
+.pscene-time{font-size:11px;color:var(--accent2-ink);letter-spacing:0.1em;margin-bottom:8px;text-transform:uppercase;}
 .pscene-title{font-size:18px;color:var(--ink);font-weight:600;margin-bottom:16px;font-family:var(--serif);}
 .pscene-narration{font-family:var(--serif);font-size:14px;line-height:2;color:#e8d8b8;background:rgba(255,255,255,0.04);padding:14px 16px;border-radius:12px;border-left:2px solid var(--accent);margin-bottom:14px;}
 .pscene-inner{font-style:italic;font-size:13px;color:var(--ink-mute);background:rgba(122,92,255,0.08);padding:12px 14px;border-radius:10px;border-left:2px solid var(--accent2);margin-bottom:18px;}
-.pscene-inner::before{content:'心声 · ';color:var(--accent2);font-weight:600;font-style:normal;}
+.pscene-inner::before{content:'心声 · ';color:var(--accent2-ink);font-weight:600;font-style:normal;}
 .pscene-choice-prompt{font-size:13px;color:var(--ink);margin-bottom:10px;}
 .pscene-options{display:flex;flex-direction:column;gap:8px;}
 .pscene-opt{padding:12px 14px;background:rgba(255,255,255,0.05);border-radius:10px;border:0.5px solid rgba(255,255,255,0.08);cursor:pointer;font-size:13px;color:var(--ink);transition:all 0.2s;}
 .pscene-opt:hover{background:rgba(255,95,168,0.1);border-color:var(--accent);}
-.pscene-opt-inner{font-size:11px;color:var(--accent2);font-style:italic;margin-top:6px;display:block;}
+.pscene-opt-inner{font-size:11px;color:var(--accent2-ink);font-style:italic;margin-top:6px;display:block;}
 
 /* 真相结局屏 */
 #truth-ending-screen{background:linear-gradient(180deg,#1a0a2e 0%,#0a0712 100%);}
@@ -1130,14 +1139,14 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .player-quiz-list{display:flex;flex-direction:column;gap:8px;}
 .player-quiz-item{padding:10px 12px;background:rgba(255,255,255,0.04);border-radius:10px;font-size:12px;color:var(--ink);}
 .player-quiz-q{color:var(--ink);margin-bottom:4px;font-size:12px;}
-.player-quiz-a{color:var(--accent2);font-size:11px;}
+.player-quiz-a{color:var(--accent2-ink);font-size:11px;}
 .player-nick-table{display:flex;flex-direction:column;gap:8px;}
 .player-nick-row{display:flex;align-items:center;gap:10px;padding:10px 12px;background:rgba(255,255,255,0.04);border-radius:10px;}
 .player-nick-char{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;color:#fff;font-weight:600;flex-shrink:0;}
 .player-nick-info{flex:1;}
 .player-nick-call{font-size:13px;color:var(--ink);font-weight:600;}
 .player-nick-inner{font-size:11px;color:var(--ink-mute);font-style:italic;margin-top:2px;font-family:var(--serif);}
-.player-nick-stage{font-size:10px;color:var(--accent2);padding:2px 6px;background:rgba(122,92,255,0.12);border-radius:6px;}
+.player-nick-stage{font-size:10px;color:var(--accent2-ink);padding:2px 6px;background:rgba(122,92,255,0.12);border-radius:6px;}
 
 /* 主角编辑/性格问答模态 */
 #player-edit-screen{background:rgba(0,0,0,0.75);backdrop-filter:blur(8px);}
@@ -1160,7 +1169,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .player-edit-opt{padding:10px 12px;background:rgba(255,255,255,0.05);border:0.5px solid rgba(255,255,255,0.08);border-radius:10px;font-size:12px;color:var(--ink);cursor:pointer;transition:all 0.2s;text-align:left;}
 .player-edit-opt:hover{background:rgba(255,95,168,0.1);border-color:var(--accent);}
 .player-edit-opt.selected{background:linear-gradient(135deg,rgba(255,95,168,0.22),rgba(122,92,255,0.12));border-color:var(--accent);}
-.player-edit-opt-label{font-size:10px;color:var(--accent2);margin-top:3px;display:block;}
+.player-edit-opt-label{font-size:10px;color:var(--accent2-ink);margin-top:3px;display:block;}
 .player-edit-actions{display:flex;gap:8px;margin-top:8px;}
 .player-edit-btn{flex:1;padding:12px;background:linear-gradient(135deg,#ff5fa8,#7a5cff);color:#fff;border:none;border-radius:12px;font-size:13px;font-weight:600;cursor:pointer;}
 .player-edit-btn.secondary{background:rgba(255,255,255,0.08);color:var(--ink);}
@@ -1172,7 +1181,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .rel-card-avatar{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;color:#fff;font-weight:600;flex-shrink:0;}
 .rel-card-info{flex:1;}
 .rel-card-name{font-size:15px;color:var(--ink);font-weight:600;font-family:var(--serif);}
-.rel-card-stage{font-size:11px;color:var(--accent2);margin-top:2px;}
+.rel-card-stage{font-size:11px;color:var(--accent2-ink);margin-top:2px;}
 .rel-card-aff{font-size:11px;color:var(--ink-mute);margin-top:2px;}
 .rel-card-bar{height:6px;background:rgba(255,255,255,0.06);border-radius:3px;overflow:hidden;margin:10px 0 8px;position:relative;}
 .rel-card-bar-fill{height:100%;background:linear-gradient(90deg,#ff5fa8,#7a5cff);border-radius:3px;transition:width 0.4s;}
@@ -1191,7 +1200,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .rel-stage-name{font-size:12px;color:var(--ink);font-weight:600;}
 .rel-stage-title{font-size:11px;color:var(--ink-mute);margin-top:2px;font-family:var(--serif);}
 .rel-stage-desc{font-size:10px;color:var(--ink-mute);margin-top:2px;line-height:1.5;}
-.rel-stage-unlock{font-size:10px;color:var(--accent2);font-style:italic;margin-top:4px;padding:4px 6px;background:rgba(122,92,255,0.08);border-radius:6px;font-family:var(--serif);}
+.rel-stage-unlock{font-size:10px;color:var(--accent2-ink);font-style:italic;margin-top:4px;padding:4px 6px;background:rgba(122,92,255,0.08);border-radius:6px;font-family:var(--serif);}
 
 /* ===== v0.0.13 每日任务 App ===== */
 .tasks-content{flex:1;overflow-y:auto;padding:14px;}
@@ -1257,13 +1266,13 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .aff-dim-row-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;}
 .aff-dim-label{font-size:12px;color:var(--ink);font-weight:600;display:flex;align-items:center;gap:5px;}
 .aff-dim-value{font-size:11px;color:var(--ink-mute);}
-.aff-dim-value strong{color:var(--accent2);font-size:13px;font-weight:600;font-family:var(--serif);}
+.aff-dim-value strong{color:var(--accent2-ink);font-size:13px;font-weight:600;font-family:var(--serif);}
 .aff-dim-bar{height:5px;background:rgba(255,255,255,0.06);border-radius:3px;overflow:hidden;position:relative;}
 .aff-dim-bar-fill{height:100%;border-radius:3px;transition:width 0.5s;}
 .aff-dim-bar-fill.closeness{background:linear-gradient(90deg,#4ade80,#86efac);}
 .aff-dim-bar-fill.trust{background:linear-gradient(90deg,#7a5cff,#a78bfa);}
 .aff-dim-bar-fill.tension{background:linear-gradient(90deg,#ff5fa8,#fbbf24);}
-.aff-dim-stage{font-size:10px;color:var(--accent2);padding:2px 6px;background:rgba(122,92,255,0.12);border-radius:6px;margin-left:6px;}
+.aff-dim-stage{font-size:10px;color:var(--accent2-ink);padding:2px 6px;background:rgba(122,92,255,0.12);border-radius:6px;margin-left:6px;}
 
 /* ===== v0.0.15 主题壁纸 App ===== */
 .themes-content{flex:1;overflow-y:auto;padding:14px;}
@@ -1312,11 +1321,11 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .ending-card-silhouette{position:absolute;right:7px;bottom:5px;width:46px;height:46px;color:rgba(255,255,255,0.16);pointer-events:none;z-index:0;}
 .ending-card-silhouette svg{display:block;width:100%;height:100%;}
 .ending-card-unlock{font-size:10px;line-height:1.42;color:var(--ink-mute);margin-top:3px;position:relative;z-index:1;}
-.ending-card-unlock-label{display:block;font-size:9px;letter-spacing:0.06em;color:var(--accent2);opacity:0.85;margin-bottom:1px;}
-.ending-card-char{font-size:10px;color:var(--accent2);margin-bottom:4px;letter-spacing:0.08em;}
+.ending-card-unlock-label{display:block;font-size:9px;letter-spacing:0.06em;color:var(--accent2-ink);opacity:0.85;margin-bottom:1px;}
+.ending-card-char{font-size:10px;color:var(--accent2-ink);margin-bottom:4px;letter-spacing:0.08em;}
 .ending-card-name{font-size:13px;color:var(--ink);font-weight:600;font-family:var(--serif);margin-bottom:6px;}
 .ending-card-desc{font-size:11px;color:var(--ink-mute);line-height:1.5;}
-.ending-card-meta{font-size:10px;color:var(--accent2);line-height:1.4;margin-top:6px;opacity:0.9;}
+.ending-card-meta{font-size:10px;color:var(--accent2-ink);line-height:1.4;margin-top:6px;opacity:0.9;}
 .ending-card-tier{position:absolute;top:8px;right:8px;font-size:9px;padding:2px 6px;border-radius:6px;font-weight:600;}
 .ending-card-tier.GOOD{background:rgba(74,222,128,0.15);color:#4ade80;}
 .ending-card-tier.NORMAL{background:rgba(251,191,36,0.15);color:#fbbf24;}
@@ -1422,7 +1431,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .nightmare-dialogue-item.narrator{align-self:center;background:transparent;color:var(--ink-mute);font-size:12px;border:none;border-radius:0;}
 .nightmare-dialogue-item.me{background:linear-gradient(135deg,rgba(255,95,168,0.25),rgba(122,92,255,0.15));align-self:flex-end;border-bottom-right-radius:4px;color:var(--ink);}
 .nightmare-dialogue-item.him{background:rgba(255,255,255,0.06);align-self:flex-start;border-bottom-left-radius:4px;}
-.nightmare-prompt{font-size:13px;color:var(--accent2);text-align:center;margin:10px 0 6px;letter-spacing:0.05em;}
+.nightmare-prompt{font-size:13px;color:var(--accent2-ink);text-align:center;margin:10px 0 6px;letter-spacing:0.05em;}
 .nightmare-options{display:flex;flex-direction:column;gap:8px;}
 .nightmare-opt{padding:12px;background:rgba(255,255,255,0.04);border:0.5px solid rgba(255,255,255,0.1);border-radius:12px;color:var(--ink);font-size:13px;cursor:pointer;transition:all 0.2s;text-align:left;}
 .nightmare-opt:hover{background:rgba(255,95,168,0.12);border-color:var(--accent);}
@@ -1437,7 +1446,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .hints-toggle-btn.off{background:rgba(255,255,255,0.08);color:var(--ink);}
 .hints-example{background:rgba(255,255,255,0.04);border-radius:12px;padding:12px;border:0.5px solid rgba(255,255,255,0.08);}
 .hints-example-title{font-size:11px;color:var(--ink-mute);letter-spacing:0.1em;margin-bottom:8px;text-transform:uppercase;}
-.hints-example-text{font-size:12px;color:var(--accent2);font-family:var(--serif);line-height:1.5;}
+.hints-example-text{font-size:12px;color:var(--accent2-ink);font-family:var(--serif);line-height:1.5;}
 
 /* ===== v0.0.16 选项提示（聊天内） ===== */
 .chat-opt-hint{font-size:10px;color:var(--accent3);padding:2px 8px;background:rgba(57,214,255,0.08);border-radius:4px;margin-top:4px;display:inline-block;}
@@ -1445,7 +1454,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 /* ===== v0.0.16 男主朋友圈评论 ===== */
 .moment-char-comments{margin-top:6px;display:flex;flex-direction:column;gap:6px;}
 .moment-char-comment{padding:6px 10px;background:rgba(255,255,255,0.04);border-radius:8px;border-left:2px solid var(--accent2);font-size:11px;}
-.moment-char-comment-name{color:var(--accent2);font-weight:600;margin-right:4px;}
+.moment-char-comment-name{color:var(--accent2-ink);font-weight:600;margin-right:4px;}
 .moment-char-comment-text{color:var(--ink-dim);}
 .moment-reply-options{display:flex;flex-direction:column;gap:4px;margin-top:4px;}
 .moment-reply-opt{padding:5px 8px;background:rgba(255,255,255,0.04);border:0.5px solid rgba(255,255,255,0.08);border-radius:6px;font-size:10px;color:var(--ink);cursor:pointer;text-align:left;}
@@ -1475,7 +1484,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .save-slot.empty{opacity:0.72;}
 .save-slot-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;}
 .save-slot-title{font-size:14px;font-weight:600;color:var(--ink);}
-.save-slot-tag{font-size:10px;padding:2px 8px;border-radius:999px;background:rgba(122,92,255,0.18);color:var(--accent2);}
+.save-slot-tag{font-size:10px;padding:2px 8px;border-radius:999px;background:rgba(122,92,255,0.18);color:var(--accent2-ink);}
 .save-slot-meta{font-size:12px;color:var(--ink-dim);line-height:1.5;margin-bottom:8px;}
 .save-slot-actions{display:flex;flex-wrap:wrap;gap:6px;}
 .save-btn{border:none;border-radius:8px;padding:7px 10px;font-size:12px;cursor:pointer;background:rgba(255,255,255,0.08);color:var(--ink);}
@@ -1554,7 +1563,7 @@ html[lang="en-US"] .dream-opt, html[lang="en-US"] .chat-choice-btn{ overflow-wra
 .vm-filter{padding:5px 13px;border-radius:12px;border:0.5px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.05);color:var(--ink-mute);font-size:12px;font-family:var(--sans);cursor:pointer;}
 .vm-filter.active{background:var(--accent);color:#fff;border-color:var(--accent);}
 .vm-filter-hint{flex:1;font-size:11px;color:var(--ink-mute);}
-.vm-filter-action{padding:5px 10px;border-radius:12px;border:0.5px solid rgba(255,255,255,0.12);background:transparent;color:var(--accent2);font-size:11px;font-family:var(--sans);cursor:pointer;}
+.vm-filter-action{padding:5px 10px;border-radius:12px;border:0.5px solid rgba(255,255,255,0.12);background:transparent;color:var(--accent2-ink);font-size:11px;font-family:var(--sans);cursor:pointer;}
 .vm-filter-action:disabled{opacity:.4;cursor:default;}
 /* 列表项：时长、未听点、行内播放键 */
 .vm-top{display:flex;align-items:center;gap:6px;}

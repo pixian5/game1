@@ -106,3 +106,6 @@ dist.old-*/
 release/
 release/snapshot-*.zip
 release/sha256.txt
+
+# FUSE 文件系统残留（截图/解码工具偶发产生，不入库）
+.fuse*

@@ -15,7 +15,7 @@
       <div class="player-hero-meta">
         <span>${window.t('{n} 岁', {n: p.age || 24})}</span>
         <span>${window.t('称谓 · {p}', {p: optTranslate(p.pronoun || '她')})}</span>
-        ${engine.state.playerQuizDone ? '<span style="color:#4ade80">✓ 性格已画像</span>' : '<span style="color:var(--accent2)">性格问答待完成</span>'}
+        ${engine.state.playerQuizDone ? '<span style="color:#4ade80">✓ 性格已画像</span>' : '<span style="color:var(--accent2-ink)">性格问答待完成</span>'}
       </div>
       <div class="player-hero-meta">
         ${engine.state.ngPlus ? `<span style="color:#fbbf24">${window.t('周目 {n}', {n: engine.state.ngPlus + 1})}</span>` : '<span>一周目</span>'}
