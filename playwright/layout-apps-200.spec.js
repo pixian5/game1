@@ -8,10 +8,13 @@ const { test, expect } = require('@playwright/test');
  *   2. 可见元素不能跑出视口右边（可横向滚动的容器内部除外，那是设计允许的）；
  *   3. 按钮里的文字不能超出按钮边框。
  * 中英各跑一遍：英文词更长、放大后最容易先坏。
+ * 放大方式优先用 CSS `text-size-adjust: 200%`（真正的「文字缩放」：字号整体翻倍、布局宽度不变，
+ * 渲染函数后来新建的节点也会跟着放大）；Firefox 桌面不支持时退回「逐元素 font-size ×2」。
  * 注意：屏幕切换动画 screenIn 是 0.35 秒的 scale(1.03)，动画没结束时量宽度会把整屏误判成溢出，
- * 所以每次打开应用后固定等 450ms（同 en-all-endings.spec.js 里记录过的坑）。
+ * 所以每次打开应用后要等动画 finished（见 settleScreen）。
  */
-test.use({ viewport: { width: 320, height: 568 } });
+// isMobile 不能省：Chromium 的 text-size-adjust 只在移动端仿真下生效，桌面模式下会静默退回逐元素放大。
+test.use({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
 
 const APPS_MIN = 25;
 
@@ -34,6 +37,27 @@ async function applyTextScale200(page){
     }
     window.__font200Applied = true;
   });
+}
+
+// 打开 200% 文字缩放。返回实际使用的方式，测试标题里会打出来——两种方式强度不同，不能混为一谈。
+async function enableTextZoom200(page){
+  const mode = await page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;left:-9999px;font-size:16px;';
+    probe.textContent = 'x';
+    document.body.appendChild(probe);
+    const before = parseFloat(getComputedStyle(probe).fontSize);
+    document.documentElement.style.textSizeAdjust = '200%';
+    document.documentElement.style.webkitTextSizeAdjust = '200%';
+    const after = parseFloat(getComputedStyle(probe).fontSize);
+    probe.remove();
+    if(after >= before * 1.9) return 'text-size-adjust';
+    document.documentElement.style.textSizeAdjust = '';
+    document.documentElement.style.webkitTextSizeAdjust = '';
+    return 'inline-font-doubling';
+  });
+  if(mode === 'inline-font-doubling') await applyTextScale200(page);
+  return mode;
 }
 
 // 等屏幕切换动画真正结束：screenIn 是 0.35 秒的 scale(1.03→1)，
@@ -77,7 +101,8 @@ async function scanLayout(page, lang){
     e.state.appsUnlocked = Object.fromEntries([...document.querySelectorAll('[data-app]')].map(el => [el.dataset.app, true]));
   }, lang);
 
-  await applyTextScale200(page);
+  const zoomMode = await enableTextZoom200(page);
+  console.log(`[layout-200] ${lang} 放大方式：${zoomMode}`);
 
   const apps = await page.evaluate(() => [...document.querySelectorAll('[data-app]')].map(el => el.dataset.app));
   expect(apps.length).toBeGreaterThan(APPS_MIN);
@@ -122,12 +147,13 @@ async function scanLayout(page, lang){
     expect(found.visibleTexts, `${id} 在 ${lang} 下几乎看不到文字，检查是否被解锁拦截`).toBeGreaterThan(0);
     for(const item of found.out) issues.push(`${id}｜${item}`);
   }
-  return issues;
+  return { issues, zoomMode };
 }
 
 for(const lang of ['en-US', 'zh-CN']){
   test(`${lang} + 320×568 + 200% 字号：全部应用首层无溢出、按钮文字不越界`, async ({ page }) => {
-    const issues = await scanLayout(page, lang);
-    expect(issues, `${lang} 布局问题：\n${issues.join('\n')}`).toEqual([]);
+    const { issues, zoomMode } = await scanLayout(page, lang);
+    expect(zoomMode === 'text-size-adjust' || zoomMode === 'inline-font-doubling').toBe(true);
+    expect(issues, `${lang}（${zoomMode}）布局问题：\n${issues.join('\n')}`).toEqual([]);
   });
 }
