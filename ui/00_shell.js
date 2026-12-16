@@ -160,8 +160,13 @@
     // v0.7.3：离开当前屏幕即停播留言，避免声音与进度条残留在后台继续走
     // v0.9.57：life chunk 未加载时没有 stopVmPlayback，首屏 showScreen('lock') 不能因此抛错。
     if(typeof stopVmPlayback === 'function') stopVmPlayback();
+    // v0.9.170：记录离开前的屏幕，供照片查看页返回相册时恢复焦点
+    const prevScreen = document.querySelector('.screen.active');
     Object.values(screens).forEach(s=>{ if(s) s.classList.remove('active'); });
     if(screens[name]) screens[name].classList.add('active');
+    if(prevScreen && prevScreen.id === 'photo-view' && name === 'album' && typeof restorePhotoViewFocus === 'function'){
+      restorePhotoViewFocus();
+    }
     // v0.9.126：切屏后重排通知横幅，避免它压在应用标题栏上
     if(typeof positionNotifStack === 'function') positionNotifStack();
   }

@@ -9,7 +9,9 @@
     const allPhotos = Object.keys(STORY.photos);
     allPhotos.forEach(pid=>{
       const unlocked = engine.state.photos.find(p=>p.id===pid);
-      const item = document.createElement('div');
+      // v0.9.170：已解锁照片用原生按钮，键盘（Enter/Space）与读屏也能进入大图；未解锁仍用 div 占位
+      const item = unlocked ? document.createElement('button') : document.createElement('div');
+      if(unlocked) item.type = 'button';
       item.className = 'album-item' + (unlocked?'':' locked');
       item.dataset.photo = pid;
       if(unlocked){
@@ -32,6 +34,28 @@
       grid.innerHTML = '<div style="color:var(--ink-mute);text-align:center;padding:40px;grid-column:1/-1;">' + window.t('暂无照片') + '</div>';
     }
   }
+  // v0.9.170：照片查看器返回焦点用的照片 id
+  let photoViewReturnPhotoId = null;
+  // v0.9.170：大图查看器对话框内 Tab 循环，避免按 Tab 跑到页面外丢掉焦点
+  (function installPhotoViewFocusLoop(){
+    const pv = $('photo-view');
+    if(!pv) return;
+    pv.addEventListener('keydown', e=>{
+      if(e.key !== 'Tab') return;
+      const focusables = [...pv.querySelectorAll('button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')]
+        .filter(el => el.offsetParent !== null);
+      if(focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      const leaveForward = !e.shiftKey && (active === last || !pv.contains(active));
+      const leaveBackward = e.shiftKey && (active === first || !pv.contains(active));
+      if(leaveForward || leaveBackward){
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+    });
+  })();
   function viewPhoto(pid){
     const p = STORY.photos[pid];
     if(!p) return;
@@ -45,8 +69,26 @@
     const memBtn = hasMemory
       ? `<button class="photo-memory-btn" data-memory="${escapeHtml(pid)}">✦ 回味这段回忆</button>`
       : (memId ? '<div class="photo-memory-done">回忆已回味</div>' : '');
-    $('photo-caption').innerHTML = `<strong>${tEsc(p.title)}</strong><br>${tBr(p.caption)}${memBtn}`;
+    $('photo-caption').innerHTML = `<strong id="photo-title">${tEsc(p.title)}</strong><br>${tBr(p.caption)}${memBtn}`;
+    // v0.9.170：记录来源照片，关闭大图返回相册时把焦点还给对应缩略图按钮
+    photoViewReturnPhotoId = pid;
     showScreen('photoView');
+    // v0.9.170：打开即把焦点移入关闭按钮，读屏会播报对话框与照片标题
+    const closeBtn = document.querySelector('#photo-view .photo-close');
+    if(closeBtn) closeBtn.focus();
+  }
+  // v0.9.170：离开大图回到相册后恢复焦点到刚才查看的照片按钮（只由 showScreen 切换时调用）
+  function restorePhotoViewFocus(){
+    const pid = photoViewReturnPhotoId;
+    photoViewReturnPhotoId = null;
+    if(!pid) return;
+    const items = document.querySelectorAll('#album-grid [data-photo]');
+    for(const el of items){
+      if(el.dataset.photo === pid){
+        try { el.focus(); } catch(_) {}
+        break;
+      }
+    }
   }
   function photoSrc(type){
     return `assets/photos/${type}.jpg`;
