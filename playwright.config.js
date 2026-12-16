@@ -66,6 +66,8 @@ module.exports = defineConfig({
       name: 'firefox',
       testIgnore: /(mobile-flow|en-lazy|en-all-endings|public-sw|sw-update)\.spec\.js/,
       use: {
+        // v0.9.168：之前漏写 browserName，Playwright 默认一律 Chromium——「firefox」project 实际跑的是 Chromium！
+        browserName: 'firefox',
         baseURL: 'http://127.0.0.1:4187',
         headless: true
       }
@@ -74,6 +76,8 @@ module.exports = defineConfig({
       name: 'webkit',
       testIgnore: /(mobile-flow|en-lazy|en-all-endings|public-sw|sw-update)\.spec\.js/,
       use: {
+        // v0.9.168：同上，显式声明 WebKit 内核（本机缺系统库时需先 install-deps webkit）
+        browserName: 'webkit',
         baseURL: 'http://127.0.0.1:4187',
         headless: true
       }

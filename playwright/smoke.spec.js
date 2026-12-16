@@ -1,4 +1,43 @@
 const {test, expect} = require('@playwright/test');
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+/* ===== v0.9.168：PWA 离线用例的 WebKit 专用「真断网」源站 =====
+ * 背景：Playwright WebKit 1.61.1 的 context.setOffline(true) 断网仿真与 Service Worker 不兼容——
+ * 实测连一个只缓存 /a.js 的最小 SW，断网后 fetch('/a.js') 都报 TypeError: Load failed，
+ * reload 直接 WebKit encountered an internal error（与本项目 sw.js 无关）。
+ * 但把源站服务器真的关掉（真实 Connection refused）时，WebKit 的 SW 缓存能正常接管导航与资源。
+ * 所以 WebKit 分支在随机端口另起一份只读静态源，SW 接管后关掉源站再 reload；
+ * Chromium / Firefox 仍走原来的 context.setOffline 流程，不动。
+ */
+function startStaticServer(root){
+  const MIME = {
+    '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
+    '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.ico': 'image/x-icon',
+    '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.txt': 'text/plain; charset=utf-8',
+  };
+  const base = path.resolve(root);
+  return new Promise(resolve => {
+    const srv = http.createServer((req, res) => {
+      try {
+        const url = new URL(req.url, 'http://127.0.0.1');
+        let rel = decodeURIComponent(url.pathname);
+        if(rel.endsWith('/')) rel += 'index.html';
+        const file = path.resolve(base, '.' + rel);
+        if(!file.startsWith(base + path.sep)){ res.writeHead(403); res.end(); return; }
+        const data = fs.readFileSync(file);
+        res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+        res.end(data);
+      } catch(_){
+        res.writeHead(404); res.end('not found');
+      }
+    });
+    srv.listen(0, '127.0.0.1', () => resolve({ srv, port: srv.address().port }));
+  });
+}
 
 test('首页锁屏和主屏可达', async ({page}) => {
   await page.goto('/');
@@ -55,7 +94,32 @@ test('闪回按数据渲染时间标签与标题（v0.1.6）', async ({page}) =>
 });
 
 // v0.1.13: PWA 离线能力验证——在线注册 Service Worker 后断网重载，游戏仍可进入
-test('PWA 离线重载可玩（Service Worker 缓存生效）', async ({page, context}) => {
+test('PWA 离线重载可玩（Service Worker 缓存生效）', async ({page, context, browserName}) => {
+  if(browserName === 'webkit'){
+    // v0.9.168：WebKit 用真断网源站（原因见文件顶部 startStaticServer 注释）
+    const { srv, port } = await startStaticServer(path.resolve(__dirname, '..'));
+    try {
+      await page.goto(`http://127.0.0.1:${port}/`);
+      await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+        await navigator.serviceWorker.controller ? null : new Promise(res => {
+          navigator.serviceWorker.addEventListener('controllerchange', res, {once:true});
+        });
+      });
+      await page.waitForTimeout(500);   // 等缓存写入落盘
+      // 真断网：关掉源站并断开空闲连接，后续请求得到真实 Connection refused
+      if(typeof srv.closeAllConnections === 'function') srv.closeAllConnections();
+      await new Promise(res => srv.close(res));
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await expect(page.locator('#lock-screen')).toHaveClass(/active/, {timeout: 15000});
+      await expect(page.locator('#lock-time')).toBeVisible();
+      await page.locator('#lock-screen').click();
+      await expect(page.locator('#home-screen')).toHaveClass(/active/);
+    } finally {
+      try { if(typeof srv.closeAllConnections === 'function') srv.closeAllConnections(); srv.close(); } catch(_){}
+    }
+    return;
+  }
   await page.goto('/');
   // 等待 SW 激活并完成预缓存
   await page.evaluate(async () => {

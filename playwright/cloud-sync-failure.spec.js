@@ -38,7 +38,9 @@ async function waitHealth(){
 }
 
 test.describe('云存档自动同步失败可见化', () => {
-  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  // v0.9.168：真 WebKit 下 page.route 拦不到 SW 接管后页面发出的 /api/saves（失败注入失效，失败态不出现）。
+  // 同步失败可见化与 SW 无关，阻断 SW 让路由拦截三内核一致。
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
 
   test.beforeAll(async () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nh-sync-'));

@@ -140,7 +140,10 @@
     body.addEventListener('keydown', (e)=>{ if(['PageUp', 'ArrowUp', 'Home'].includes(e.key)) stick = false; });
     const apply = ()=>{
       if(bar.hidden || !bar.offsetHeight){ body.style.paddingBottom = ''; return; }
-      const cap = Math.max(96, body.clientHeight - 96);
+      const cap = Math.max(bar.offsetHeight + 4, body.clientHeight - 96);
+      // v0.9.168：只取 body−96 会在 320×480 短屏 + 真 Firefox 200% 字号（逐元素放大回退）时失守：
+      // 标题栏字号翻倍把消息区挤到 354px，body−96=258 反而小于栏高 262，最新消息被盖 3.8px。
+      // 新口径：消息区 96px 保底与「不遮最新消息」冲突时优先不遮——下内边距至少 栏高+4px。
       body.style.paddingBottom = Math.min(bar.offsetHeight + 12, cap) + 'px';
       if(stick) body.scrollTop = body.scrollHeight;
     };

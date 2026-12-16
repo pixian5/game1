@@ -3,6 +3,12 @@
 // 不一定有 HTTP Retry-After 头，所以三种来源都要覆盖。
 const { test, expect } = require('@playwright/test');
 
+// v0.9.168：本文件用 page.route 伪造 /api/health 的 409/503 响应。
+// 真 WebKit 的 Playwright 路由拦不到「Service Worker 接管页面后发出的同源 fetch」——
+// SW 对 /api/* 直接 return 放行，请求改由 SW 上下文出网，page.route 收不到（11 条全挂在提示不出现）。
+// 这些用例考的是维护提示逻辑本身，与 SW 缓存无关，所以显式阻断 SW，让路由拦截在三内核一致生效。
+test.use({ serviceWorkers: 'block' });
+
 async function mockHealth(page, status, retryAfter, payload){
   await page.route('**/api/health', route => route.fulfill({
     status,

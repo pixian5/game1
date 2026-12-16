@@ -555,6 +555,10 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 
 /* Toast */
 .toast{
+  /* v0.9.168：纯提示条不吃点击——真 Firefox 实测居中提示「存档损坏，已回退默认档」会盖住锁屏时钟，
+     Playwright 点 .lock-time 被 toast 拦截、玩家也会被挡 1.5 秒（Chromium 只是恰好没重叠上）。
+     pointer-events:none 让提示浮在视觉上、不拦截任何触摸/点击。 */
+  pointer-events:none;
   position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
   padding:12px 24px;background:rgba(0,0,0,0.85);backdrop-filter:blur(12px);
   border:0.5px solid var(--accent);border-radius:12px;color:var(--ink);

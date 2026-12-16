@@ -40,7 +40,9 @@ async function waitHealth(){
 }
 
 test.describe('云存档冲突可见化', () => {
-  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  // v0.9.168：真 WebKit 下 page.route 拦不到 SW 接管后页面发出的 /api/saves（冲突注入变成真的上传成功，
+  // toast 成了「已上传到云端」）。冲突可见化与 SW 无关，阻断 SW 让路由拦截三内核一致。
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
 
   test.beforeAll(async () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nh-conflict-'));
