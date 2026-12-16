@@ -58,6 +58,17 @@
   // ===== v0.0.10 男主视角+反向剧情 =====
   let currentPerspectiveCharId = null;
   let currentPsceneId = null;
+  // v0.9.173：从视角场景返回列表时把焦点还给刚打开的场景按钮
+  let perspReturnFocusId = null;
+  function restorePerspFocus(){
+    const id = perspReturnFocusId;
+    perspReturnFocusId = null;
+    if(!id) return;
+    const buttons = document.querySelectorAll('#perspective-content [data-pscene]');
+    for(const btn of buttons){
+      if(btn.dataset.pscene === id){ try { btn.focus(); } catch(_) {} break; }
+    }
+  }
   function renderPerspective(){
     const content = $('perspective-content');
     const perspectives = engine.getAllPerspectives();
@@ -75,10 +86,11 @@
       if(p.unlocked){
         scenesHtml = '<div class="persp-card-scenes">';
         p.scenes.forEach(s=>{
-          scenesHtml += `<div class="persp-scene-item ${s.seen?'seen':''}" data-pscene="${p.charId}:${s.id}">
+          // v0.9.173：视角场景改原生按钮，键盘 Enter/Space 可打开
+          scenesHtml += `<button type="button" class="persp-scene-item ${s.seen?'seen':''}" data-pscene="${p.charId}:${s.id}">
             <span class="persp-scene-item-title">${tEsc(s.title)}</span>
             ${s.seen ? '<span class="persp-scene-item-check">✓</span>' : '<span style="font-size:10px;color:var(--ink-mute)">未看</span>'}
-          </div>`;
+          </button>`;
         });
         scenesHtml += '</div>';
         // 真相结局按钮
@@ -108,6 +120,7 @@
     const p = STORY.malePerspectives?.[charId];
     const scene = p?.scenes.find(s=>s.id === sceneId);
     if(!scene) return;
+    perspReturnFocusId = charSceneId;
     $('pscene-title').textContent = optTranslate(p.title);
     const content = $('pscene-content');
     let html = `<div class="pscene-time">${escapeHtml(scene.time)}</div>`;
@@ -118,15 +131,19 @@
       html += `<div class="pscene-choice-prompt">${tEsc(scene.choice.prompt)}</div>`;
       html += '<div class="pscene-options">';
       scene.choice.options.forEach((opt, i)=>{
-        html += `<div class="pscene-opt" data-pscene-opt="${i}">
+        // v0.9.173：心声选项改原生按钮，键盘可选择
+        html += `<button type="button" class="pscene-opt" data-pscene-opt="${i}">
           ${escapeHtml(optText(opt))}
           <span class="pscene-opt-inner">${tEsc(opt.inner)}</span>
-        </div>`;
+        </button>`;
       });
       html += '</div>';
     }
     content.innerHTML = html;
     showScreen('pscene');
+    // v0.9.173：打开场景后焦点移入返回键
+    const back = document.querySelector('#perspective-scene-screen .back-btn');
+    if(back) back.focus();
   }
   function handlePsceneOption(idx){
     const p = STORY.malePerspectives?.[currentPerspectiveCharId];

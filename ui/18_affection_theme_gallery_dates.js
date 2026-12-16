@@ -51,6 +51,12 @@
   function renderThemes(){
     const content = $('themes-content');
     if(!content) return;
+    // v0.9.173：重绘前记住当前焦点主题按钮（壁纸/图标二选一），重绘后恢复
+    const activeEl = document.activeElement;
+    const themeEl = activeEl && content.contains(activeEl) ? activeEl.closest('[data-theme]') : null;
+    const iconEl = activeEl && content.contains(activeEl) ? activeEl.closest('[data-icon-theme]') : null;
+    const focusedTheme = themeEl ? themeEl.dataset.theme : null;
+    const focusedIconTheme = iconEl ? iconEl.dataset.iconTheme : null;
     const themes = STORY.themes || {};
     const iconThemes = STORY.iconThemes || {};
     const curTheme = engine.state.currentTheme || 'default';
@@ -63,27 +69,29 @@
       const bg = t.wallpaperImage
         ? `background:url('${t.wallpaperImage}') center/cover no-repeat, ${t.wallpaperVar || 'none'};`
         : (t.wallpaperVar ? `background:${t.wallpaperVar};` : '');
-      html += `<div class="theme-card ${unlocked?'':'locked'} ${selected?'selected':''}" data-theme="${escapeHtml(t.id)}">
-        <div class="theme-card-bg" style="${bg}"></div>
-        <div class="theme-card-overlay">
-          <div class="theme-card-name">${tEsc(t.name)}</div>
-          <div class="theme-card-unlock">${unlocked ? '已解锁' : escapeHtml(t.unlockDesc||'未解锁')}</div>
-        </div>
-        ${selected ? '<div class="theme-card-check">✓</div>' : ''}
-      </div>`;
+      // v0.9.173：主题卡改原生按钮并带 aria-pressed（未解锁仍可点，点击后 toast 提示）
+      html += `<button type="button" class="theme-card ${unlocked?'':'locked'} ${selected?'selected':''}" data-theme="${escapeHtml(t.id)}" aria-pressed="${selected}">
+        <span class="theme-card-bg" style="${bg}"></span>
+        <span class="theme-card-overlay">
+          <span class="theme-card-name">${tEsc(t.name)}</span>
+          <span class="theme-card-unlock">${unlocked ? '已解锁' : escapeHtml(t.unlockDesc||'未解锁')}</span>
+        </span>
+        ${selected ? '<span class="theme-card-check">✓</span>' : ''}
+      </button>`;
     });
     html += '</div>';
     html += '<div class="themes-section-title">图标主题</div><div class="icon-theme-list">';
     Object.values(iconThemes).forEach(t => {
       const unlocked = !!engine.state.unlockedIconThemes[t.id];
       const selected = t.id === curIcon;
-      html += `<div class="icon-theme-item ${unlocked?'':'locked'} ${selected?'selected':''}" data-icon-theme="${escapeHtml(t.id)}">
-        <div class="icon-theme-preview">${selected?'✓':'🎨'}</div>
-        <div class="icon-theme-info">
-          <div class="icon-theme-name">${tEsc(t.name)}</div>
-          <div class="icon-theme-unlock">${unlocked ? '已解锁' : escapeHtml(t.unlockDesc||'未解锁')}</div>
-        </div>
-      </div>`;
+      // v0.9.173：图标主题项改原生按钮并带 aria-pressed
+      html += `<button type="button" class="icon-theme-item ${unlocked?'':'locked'} ${selected?'selected':''}" data-icon-theme="${escapeHtml(t.id)}" aria-pressed="${selected}">
+        <span class="icon-theme-preview">${selected?'✓':'🎨'}</span>
+        <span class="icon-theme-info">
+          <span class="icon-theme-name">${tEsc(t.name)}</span>
+          <span class="icon-theme-unlock">${unlocked ? '已解锁' : escapeHtml(t.unlockDesc||'未解锁')}</span>
+        </span>
+      </button>`;
     });
     html += '</div>';
     html += `<div class="watch-info" style="margin-top:14px;">
@@ -91,6 +99,15 @@
       当前壁纸：<strong>${tEsc(themes[curTheme]?.name||'默认')}</strong> · 当前图标：<strong>${tEsc(iconThemes[curIcon]?.name||'默认')}</strong>
     </div>`;
     content.innerHTML = html;
+    if(focusedTheme){
+      for(const btn of content.querySelectorAll('[data-theme]')){
+        if(btn.dataset.theme === focusedTheme){ try { btn.focus(); } catch(_) {} break; }
+      }
+    } else if(focusedIconTheme){
+      for(const btn of content.querySelectorAll('[data-icon-theme]')){
+        if(btn.dataset.iconTheme === focusedIconTheme){ try { btn.focus(); } catch(_) {} break; }
+      }
+    }
   }
   function handleThemeClick(themeId){
     if(!engine.state.unlockedThemes[themeId]){
@@ -371,6 +388,20 @@
   }
 
   // ===== v0.0.15 约会 App =====
+  // v0.9.173：从约会场景返回日期列表时把焦点还给刚打开的场景按钮；已完成则落回首个可用场景/返回键
+  let dateReturnFocusId = null;
+  function restoreDateFocus(){
+    const id = dateReturnFocusId;
+    dateReturnFocusId = null;
+    if(!id) return;
+    const buttons = document.querySelectorAll('#dates-content [data-date]');
+    let target = null;
+    for(const btn of buttons){
+      if(btn.dataset.date === id){ target = btn; break; }
+    }
+    if(!target) target = buttons[0] || document.querySelector('#dates-app .back-btn');
+    if(target){ try { target.focus(); } catch(_) {} }
+  }
   function renderDates(){
     const content = $('dates-content');
     if(!content) return;
@@ -402,10 +433,13 @@
         else if(canPick) statusHtml = '<span class="date-scene-status available">' + window.t('可约会') + '</span>';
         else if(!s.canDate) statusHtml = '<span class="date-scene-status locked">' + window.t('冷却中') + ' · ' + s.remainingDays + window.t('天') + '</span>';
         else statusHtml = '<span class="date-scene-status locked">' + window.t('本周已约过') + '</span>';
-        html += `<div class="date-scene-item ${cls}" ${canPick?`data-date="${escapeHtml(sc.id)}"`:''}>
-          <div class="date-scene-name">${escapeHtml(window.t(sc.name))}${statusHtml}</div>
-          <div class="date-scene-desc">${escapeHtml(window.t(sc.desc))}</div>
-        </div>`;
+        // v0.9.173：可约会场景改原生按钮（键盘 Enter 可进入），已完成/冷却中仍为不可聚焦 div
+        const sceneTag = canPick ? 'button' : 'div';
+        const sceneAttrs = canPick ? ` type="button" data-date="${escapeHtml(sc.id)}"` : '';
+        html += `<${sceneTag} class="date-scene-item ${cls}"${sceneAttrs}>
+          <span class="date-scene-name">${escapeHtml(window.t(sc.name))}${statusHtml}</span>
+          <span class="date-scene-desc">${escapeHtml(window.t(sc.desc))}</span>
+        </${sceneTag}>`;
       });
       if(allScenes.length === 0){
         html += '<div class="date-scene-desc">暂无场景</div>';
@@ -429,6 +463,7 @@
     }
     if(!scene || !charId) return;
     currentDateScene = {charId, sceneId, scene};
+    dateReturnFocusId = sceneId;
     const char = STORY.characters[charId];
     const content = $('date-scene-content');
     let html = `<div class="date-scene-title">${tEsc(scene.name)}</div>
@@ -445,6 +480,9 @@
       </div>`;
     content.innerHTML = html;
     showScreen('dateScene');
+    // v0.9.173：打开约会场景后焦点移入「先离开」按钮，键盘用户不会停在已隐藏的场景卡上
+    const closeBtn = document.querySelector('#date-scene-screen [data-action="close-date"]');
+    if(closeBtn) closeBtn.focus();
   }
   function closeDateScene(){
     // 玩家点"先离开"时取消约会，不消耗本周名额

@@ -145,6 +145,10 @@
   // ===== v0.0.9 心情状态+内心独白 =====
   function renderMood(){
     const content = $('mood-content');
+    // v0.9.173：重绘前记住当前焦点心情按钮，重绘后恢复，键盘选定后不丢焦点
+    const activeEl = document.activeElement;
+    const focusedMood = activeEl && content.contains(activeEl) && activeEl.closest('[data-mood-opt]')
+      ? activeEl.closest('[data-mood-opt]').dataset.moodOpt : null;
     const cur = STORY.moods[engine.state.mood] || STORY.moods.calm;
     let html = `<div class="mood-current">
       <div class="mood-current-icon">${cur.icon}</div>
@@ -154,10 +158,11 @@
     html += '<div class="mood-section-title">' + window.t('切换心情') + '</div>';
     html += '<div class="mood-grid">';
     Object.values(STORY.moods).forEach(m=>{
-      html += `<div class="mood-opt ${m.id===engine.state.mood?'selected':''}" data-mood-opt="${m.id}">
-        <div class="mood-opt-icon">${m.icon}</div>
-        <div class="mood-opt-label">${escapeHtml(window.t(m.label))}</div>
-      </div>`;
+      // v0.9.173：心情选项改原生按钮并带 aria-pressed，键盘可选且读屏能感知选中态
+      html += `<button type="button" class="mood-opt ${m.id===engine.state.mood?'selected':''}" data-mood-opt="${m.id}" aria-pressed="${m.id===engine.state.mood}">
+        <span class="mood-opt-icon">${m.icon}</span>
+        <span class="mood-opt-label">${escapeHtml(window.t(m.label))}</span>
+      </button>`;
     });
     html += '</div>';
     // 内心独白
@@ -179,6 +184,11 @@
     }
     html += '</div>';
     content.innerHTML = html;
+    if(focusedMood){
+      for(const btn of content.querySelectorAll('[data-mood-opt]')){
+        if(btn.dataset.moodOpt === focusedMood){ try { btn.focus(); } catch(_) {} break; }
+      }
+    }
   }
   function handleDiarySubmit(){
     const field = $('mood-diary-text');

@@ -171,6 +171,10 @@
     if(prevScreen && prevScreen.id === 'chat-screen' && name === 'messages' && typeof restoreConvFocus === 'function') restoreConvFocus();
     if(prevScreen && prevScreen.id === 'group-chat-screen' && name === 'groups' && typeof restoreGroupFocus === 'function') restoreGroupFocus();
     if(prevScreen && prevScreen.id === 'char-profile-screen' && name === 'contacts' && typeof restoreContactFocus === 'function') restoreContactFocus();
+    // v0.9.173：从谜题/视角/约会详情返回时把焦点还给刚打开的卡片
+    if(prevScreen && prevScreen.id === 'puzzle-detail-screen' && name === 'puzzles' && typeof restorePuzzleFocus === 'function') restorePuzzleFocus();
+    if(prevScreen && prevScreen.id === 'perspective-scene-screen' && name === 'perspective' && typeof restorePerspFocus === 'function') restorePerspFocus();
+    if(prevScreen && prevScreen.id === 'date-scene-screen' && name === 'dates' && typeof restoreDateFocus === 'function') restoreDateFocus();
     // v0.9.126：切屏后重排通知横幅，避免它压在应用标题栏上
     if(typeof positionNotifStack === 'function') positionNotifStack();
   }

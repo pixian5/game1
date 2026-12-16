@@ -162,6 +162,10 @@
   // ===== v0.0.13 观赏模式 App =====
   function renderWatch(){
     const content = $('watch-content');
+    // v0.9.173：重绘前记住当前焦点策略项，重绘后恢复（键盘选定策略不丢焦点）
+    const activeEl = document.activeElement;
+    const focusedStrategy = activeEl && content.contains(activeEl) && activeEl.closest('[data-watch-strategy]')
+      ? activeEl.closest('[data-watch-strategy]').dataset.watchStrategy : null;
     const isOn = engine.state.watchMode;
     const curStrategy = engine.state.watchStrategy || 'balanced';
     const strategies = STORY.watchMode?.strategies || {};
@@ -193,14 +197,15 @@
     html += '<div class="watch-section-title">选择自动策略</div>';
     html += '<div class="watch-strategy-list">';
     Object.values(strategies).forEach(s=>{
-      html += `<div class="watch-strategy-item ${s.id===curStrategy?'selected':''}" data-watch-strategy="${s.id}">
-        <div class="watch-strategy-icon">${WATCH_ICONS[s.id] || '🎯'}</div>
-        <div class="watch-strategy-info">
-          <div class="watch-strategy-name">${tEsc(s.name)}</div>
-          <div class="watch-strategy-desc">${tEsc(s.desc)}</div>
-        </div>
-        ${s.id===curStrategy ? '<div class="watch-strategy-check">✓</div>' : ''}
-      </div>`;
+      // v0.9.173：策略项改原生按钮并带 aria-pressed，键盘可选且读屏能感知当前策略
+      html += `<button type="button" class="watch-strategy-item ${s.id===curStrategy?'selected':''}" data-watch-strategy="${s.id}" aria-pressed="${s.id===curStrategy}">
+        <span class="watch-strategy-icon">${WATCH_ICONS[s.id] || '🎯'}</span>
+        <span class="watch-strategy-info">
+          <span class="watch-strategy-name">${tEsc(s.name)}</span>
+          <span class="watch-strategy-desc">${tEsc(s.desc)}</span>
+        </span>
+        ${s.id===curStrategy ? '<span class="watch-strategy-check">✓</span>' : ''}
+      </button>`;
     });
     html += '</div>';
     html += `<div class="watch-info">
@@ -211,6 +216,11 @@
       · 随机：完全随机，可能触发不同结局
     </div>`;
     content.innerHTML = html;
+    if(focusedStrategy){
+      for(const btn of content.querySelectorAll('[data-watch-strategy]')){
+        if(btn.dataset.watchStrategy === focusedStrategy){ try { btn.focus(); } catch(_) {} break; }
+      }
+    }
   }
   const WATCH_ICONS = {balanced:'🎯', affection:'💖', rational:'🧠', emotional:'💫', random:'🎲'};
 

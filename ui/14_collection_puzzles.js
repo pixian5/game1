@@ -58,6 +58,17 @@
 
   // ===== v0.0.10 线索本/解谜 =====
   let currentPuzzleId = null;
+  // v0.9.173：从谜题详情返回线索本时把焦点还给刚打开的谜题卡片
+  let puzzleReturnFocusId = null;
+  function restorePuzzleFocus(){
+    const id = puzzleReturnFocusId;
+    puzzleReturnFocusId = null;
+    if(!id) return;
+    const buttons = document.querySelectorAll('#puzzles-content [data-puzzle]');
+    for(const btn of buttons){
+      if(btn.dataset.puzzle === id){ try { btn.focus(); } catch(_) {} break; }
+    }
+  }
   function renderPuzzles(){
     const content = $('puzzles-content');
     const puzzles = engine.getAllPuzzles();
@@ -69,20 +80,25 @@
       const statusCls = p.solved ? 'solved' : '';
       const statusText = p.solved ? window.t('已解开') : (p.attemptCount > 0 ? window.t('已尝试 {n} 次', {n: p.attemptCount}) : window.t('未尝试'));
       const discoveredClues = p.clues.filter(c=>c.discovered).length;
-      return `<div class="puzzle-card ${statusCls}" data-puzzle="${p.id}">
-        <div class="puzzle-card-title">
+      // v0.9.173：谜题卡片改原生按钮，键盘 Enter/Space 可进入详情
+      return `<button type="button" class="puzzle-card ${statusCls}" data-puzzle="${p.id}">
+        <span class="puzzle-card-title">
           <span>${tEsc(p.title)}</span>
           <span class="puzzle-card-status ${p.solved?'solved':''}">${statusText}</span>
-        </div>
-        <div class="puzzle-card-desc">${tEsc(p.desc)}</div>
-        <div class="puzzle-card-meta">${window.t('线索 {a}/{b} · 点击进入', {a: discoveredClues, b: p.clues.length})}</div>
-      </div>`;
+        </span>
+        <span class="puzzle-card-desc">${tEsc(p.desc)}</span>
+        <span class="puzzle-card-meta">${window.t('线索 {a}/{b} · 点击进入', {a: discoveredClues, b: p.clues.length})}</span>
+      </button>`;
     }).join('');
   }
   function openPuzzleDetail(puzzleId){
     currentPuzzleId = puzzleId;
+    puzzleReturnFocusId = puzzleId;
     renderPuzzleDetail(puzzleId);
     showScreen('puzzleDetail');
+    // v0.9.173：打开详情后焦点移入返回键，键盘/读屏不留在已隐藏的卡片上
+    const back = document.querySelector('#puzzle-detail-screen .back-btn');
+    if(back) back.focus();
   }
   function renderPuzzleDetail(puzzleId){
     const puzzle = STORY.puzzles?.[puzzleId];

@@ -152,7 +152,9 @@
     Object.entries(STORY.music).forEach(([id, m])=>{
       const isUnlocked = unlocked.includes(id);
       const isPlaying = playing === id;
-      const item = document.createElement('div');
+      // v0.9.173：歌曲条目改原生按钮，键盘 Tab/Enter 可点播（未解锁仍可点，由引擎提示）
+      const item = document.createElement('button');
+      item.type = 'button';
       item.className = 'music-item' + (isPlaying?' playing':'') + (isUnlocked?'':' locked');
       item.dataset.music = id;
       item.innerHTML = `
