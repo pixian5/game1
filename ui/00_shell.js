@@ -152,7 +152,7 @@
     if(ncModal) closeDecisionModal(ncModal, false);
     // v0.7.3：清掉语音信箱详情抽屉（内部会停掉正在播放的留言）
     // v0.9.57：语音信箱 UI 已拆到 life chunk，首屏启动时可能尚未加载，必须做存在性判断。
-    if(typeof closeVmDetail === 'function') closeVmDetail();
+    if(typeof closeVmDetail === 'function') closeVmDetail(false);
   }
 
   // ===== 屏幕切换 =====

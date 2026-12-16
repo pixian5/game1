@@ -14,6 +14,9 @@
   let vmFilter = 'all';     // 列表筛选：'all' 全部 | 'unheard' 未听
   let vmOpenId = null;      // 详情抽屉当前展示的留言 id
   let vmPlay = null;        // 播放状态 {id, total, elapsed, paused, stopTick}；纯 UI 态，不入存档
+  // v0.9.171：详情抽屉的模态无障碍状态（背景 inert 列表、监听器）与关闭后的焦点归还目标
+  let vmModalState = null;
+  let vmReturnFocusId = null;
 
   // 秒 → m:ss
   function fmtVmTime(sec){
@@ -100,19 +103,22 @@
     const isPlaying = !!(vmPlay && vmPlay.id === vm.id && !vmPlay.paused);
     const item = document.createElement('div');
     item.className = 'voicemail-item' + (vm.heard ? '' : ' unheard') + (isPlaying ? ' playing' : '');
-    item.dataset.vmOpen = vm.id;   // v0.7.3：修复——此前整条无事件，只有两个小按钮可点
+    item.dataset.vmItem = vm.id;
+    // v0.9.171：整条改为主内容原生按钮 + 并列播放按钮——键盘/读屏可打开详情，且不再嵌套交互控件
     item.innerHTML = `
-      <div class="vm-icon">${avatarImg(char)}</div>
-      <div class="vm-info">
-        <div class="vm-top">
-          <span class="vm-name">${escapeHtml(VMT(char.name))}</span>
-          ${vm.heard ? '' : '<span class="vm-new-dot"></span>'}
-          <span class="vm-dur">${escapeHtml(fmtVmTime(meta.durationSec))}</span>
-        </div>
-        <div class="vm-text">${escapeHtml(meta.body)}</div>
-        <div class="vm-meta">${escapeHtml(VMT('第 {day} 天', {day: vm.day}))} ${escapeHtml(vm.time)}</div>
-      </div>
-      <button class="vm-play-btn" data-vm-toggle="${escapeHtml(vm.id)}" aria-label="${escapeHtml(VMT('播放留言'))}">${isPlaying ? '❙❙' : '▶'}</button>
+      <button type="button" class="vm-open-btn" data-vm-open="${escapeHtml(vm.id)}">
+        <span class="vm-icon">${avatarImg(char)}</span>
+        <span class="vm-info">
+          <span class="vm-top">
+            <span class="vm-name">${escapeHtml(VMT(char.name))}</span>
+            ${vm.heard ? '' : '<span class="vm-new-dot"></span>'}
+            <span class="vm-dur">${escapeHtml(fmtVmTime(meta.durationSec))}</span>
+          </span>
+          <span class="vm-text">${escapeHtml(meta.body)}</span>
+          <span class="vm-meta">${escapeHtml(VMT('第 {day} 天', {day: vm.day}))} ${escapeHtml(vm.time)}</span>
+        </span>
+      </button>
+      <button type="button" class="vm-play-btn" data-vm-toggle="${escapeHtml(vm.id)}" aria-label="${escapeHtml(VMT(isPlaying ? '暂停留言' : '播放留言'))}">${isPlaying ? '❙❙' : '▶'}</button>
     `;
     return item;
   }
@@ -201,15 +207,22 @@
   function updateVmPlayUi(){
     const playing = !!(vmPlay && !vmPlay.paused);
     const toggle = document.querySelector('.vm-play-toggle');
-    if(toggle) toggle.textContent = playing ? '❙❙' : '▶';
+    if(toggle){
+      toggle.textContent = playing ? '❙❙' : '▶';
+      // v0.9.171：按钮文字是符号，读屏名称需随播放/暂停态同步切换
+      toggle.setAttribute('aria-label', VMT(playing ? '暂停留言' : '播放留言'));
+    }
     const elapsedEl = $('vm-elapsed');
     if(elapsedEl) elapsedEl.textContent = vmPlay ? fmtVmTime(vmPlay.elapsed) : '0:00';
     renderVmProgress();
     document.querySelectorAll('.voicemail-item').forEach(el=>{
-      const isPlaying = !!(vmPlay && vmPlay.id === el.dataset.vmOpen && !vmPlay.paused);
+      const isPlaying = !!(vmPlay && vmPlay.id === el.dataset.vmItem && !vmPlay.paused);
       el.classList.toggle('playing', isPlaying);
       const btn = el.querySelector('.vm-play-btn');
-      if(btn) btn.textContent = isPlaying ? '❙❙' : '▶';
+      if(btn){
+        btn.textContent = isPlaying ? '❙❙' : '▶';
+        btn.setAttribute('aria-label', VMT(isPlaying ? '暂停留言' : '播放留言'));
+      }
     });
   }
   function renderVmProgress(){
@@ -217,6 +230,12 @@
     const ratio = (vmPlay && vmPlay.total > 0) ? Math.min(1, vmPlay.elapsed / vmPlay.total) : 0;
     if(fill) fill.style.width = (ratio * 100) + '%';
     if(knob) knob.style.left = (ratio * 100) + '%';
+    // v0.9.171：同步 slider 的 aria-valuenow / aria-valuetext，读屏可读出已播秒数与总长
+    const progress = $('vm-progress');
+    if(progress && vmPlay){
+      progress.setAttribute('aria-valuenow', String(Math.round(vmPlay.elapsed)));
+      progress.setAttribute('aria-valuetext', fmtVmTime(vmPlay.elapsed) + ' / ' + fmtVmTime(vmPlay.total));
+    }
     const bars = document.querySelectorAll('#vm-wave .vm-wave-bar');
     const lit = Math.round(ratio * bars.length);
     const playing = !!(vmPlay && !vmPlay.paused);
@@ -237,67 +256,183 @@
     });
   }
 
-  // ===== 详情抽屉 =====
+  // ===== 详情抽屉（v0.9.171：模态无障碍）=====
+  // 可聚焦控件列表：抽屉内的按钮与进度条（跳过隐藏/禁用项）
+  function vmFocusables(overlay){
+    return [...overlay.querySelectorAll('button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')]
+      .filter(el => el.offsetParent !== null);
+  }
+  // 打开抽屉模态：dialog 语义 + 背景 inert + Tab 循环 + 焦点首入 + 外部焦点兜底
+  function openVmModal(overlay){
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-labelledby', 'vm-sheet-title');
+    const inerted = [];
+    if(overlay.parentElement){
+      for(const sib of overlay.parentElement.children){
+        if(sib === overlay || sib.inert) continue;
+        sib.inert = true;
+        inerted.push(sib);
+      }
+    }
+    const onKeydown = (e)=>{
+      if(e.key !== 'Tab') return;
+      const list = vmFocusables(overlay);
+      if(!list.length) return;
+      const first = list[0], last = list[list.length - 1];
+      const active = document.activeElement;
+      if(e.shiftKey){
+        if(active === first || !overlay.contains(active)){ e.preventDefault(); last.focus(); }
+      } else if(active === last || !overlay.contains(active)){
+        e.preventDefault(); first.focus();
+      }
+    };
+    const onFocusIn = (e)=>{
+      if(!overlay.isConnected || overlay.hidden || overlay.contains(e.target)) return;
+      const list = vmFocusables(overlay);
+      if(list.length) list[0].focus();
+    };
+    overlay.addEventListener('keydown', onKeydown);
+    document.addEventListener('focusin', onFocusIn);
+    vmModalState = { inerted, onKeydown, onFocusIn };
+  }
+  function closeVmModal(overlay){
+    if(!vmModalState) return;
+    overlay.removeEventListener('keydown', vmModalState.onKeydown);
+    document.removeEventListener('focusin', vmModalState.onFocusIn);
+    for(const sib of vmModalState.inerted){
+      try { sib.inert = false; } catch(_) {}
+    }
+    vmModalState = null;
+  }
+  // 重绘前记录当前焦点控件的标识，重绘后尽量把焦点留在同一个操作上
+  function vmActiveControlKey(overlay){
+    const active = document.activeElement;
+    if(!active || !overlay.contains(active)) return null;
+    if(active.id === 'vm-progress') return '#vm-progress';
+    for(const attr of ['data-vm-close', 'data-vm-toggle', 'data-vm-read', 'data-vm-del', 'data-vm-callback']){
+      if(active.hasAttribute(attr)) return '[' + attr + ']';
+    }
+    return null;
+  }
   function openVmDetail(vmId){
     const vm = vmById(vmId);
     if(!vm) return;
-    vmOpenId = vmId;
-    const char = STORY.characters[vm.from] || {name:'未知', avatar:'?'};
-    const meta = vmDisplay(vm);
     const overlay = $('vm-overlay');
     if(!overlay) return;
+    const wasOpen = !overlay.hidden && !!vmModalState;
+    const focusKey = wasOpen ? vmActiveControlKey(overlay) : null;
+    vmOpenId = vmId;
+    // 首次打开记录来源留言 id，供关闭后把焦点还给对应列表按钮；重绘不覆盖
+    if(!wasOpen) vmReturnFocusId = vmId;
+    const char = STORY.characters[vm.from] || {name:'未知', avatar:'?'};
+    const meta = vmDisplay(vm);
     overlay.innerHTML = `
       <div class="vm-sheet">
         <div class="vm-sheet-head">
           <div class="vm-sheet-avatar">${avatarImg(char)}</div>
           <div>
-            <div class="vm-sheet-title">${escapeHtml(VMT(char.name))}</div>
+            <div class="vm-sheet-title" id="vm-sheet-title">${escapeHtml(VMT(char.name))}</div>
             <div class="vm-sheet-sub">${escapeHtml(VMT('第 {day} 天', {day: vm.day}))} ${escapeHtml(vm.time)} · ${escapeHtml(fmtVmTime(meta.durationSec))}</div>
           </div>
-          <button class="vm-sheet-close" data-vm-close aria-label="${escapeHtml(VMT('关闭'))}">×</button>
+          <button type="button" class="vm-sheet-close" data-vm-close aria-label="${escapeHtml(VMT('关闭'))}">×</button>
         </div>
         <div class="vm-player">
           <div class="vm-wave" id="vm-wave"></div>
-          <div class="vm-progress" id="vm-progress" role="slider" aria-label="${escapeHtml(VMT('播放进度'))}">
+          <div class="vm-progress" id="vm-progress" role="slider" tabindex="0" aria-label="${escapeHtml(VMT('播放进度'))}" aria-valuemin="0" aria-valuemax="${meta.durationSec}" aria-valuenow="0" aria-valuetext="${escapeHtml(fmtVmTime(0))} / ${escapeHtml(fmtVmTime(meta.durationSec))}">
             <div class="vm-progress-track"></div>
             <div class="vm-progress-fill" id="vm-progress-fill"></div>
             <div class="vm-progress-knob" id="vm-progress-knob"></div>
           </div>
           <div class="vm-player-row">
-            <button class="vm-play-toggle" data-vm-toggle="${escapeHtml(vm.id)}" aria-label="${escapeHtml(VMT('播放留言'))}">▶</button>
+            <button type="button" class="vm-play-toggle" data-vm-toggle="${escapeHtml(vm.id)}" aria-label="${escapeHtml(VMT('播放留言'))}">▶</button>
             <span class="vm-time" id="vm-elapsed">0:00</span>
             <span class="vm-time total" id="vm-total">${escapeHtml(fmtVmTime(meta.durationSec))}</span>
           </div>
         </div>
         <div class="vm-body">${escapeHtml(meta.body)}</div>
         <div class="vm-sheet-actions">
-          ${vm.callbackEvent ? `<button class="vm-sheet-btn primary" data-vm-callback="${escapeHtml(vm.id)}">${escapeHtml(VMT('回拨'))}</button>` : ''}
-          <button class="vm-sheet-btn" data-vm-read="${escapeHtml(vm.id)}"${vm.heard ? ' disabled' : ''}>${escapeHtml(VMT(vm.heard ? '已听完' : '标记已听'))}</button>
-          <button class="vm-sheet-btn danger" data-vm-del="${escapeHtml(vm.id)}">${escapeHtml(VMT('删除'))}</button>
+          ${vm.callbackEvent ? `<button type="button" class="vm-sheet-btn primary" data-vm-callback="${escapeHtml(vm.id)}">${escapeHtml(VMT('回拨'))}</button>` : ''}
+          <button type="button" class="vm-sheet-btn" data-vm-read="${escapeHtml(vm.id)}"${vm.heard ? ' disabled' : ''}>${escapeHtml(VMT(vm.heard ? '已听完' : '标记已听'))}</button>
+          <button type="button" class="vm-sheet-btn danger" data-vm-del="${escapeHtml(vm.id)}">${escapeHtml(VMT('删除'))}</button>
         </div>
       </div>
     `;
     overlay.hidden = false;
     buildVmWave(vm.id);
     const progress = $('vm-progress');
-    if(progress) progress.addEventListener('click', seekVmByEvent);
+    if(progress){
+      progress.addEventListener('click', seekVmByEvent);
+      // v0.9.171：slider 键盘支持（方向键 5% 步进，Home/End 首尾；仅已有播放/暂停态时生效）
+      progress.addEventListener('keydown', e=>{
+        if(!vmPlay) return;
+        const step = Math.max(1, vmPlay.total * 0.05);
+        if(e.key === 'ArrowRight' || e.key === 'ArrowUp'){
+          vmPlay.elapsed = Math.min(vmPlay.total, vmPlay.elapsed + step);
+        } else if(e.key === 'ArrowLeft' || e.key === 'ArrowDown'){
+          vmPlay.elapsed = Math.max(0, vmPlay.elapsed - step);
+        } else if(e.key === 'Home'){
+          vmPlay.elapsed = 0;
+        } else if(e.key === 'End'){
+          vmPlay.elapsed = vmPlay.total;
+        } else {
+          return;
+        }
+        updateVmPlayUi();
+        e.preventDefault();
+      });
+    }
     updateVmPlayUi();
+    if(!wasOpen){
+      openVmModal(overlay);
+      const list = vmFocusables(overlay);
+      if(list.length) list[0].focus();
+    } else {
+      // 重绘后恢复原操作控件焦点（已禁用/消失时落回第一个可聚焦控件，避免焦点掉回 body）
+      const target = focusKey ? overlay.querySelector(focusKey) : null;
+      const list = vmFocusables(overlay);
+      if(target && !target.disabled) target.focus();
+      else if(list.length) list[0].focus();
+    }
   }
-  function closeVmDetail(){
+  function closeVmDetail(restoreFocus = true){
     stopVmPlayback();      // 关抽屉即停，避免合上面板后声音还在走
     vmOpenId = null;
     const overlay = $('vm-overlay');
     if(!overlay) return;
+    closeVmModal(overlay);
     overlay.hidden = true;
     overlay.innerHTML = '';
+    overlay.removeAttribute('role');
+    overlay.removeAttribute('aria-modal');
+    overlay.removeAttribute('aria-labelledby');
+    const returnId = vmReturnFocusId;
+    vmReturnFocusId = null;
+    // v0.9.171：关闭后焦点归还打开它的列表按钮（清屏 resetTransientUi 传 false 不抢焦点）
+    if(restoreFocus && returnId){
+      const buttons = document.querySelectorAll('#voicemail-list [data-vm-open]');
+      for(const btn of buttons){
+        if(btn.dataset.vmOpen === returnId){
+          try { btn.focus(); } catch(_) {}
+          break;
+        }
+      }
+    }
   }
   // 删除走二次确认（留言不可恢复）：首次点击转为待确认，3.5s 无操作自动复原
   function confirmDeleteVm(vmId, btn){
     if(btn.dataset.vmPending === '1'){
       stopVmPlayback();
       engine.deleteVoicemail(vmId);
-      closeVmDetail();
+      closeVmDetail(false);
       renderVoicemails();
+      // v0.9.171：被删条目已移除，焦点落到剩余第一条留言，没有则回语音信箱 tab
+      const next = document.querySelector('#voicemail-list [data-vm-open]');
+      if(next) next.focus();
+      else {
+        const tab = document.querySelector('[data-phone-tab="voicemail"]');
+        if(tab) tab.focus();
+      }
       toast('留言已删除');
       return;
     }

@@ -180,6 +180,7 @@
     '没有未听的留言': 'No unplayed voicemails',
     '所有留言都听过了。': 'Every voicemail has been played.',
     '播放留言': 'Play voicemail',
+    '暂停留言': 'Pause voicemail',
     '播放进度': 'Playback progress',
     '关闭': 'Close',
     '回拨': 'Call back',

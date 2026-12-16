@@ -250,6 +250,13 @@
     const tag = (e.target && e.target.tagName) || '';
     if(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;  // 表单内不拦截
     if(e.key === 'Escape'){
+      // v0.9.171：语音信箱详情抽屉打开时 Esc 先关抽屉，不能落到全局切屏把玩家带回主屏
+      const vmOverlay = document.getElementById('vm-overlay');
+      if(vmOverlay && !vmOverlay.hidden && typeof closeVmDetail === 'function'){
+        closeVmDetail();
+        e.preventDefault();
+        return;
+      }
       const active = document.querySelector('.screen.active');
       if(active && active.id !== 'home-screen' && active.id !== 'lock-screen'){
         const back = active.querySelector('[data-back]');
