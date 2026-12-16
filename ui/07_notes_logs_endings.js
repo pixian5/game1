@@ -119,19 +119,19 @@
     // 弹窗虽然创建成功但 offsetParent 为 null，自动化点击超时、真实玩家也可能看不到。
     const host = $('phone') || $('home-screen');
     let modal = document.getElementById('route-choice-modal');
-    if(modal) modal.remove();
+    // v0.9.169：旧弹窗若还在，先经控制器关闭且不恢复焦点，沿用最早焦点
+    const carryFocus = modal ? closeDecisionModal(modal, false) : null;
     modal = document.createElement('div');
     modal.id = 'route-choice-modal';
-    modal.setAttribute('role', 'dialog');
-    modal.setAttribute('aria-modal', 'true');
+    // v0.9.169：role/aria-modal/aria-labelledby 与背景 inert、焦点管理统一交给 openDecisionModal（ui/00_shell.js）
     modal.style.cssText = 'position:absolute;inset:0;background:rgba(0,0,0,0.88);backdrop-filter:blur(8px);z-index:160;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:32px;animation:screenIn .4s ease;';
     modal.innerHTML = `
-      <div style="font-family:var(--serif);font-size:17px;color:var(--ink-dim);margin-bottom:24px;text-align:center;line-height:1.9;letter-spacing:0.05em;">
+      <div id="route-choice-prompt" style="font-family:var(--serif);font-size:17px;color:var(--ink-dim);margin-bottom:24px;text-align:center;line-height:1.9;letter-spacing:0.05em;">
         ${escapeHtml(window.t(routeChoice.prompt))}
       </div>
       <div style="display:flex;flex-direction:column;gap:10px;width:100%;max-width:280px;">
         ${routeChoice.options.map((opt)=>`
-          <button class="chat-opt" data-route="${opt.route}" style="padding:14px;">
+          <button type="button" class="chat-opt" data-route="${opt.route}" style="padding:14px;">
             ${escapeHtml(window.t(opt.text))}
             <span style="color:var(--ink-mute);font-size:11px;display:block;margin-top:4px;">${escapeHtml(window.t(opt.hint))}</span>
           </button>
@@ -139,11 +139,13 @@
       </div>
     `;
     host.appendChild(modal);
+    // v0.9.169：以提示语命名 dialog，焦点移入第一个路线选项并锁在弹窗内，背景 inert
+    openDecisionModal(modal, 'route-choice-prompt', carryFocus);
   }
 
   function handleRouteChoice(route){
     const modal = document.getElementById('route-choice-modal');
-    if(modal) modal.remove();
+    if(modal) closeDecisionModal(modal);   // v0.9.169：撤销背景 inert + 焦点归位后再切路线
     const opt = STORY.routeChoice.options.find(o=>o.route===route);
     if(!opt) return;
     engine.chooseRoute(route);

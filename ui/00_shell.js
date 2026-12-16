@@ -67,6 +67,74 @@
     uiTimers.add(id);
     return id;
   }
+  /* ===== v0.9.169：阻塞式决策弹窗（旁白选择 / 路线选择）的模态无障碍控制器 =====
+   * 修复前的问题：
+   *   1) 旁白弹窗 #narrator-choice-modal 连 role="dialog" / aria-modal 都没有，提示语与弹窗无关联；
+   *   2) 路线弹窗虽有 role="dialog" / aria-modal，但提示语没挂 aria-labelledby，读屏进入时不知道在问什么；
+   *   3) 两个弹窗打开后焦点仍留在背后的页面上，按 Tab 会跑到被弹窗盖住、看不见的控件；
+   *   4) 关闭后焦点掉回 body，键盘/读屏用户丢失当前位置。
+   * 统一做法：role=dialog + aria-modal=true + aria-labelledby=提示语 id；
+   * 打开时把 #phone 下其它直接子元素设为 inert（移出 Tab 顺序与可访问性树），焦点移到第一个选项；
+   * Tab / Shift+Tab 在选项间循环；关闭时撤销 inert，并把焦点还给打开前的元素（若它仍在文档中）。
+   * 弹窗必须经 closeDecisionModal() 关闭，不要直接 .remove()，否则背景 inert 与焦点恢复不会执行。
+   */
+  const decisionModalStates = new WeakMap();
+  function openDecisionModal(modal, promptId, carryPrevFocus){
+    if(!modal) return;
+    // 连续弹出（旧弹窗被新弹窗替换）时沿用最早那次打开前的焦点，避免恢复目标落在已被移除的旧按钮上
+    const prevFocus = carryPrevFocus || (document.activeElement && document.activeElement !== document.body ? document.activeElement : null);
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    if(promptId && modal.querySelector('#' + promptId)) modal.setAttribute('aria-labelledby', promptId);
+    const inerted = [];
+    if(modal.parentElement){
+      for(const sib of modal.parentElement.children){
+        if(sib === modal || sib.inert) continue;
+        sib.inert = true;
+        inerted.push(sib);
+      }
+    }
+    // 弹窗内可聚焦控件（跳过隐藏元素）；目前只有选项按钮
+    const focusables = ()=> [...modal.querySelectorAll('button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')]
+      .filter(el => el.offsetParent !== null);
+    const onKeydown = (e)=>{
+      if(e.key !== 'Tab') return;
+      const list = focusables();
+      if(!list.length) return;
+      const first = list[0], last = list[list.length - 1];
+      const active = document.activeElement;
+      if(e.shiftKey){
+        if(active === first || !modal.contains(active)){ e.preventDefault(); last.focus(); }
+      } else if(active === last || !modal.contains(active)){
+        e.preventDefault(); first.focus();
+      }
+    };
+    // 兜底：若焦点因浏览器默认行为逃到弹窗外（如点遮罩空白处后 Tab），拉回第一个选项
+    const onFocusIn = (e)=>{
+      if(!modal.isConnected || modal.contains(e.target)) return;
+      const list = focusables();
+      if(list.length) list[0].focus();
+    };
+    modal.addEventListener('keydown', onKeydown);
+    document.addEventListener('focusin', onFocusIn);
+    decisionModalStates.set(modal, { prevFocus, inerted, onFocusIn });
+    const list = focusables();
+    if(list.length) list[0].focus();
+  }
+  function closeDecisionModal(modal, restoreFocus = true){
+    if(!modal) return null;
+    const st = decisionModalStates.get(modal);
+    if(st){
+      decisionModalStates.delete(modal);
+      document.removeEventListener('focusin', st.onFocusIn);
+      for(const sib of st.inerted) sib.inert = false;
+    }
+    if(modal.parentElement) modal.remove();
+    if(restoreFocus && st && st.prevFocus && st.prevFocus.isConnected){
+      try { st.prevFocus.focus(); } catch(_) {}
+    }
+    return st ? (st.prevFocus || null) : null;
+  }
   function resetTransientUi(){
     uiTimers.forEach(id=>window.clearTimeout(id));
     uiTimers.clear();
@@ -77,8 +145,11 @@
     currentNightmare = null;
     window._currentCall = null;
     if($('time-adv')) $('time-adv').hidden = true;
-    document.getElementById('route-choice-modal')?.remove();
-    document.getElementById('narrator-choice-modal')?.remove();
+    // v0.9.169：决策弹窗改为经控制器关闭（撤销背景 inert + 移除焦点监听）；清屏场景不再恢复焦点
+    const rcModal = document.getElementById('route-choice-modal');
+    if(rcModal) closeDecisionModal(rcModal, false);
+    const ncModal = document.getElementById('narrator-choice-modal');
+    if(ncModal) closeDecisionModal(ncModal, false);
     // v0.7.3：清掉语音信箱详情抽屉（内部会停掉正在播放的留言）
     // v0.9.57：语音信箱 UI 已拆到 life chunk，首屏启动时可能尚未加载，必须做存在性判断。
     if(typeof closeVmDetail === 'function') closeVmDetail();

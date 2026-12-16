@@ -86,17 +86,18 @@
   function showNarratorChoice(choice){
     if(!choice || !Array.isArray(choice.options) || choice.options.length === 0) return;
     let modal = document.getElementById('narrator-choice-modal');
-    if(modal) modal.remove();
+    // v0.9.169：旧弹窗若还在（连续旁白选择），先经控制器关闭且不恢复焦点，把最早那次焦点带给新弹窗
+    const carryFocus = modal ? closeDecisionModal(modal, false) : null;
     modal = document.createElement('div');
     modal.id = 'narrator-choice-modal';
     modal.style.cssText = 'position:absolute;inset:0;background:rgba(0,0,0,0.88);backdrop-filter:blur(8px);z-index:160;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:24px 16px;animation:fadeIn .18s ease;';
     modal.innerHTML = `
-      <div style="font-family:var(--serif);font-size:15px;color:var(--ink-dim);margin-bottom:20px;text-align:center;line-height:1.9;letter-spacing:0.05em;max-width:300px;">
+      <div id="narrator-choice-prompt" style="font-family:var(--serif);font-size:15px;color:var(--ink-dim);margin-bottom:20px;text-align:center;line-height:1.9;letter-spacing:0.05em;max-width:300px;">
         ${escapeHtml(_t(choice.prompt))}
       </div>
       <div style="display:flex;flex-direction:column;gap:10px;width:100%;max-width:280px;">
         ${choice.options.map((opt, i)=>`
-          <button class="chat-opt" data-narrator-choice="${i}" style="padding:14px;">
+          <button type="button" class="chat-opt" data-narrator-choice="${i}" style="padding:14px;">
             ${escapeHtml(_t(opt.text))}
             ${opt.hint?`<span style="color:var(--ink-mute);font-size:11px;display:block;margin-top:4px;">${escapeHtml(_t(opt.hint))}</span>`:''}
           </button>
@@ -104,12 +105,14 @@
       </div>
     `;
     document.getElementById('phone').appendChild(modal);
+    // v0.9.169：模态语义（dialog / aria-modal / 以提示语命名）+ 背景 inert + 焦点移入首项与 Tab 循环
+    openDecisionModal(modal, 'narrator-choice-prompt', carryFocus);
     modal.querySelectorAll('[data-narrator-choice]').forEach(btn=>{
       btn.onclick = (e)=>{
         e.stopPropagation();
         const idx = parseInt(btn.dataset.narratorChoice);
         const opt = choice.options[idx];
-        modal.remove();
+        closeDecisionModal(modal);   // v0.9.169：撤销背景 inert 并把焦点还给打开前的元素
         engine.sendMessage('narrator', opt.text, opt.effects);
       };
     });
