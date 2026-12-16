@@ -3,8 +3,26 @@
  */
 
   // ===== 消息列表 =====
+  // v0.9.172：从聊天页返回消息页时把焦点还给刚打开的会话按钮
+  let convReturnFocusId = null;
+  function restoreConvFocus(){
+    const id = convReturnFocusId;
+    convReturnFocusId = null;
+    if(!id) return;
+    const buttons = document.querySelectorAll('#conv-list [data-conv]');
+    for(const btn of buttons){
+      if(btn.dataset.conv === id){
+        try { btn.focus(); } catch(_) {}
+        break;
+      }
+    }
+  }
   function renderConvList(){
     const list = $('conv-list');
+    // v0.9.172：重绘前记住列表内当前焦点会话，重绘后恢复，避免新消息刷新把键盘焦点打回 body
+    const active = document.activeElement;
+    const focusedConv = active && list.contains(active) && active.closest('[data-conv]')
+      ? active.closest('[data-conv]').dataset.conv : null;
     list.innerHTML = '';
     const convs = engine.state.conversations;
     const visibleConvs = Object.entries(convs).filter(([id,c])=> c.messages.length > 0 || id==='susu');
@@ -18,25 +36,40 @@
       const char = STORY.characters[id];
       if(!char) return;
       const last = conv.messages[conv.messages.length-1];
-      const item = document.createElement('div');
+      // v0.9.172：会话项改用原生按钮（外层保留 listitem），键盘 Enter/Space 与读屏都能进入会话
+      const item = document.createElement('button');
+      item.type = 'button';
       item.className = 'conv-item' + (conv.unread>0?' unread':'');
       item.dataset.conv = id;
       const preview = last ? (last.from==='me'? window.t('你') + ': ' : '') + window.t(last.text) : window.t('暂无消息');
       item.innerHTML = `
-        <div class="conv-avatar" style="background:${char.bg}">${avatarImg(char)}</div>
-        <div class="conv-info">
-          <div class="conv-top">
+        <span class="conv-avatar" style="background:${char.bg}">${avatarImg(char)}</span>
+        <span class="conv-info">
+          <span class="conv-top">
             <span class="conv-name">${escapeHtml(window.t(char.name))}</span>
             <span class="conv-time">${last?.time || ''}</span>
-          </div>
-          <div class="conv-preview">${conv.typing?`<span style="color:var(--accent)">${window.t('正在输入…')}</span>`:escapeHtml(preview)}</div>
-        </div>
+          </span>
+          <span class="conv-preview">${conv.typing?`<span style="color:var(--accent)">${window.t('正在输入…')}</span>`:escapeHtml(preview)}</span>
+        </span>
         ${conv.unread>0?`<span class="conv-unread">${conv.unread}</span>`:''}
       `;
-      list.appendChild(item);
+      const row = document.createElement('div');
+      row.className = 'conv-list-item';
+      row.setAttribute('role', 'listitem');
+      row.appendChild(item);
+      list.appendChild(row);
     });
     updateBadges();
     if(typeof refreshSyncHint === 'function') refreshSyncHint();
+    if(focusedConv){
+      const buttons = list.querySelectorAll('[data-conv]');
+      for(const btn of buttons){
+        if(btn.dataset.conv === focusedConv){
+          try { btn.focus(); } catch(_) {}
+          break;
+        }
+      }
+    }
   }
 
   function updateBadges(){
@@ -132,7 +165,11 @@
     // 关闭可能存在的旧选项栏
     $('chat-input-bar').hidden = true;
     const chatChoiceSr = $('chat-choice-sr'); if(chatChoiceSr) chatChoiceSr.textContent = '';   // v0.9.167：清掉上一个会话残留的读屏播报
+    convReturnFocusId = convId;
     showScreen('chat');
+    // v0.9.172：打开会话后把焦点移入聊天页返回键，键盘/读屏不会停在已隐藏的列表项上
+    const chatBack = document.querySelector('#chat-screen .back-btn');
+    if(chatBack) chatBack.focus();
     // 如果有待处理选项，立即显示
     if(conv.pendingChoice){
       setUiTimeout(()=> showChatChoice(convId, conv.pendingChoice), 400);

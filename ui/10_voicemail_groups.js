@@ -506,8 +506,26 @@
   engine.on('voicemailDeleted', ()=>{ updateVmBadges(); });
 
   // ===== 多人聊天群 =====
+  // v0.9.172：从群聊页返回群列表时把焦点还给刚打开的群聊按钮
+  let groupReturnFocusId = null;
+  function restoreGroupFocus(){
+    const id = groupReturnFocusId;
+    groupReturnFocusId = null;
+    if(!id) return;
+    const buttons = document.querySelectorAll('#group-list [data-group]');
+    for(const btn of buttons){
+      if(btn.dataset.group === id){
+        try { btn.focus(); } catch(_) {}
+        break;
+      }
+    }
+  }
   function renderGroupList(){
     const list = $('group-list');
+    // v0.9.172：重绘前记住列表内焦点群聊，重绘后恢复
+    const active = document.activeElement;
+    const focusedGroup = active && list.contains(active) && active.closest('[data-group]')
+      ? active.closest('[data-group]').dataset.group : null;
     list.innerHTML = '';
     const groups = engine.state.groups;
     const entries = Object.entries(groups);
@@ -517,24 +535,35 @@
     }
     entries.forEach(([id, g])=>{
       const last = g.messages[g.messages.length-1];
-      const item = document.createElement('div');
+      // v0.9.172：群聊项改用原生按钮，键盘/读屏可进入群聊
+      const item = document.createElement('button');
+      item.type = 'button';
       item.className = 'conv-item' + (g.unread>0?' unread':'');
       item.dataset.group = id;
       const preview = last ? VMT(STORY.characters[last.from]?.name || '') + ': ' + last.text : VMT('暂无消息');
       item.innerHTML = `
-        <div class="group-avatar">${VMT('群')}</div>
-        <div class="group-info">
-          <div class="conv-top">
+        <span class="group-avatar">${VMT('群')}</span>
+        <span class="group-info">
+          <span class="conv-top">
             <span class="conv-name">${escapeHtml(VMT(g.name))}</span>
             <span class="conv-time">${last?.time || ''}</span>
-          </div>
-          <div class="group-preview">${g.typing?`<span style="color:var(--accent)">${VMT('正在输入…')}</span>`:escapeHtml(preview)}</div>
-        </div>
+          </span>
+          <span class="group-preview">${g.typing?`<span style="color:var(--accent)">${VMT('正在输入…')}</span>`:escapeHtml(preview)}</span>
+        </span>
         ${g.unread>0?`<span class="conv-unread">${g.unread}</span>`:''}
       `;
       list.appendChild(item);
     });
     updateGroupBadge();
+    if(focusedGroup){
+      const buttons = list.querySelectorAll('[data-group]');
+      for(const btn of buttons){
+        if(btn.dataset.group === focusedGroup){
+          try { btn.focus(); } catch(_) {}
+          break;
+        }
+      }
+    }
   }
   function updateGroupBadge(){
     let total = 0;
@@ -554,7 +583,11 @@
     updateGroupBadge();
     $('group-chat-input-bar').hidden = true;
     const groupChoiceSr = $('group-chat-choice-sr'); if(groupChoiceSr) groupChoiceSr.textContent = '';   // v0.9.167：清掉上一个群残留的读屏播报
+    groupReturnFocusId = groupId;
     showScreen('groupChat');
+    // v0.9.172：打开群聊后焦点移入群聊页返回键
+    const groupBack = document.querySelector('#group-chat-screen .back-btn');
+    if(groupBack) groupBack.focus();
     if(g.pendingChoice){
       setUiTimeout(()=> showGroupChoice(groupId, g.pendingChoice), 400);
     }

@@ -91,15 +91,14 @@ test('单聊回复选项：选项组以提示语命名，按钮带描述，状�
   await expect(sr).toHaveText(PROMPT);
   expect(await page.evaluate(() => document.getElementById('chat-input-bar').contains(document.getElementById('chat-choice-sr')))).toBe(false);
 
-  // 键盘 Tab：返回键之后依次到 3 个选项按钮
-  await page.evaluate(() => { if(document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
+  // 键盘 Tab：v0.9.172 起打开会话后焦点已在返回键，Tab 依次到 3 个选项按钮
+  expect(String(await page.evaluate(() => document.activeElement?.className || ''))).toContain('back-btn');
   const order = [];
-  for(let i = 0; i < 4; i++){
+  for(let i = 0; i < 3; i++){
     await page.keyboard.press('Tab');
     order.push(await page.evaluate(() => document.activeElement ? String(document.activeElement.className || document.activeElement.tagName) : ''));
   }
-  expect(order[0]).toContain('back-btn');
-  expect(order.slice(1)).toEqual(['chat-opt', 'chat-opt', 'chat-opt']);
+  expect(order).toEqual(['chat-opt', 'chat-opt', 'chat-opt']);
 
   // 作答后播报区清空（不残留旧提示语）
   await btns.first().click();
@@ -189,15 +188,14 @@ test('群聊回复选项：同单聊语义齐全，群消息区为可播报的 l
   await expect(sr).toHaveText(GROUP_PROMPT);
   expect(await page.evaluate(() => document.getElementById('group-chat-input-bar').contains(document.getElementById('group-chat-choice-sr')))).toBe(false);
 
-  // Tab：返回键之后到 3 个群选项
-  await page.evaluate(() => { if(document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
+  // Tab：v0.9.172 起打开群聊后焦点已在返回键，Tab 依次到 3 个群选项
+  expect(String(await page.evaluate(() => document.activeElement?.className || ''))).toContain('back-btn');
   const order = [];
-  for(let i = 0; i < 4; i++){
+  for(let i = 0; i < 3; i++){
     await page.keyboard.press('Tab');
     order.push(await page.evaluate(() => document.activeElement ? String(document.activeElement.className || document.activeElement.tagName) : ''));
   }
-  expect(order[0]).toContain('back-btn');
-  expect(order.slice(1)).toEqual(['chat-opt', 'chat-opt', 'chat-opt']);
+  expect(order).toEqual(['chat-opt', 'chat-opt', 'chat-opt']);
 
   // 作答后群播报区清空
   await btns.first().click();

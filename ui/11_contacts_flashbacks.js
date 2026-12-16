@@ -3,24 +3,53 @@
  */
 
   // ===== 通讯录/社交主页 =====
+  // v0.9.172：从角色主页返回通讯录时把焦点还给刚打开的联系人按钮
+  let contactReturnFocusId = null;
+  function restoreContactFocus(){
+    const id = contactReturnFocusId;
+    contactReturnFocusId = null;
+    if(!id) return;
+    const buttons = document.querySelectorAll('#contacts-list [data-contact]');
+    for(const btn of buttons){
+      if(btn.dataset.contact === id){
+        try { btn.focus(); } catch(_) {}
+        break;
+      }
+    }
+  }
   function renderContacts(){
     const list = $('contacts-list');
+    // v0.9.172：重绘前记住列表内焦点联系人，重绘后恢复
+    const active = document.activeElement;
+    const focusedContact = active && list.contains(active) && active.closest('[data-contact]')
+      ? active.closest('[data-contact]').dataset.contact : null;
     list.innerHTML = '';
     Object.entries(STORY.characters).forEach(([id, char])=>{
       if(id === 'linxia') return;
       const profile = STORY.profiles?.[id];
-      const item = document.createElement('div');
+      // v0.9.172：联系人项改用原生按钮，键盘/读屏可打开角色主页
+      const item = document.createElement('button');
+      item.type = 'button';
       item.className = 'contact-item';
       item.dataset.contact = id;
       item.innerHTML = `
-        <div class="contact-avatar" style="background:${char.bg}">${avatarImg(char)}</div>
-        <div class="contact-info">
-          <div class="contact-name">${escapeHtml(window.t(char.name))}</div>
-          <div class="contact-desc">${escapeHtml(window.t(profile?.bio || char.desc || ''))}</div>
-        </div>
+        <span class="contact-avatar" style="background:${char.bg}">${avatarImg(char)}</span>
+        <span class="contact-info">
+          <span class="contact-name">${escapeHtml(window.t(char.name))}</span>
+          <span class="contact-desc">${escapeHtml(window.t(profile?.bio || char.desc || ''))}</span>
+        </span>
       `;
       list.appendChild(item);
     });
+    if(focusedContact){
+      const buttons = list.querySelectorAll('[data-contact]');
+      for(const btn of buttons){
+        if(btn.dataset.contact === focusedContact){
+          try { btn.focus(); } catch(_) {}
+          break;
+        }
+      }
+    }
   }
   function openCharProfile(charId){
     const char = STORY.characters[charId];
@@ -53,7 +82,11 @@
     html += `<div class="char-profile-section-title">好感度</div>`;
     html += `<div class="char-profile-relation"><div class="char-profile-relation-hint">当前好感度：${engine.state.affection[charId] || 0}</div></div>`;
     body.innerHTML = html;
+    contactReturnFocusId = charId;
     showScreen('charProfile');
+    // v0.9.172：打开角色主页后焦点移入返回键
+    const profileBack = document.querySelector('#char-profile-screen .back-btn');
+    if(profileBack) profileBack.focus();
   }
 
   // ===== 闪回/前传章节 =====

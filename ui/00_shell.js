@@ -167,6 +167,10 @@
     if(prevScreen && prevScreen.id === 'photo-view' && name === 'album' && typeof restorePhotoViewFocus === 'function'){
       restorePhotoViewFocus();
     }
+    // v0.9.172：从聊天/群聊/角色主页返回列表时把焦点还给刚打开的列表项
+    if(prevScreen && prevScreen.id === 'chat-screen' && name === 'messages' && typeof restoreConvFocus === 'function') restoreConvFocus();
+    if(prevScreen && prevScreen.id === 'group-chat-screen' && name === 'groups' && typeof restoreGroupFocus === 'function') restoreGroupFocus();
+    if(prevScreen && prevScreen.id === 'char-profile-screen' && name === 'contacts' && typeof restoreContactFocus === 'function') restoreContactFocus();
     // v0.9.126：切屏后重排通知横幅，避免它压在应用标题栏上
     if(typeof positionNotifStack === 'function') positionNotifStack();
   }
