@@ -168,3 +168,76 @@ test('顶部通知横幅为原生按钮：Enter 可打开会话并移除横幅�
   expect(await page.evaluate(() => window.__notifSpace)).toBe(1);
   await expect(notif2).toHaveCount(0);
 });
+
+/* ===== v0.9.176：通知横幅自动消失不再吞掉键盘焦点 =====
+ * 旧行为：5 秒到点无条件 n.remove()，键盘用户聚焦在横幅上时被删 → 焦点掉回 body；
+ * 鼠标悬停时也会突然消失，且淡出动画不等用户。
+ * 新行为：悬停/聚焦暂停计时与淡出动画，离开后按剩余时间继续消失；栈满挤掉最旧一条时焦点交给下一条。
+ */
+test('通知横幅悬停或聚焦时暂停自动消失，离开后继续消失（v0.9.176）', async ({ page }) => {
+  await bootZh(page);
+  // 页面里的剧情推送会定时冒出来占满 3 条栈并挤掉本条，先只放行本用例自己的横幅、随后立刻静默
+  await page.evaluate(() => { muteNotifs(0); document.getElementById('notif-stack').innerHTML = ''; showNotif('susu', '聚焦暂停测试'); muteNotifs(60000); });
+  // 页面里可能另有剧情推送横幅，这里只按文案追踪本用例创建的那一条
+  const notif = page.locator('#notif-stack .notif', { hasText: '聚焦暂停测试' });
+  await expect(notif).toHaveCount(1);
+
+  // 键盘聚焦：超过 5 秒仍保留，焦点还在此按钮上
+  await notif.focus();
+  await page.waitForTimeout(5300);
+  await expect(notif).toHaveCount(1);
+  const focused = await page.evaluate(() => {
+    const a = document.activeElement;
+    return { isNotif: !!(a && a.classList && a.classList.contains('notif')), text: a ? a.textContent : '' };
+  });
+  expect(focused.isNotif).toBe(true);
+  expect(focused.text).toContain('聚焦暂停测试');
+
+  // 失焦后按剩余时间（约 5 秒）继续倒计时并消失
+  await page.evaluate(() => document.activeElement.blur());
+  await expect(notif).toHaveCount(0, { timeout: 6500 });
+
+  // 鼠标悬停：同样超过 5 秒不消失，且淡出动画被暂停（透明度保持为 1）
+  await page.evaluate(() => { muteNotifs(0); showNotif('susu', '悬停暂停测试'); muteNotifs(60000); });
+  const hoverNotif = page.locator('#notif-stack .notif', { hasText: '悬停暂停测试' });
+  await expect(hoverNotif).toHaveCount(1);
+  const box = await hoverNotif.boundingBox();
+  expect(box).toBeTruthy();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(5300);
+  await expect(hoverNotif).toHaveCount(1);
+  const opacityWhileHover = await hoverNotif.evaluate(el => Number(getComputedStyle(el).opacity));
+  expect(opacityWhileHover).toBeGreaterThan(0.9);
+
+  // 移开鼠标后按剩余时间消失
+  await page.mouse.move(5, 420);
+  await expect(hoverNotif).toHaveCount(0, { timeout: 6500 });
+});
+
+test('通知栈满挤掉最旧一条时，若焦点在其上则先转交下一条（v0.9.176）', async ({ page }) => {
+  await bootZh(page);
+  await page.evaluate(() => {
+    muteNotifs(0);
+    const stack = document.getElementById('notif-stack');
+    stack.innerHTML = '';
+    showNotif('susu', '第一条');
+    showNotif('shenyan', '第二条');
+    showNotif('luci', '第三条');
+    muteNotifs(60000);
+  });
+  const items = page.locator('#notif-stack .notif');
+  await expect(items).toHaveCount(3);
+  await items.nth(0).focus();
+  await page.evaluate(() => { muteNotifs(0); showNotif('jiangyu', '第四条'); muteNotifs(60000); });
+  await expect(items).toHaveCount(3);
+  const after = await page.evaluate(() => {
+    const n = document.activeElement;
+    const list = [...document.querySelectorAll('#notif-stack .notif')].map(x => x.textContent);
+    return { isNotif: !!(n && n.classList && n.classList.contains('notif')), activeText: n ? n.textContent : '', list };
+  });
+  expect(after.list.length).toBe(3);
+  expect(after.list.some(x => x.includes('第一条'))).toBe(false);
+  expect(after.list.some(x => x.includes('第四条'))).toBe(true);
+  expect(after.isNotif).toBe(true);
+  expect(after.activeText).toContain('第二条');
+});

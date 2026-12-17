@@ -578,7 +578,15 @@
     const stack = $('notif-stack');
     positionNotifStack();
     // v0.6.3：通知栈上限 3 条，避免一次性涌入叠成一堵墙
-    while(stack.children.length >= 3) stack.firstElementChild?.remove();
+    // v0.9.176：若被挤掉的最旧一条正好带着键盘焦点，先把焦点交给下一条再删，避免焦点掉回 body
+    while(stack.children.length >= 3){
+      const oldest = stack.firstElementChild;
+      if(oldest && (oldest === document.activeElement || oldest.contains(document.activeElement))){
+        const next = oldest.nextElementSibling;
+        if(next && typeof next.focus === 'function') next.focus();
+      }
+      oldest?.remove();
+    }
     // v0.9.174：通知横幅改原生按钮，键盘可 Tab 聚焦、Enter/Space 打开会话
     const n = document.createElement('button');
     n.type = 'button';
@@ -596,7 +604,39 @@
       n.remove();
     };
     stack.appendChild(n);
-    setUiTimeout(()=> n.remove(), 5000);
+    // v0.9.176：自动消失改为「悬停/聚焦时暂停、离开后按剩余时间继续」
+    // 修复前 5 秒定时无条件 n.remove()：键盘用户刚 Tab 到横幅、或鼠标正要点击时横幅突然消失，
+    // 被删除的按钮若正带焦点还会把焦点甩回 body，读屏与键盘用户丢失当前位置。
+    let notifRemaining = 5000;   // 剩余可见时间（毫秒）
+    let notifTimer = null;       // 当前计时器句柄
+    let notifStartedAt = 0;      // 本段计时开始时刻（performance.now）
+    const pauseNotifDismiss = ()=>{
+      if(!notifTimer) return;
+      const elapsed = performance.now() - notifStartedAt;
+      notifRemaining = Math.max(0, notifRemaining - elapsed);
+      window.clearTimeout(notifTimer);
+      notifTimer = null;
+    };
+    const scheduleNotifDismiss = ()=>{
+      if(notifTimer || !n.isConnected) return;
+      notifStartedAt = performance.now();
+      notifTimer = setUiTimeout(()=>{
+        notifTimer = null;
+        notifRemaining = Math.max(0, notifRemaining - (performance.now() - notifStartedAt));
+        // 兜底：到点时仍被悬停或正带焦点（例如横幅恰好出现在指针下），绝不删掉焦点所在横幅，稍后再判断
+        if(n.matches(':hover') || n === document.activeElement || n.contains(document.activeElement)){
+          notifRemaining = Math.max(notifRemaining, 1000);
+          scheduleNotifDismiss();
+          return;
+        }
+        n.remove();
+      }, notifRemaining);
+    };
+    n.addEventListener('mouseenter', pauseNotifDismiss);
+    n.addEventListener('mouseleave', scheduleNotifDismiss);
+    n.addEventListener('focus', pauseNotifDismiss);
+    n.addEventListener('blur', scheduleNotifDismiss);
+    scheduleNotifDismiss();
   }
 
   // ===== 时间显示 =====
