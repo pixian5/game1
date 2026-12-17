@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.176**（本地源码；**线上正式站与 Pages 仍 0.9.151，0.9.152–0.9.176 二十五版均未发布**。0.9.151 于 2026-12-13 23:02 六处一致，run 286；⚠️ **历史「三浏览器全量」实为 3 组 Chromium**（`playwright.config.js` 的 firefox/webkit project 未设 `browserName`，0.9.167 轮发现，详见 [docs/20261216-0631-三浏览器回归实为Chromium-豆包.md](docs/20261216-0631-三浏览器回归实为Chromium-豆包.md)；**0.9.168 已补齐 firefox/webkit 的 `browserName` 并重定真三内核基线**，见 [docs/20261216-0740-真三内核回归与修复-豆包.md](docs/20261216-0740-真三内核回归与修复-豆包.md)）；0.9.166 名义基线 233 用例 / 232 passed / 1 skipped / 24.9 分钟（实为 3×Chromium）；真三内核基线见下方进度首条（当前 v0.9.175）；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)，线上以 `/VERSION` 为准）
+- 当前版本：**v0.9.177**（本地源码；**线上正式站与 Pages 仍 0.9.151，0.9.152–0.9.177 二十六版均未发布**。0.9.151 于 2026-12-13 23:02 六处一致，run 286；⚠️ **历史「三浏览器全量」实为 3 组 Chromium**（`playwright.config.js` 的 firefox/webkit project 未设 `browserName`，0.9.167 轮发现，详见 [docs/20261216-0631-三浏览器回归实为Chromium-豆包.md](docs/20261216-0631-三浏览器回归实为Chromium-豆包.md)；**0.9.168 已补齐 firefox/webkit 的 `browserName` 并重定真三内核基线**，见 [docs/20261216-0740-真三内核回归与修复-豆包.md](docs/20261216-0740-真三内核回归与修复-豆包.md)）；0.9.166 名义基线 233 用例 / 232 passed / 1 skipped / 24.9 分钟（实为 3×Chromium）；真三内核基线见下方进度首条（当前 v0.9.177 全量基线仍为 v0.9.176）；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)，线上以 `/VERSION` 为准）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2026-12-18 06:19 无障碍：读屏可访问性树补证——档案编辑 dialog 名称与通知横幅 button（v0.9.177，未发布）**：只改测试 `playwright/profile-notif-a11y.spec.js`（5→7 条），不动运行时代码。新增三内核通用用例用 `getByRole('dialog', { name: '编辑主角档案' })` 确认档案编辑遮罩按角色+名称可定位、内部保存按钮可按角色+名称找到、Esc 后隐藏，并用 `getByRole('button', { name: /读屏通知测试/ })` 确认通知横幅在可访问性树里是带文案名称的按钮；新增 Chromium CDP 用例用 `Accessibility.getPartialAXTree` 核对 `#player-edit-screen` 为 `dialog`、`name=编辑主角档案`、`modal=true`，`#pe-name` 为 `textbox` 且 `focused=true`，`.notif` 为 `button`。定向三内核 **Chromium 7 passed / 44.8s、Firefox 6 passed / 1 skipped / 43.6s、WebKit 6 passed / 1 skipped / 48.4s**（skip 为 CDP 专属）；eslint 0 错；`npm run gate` 12 步全过。详见 [docs/20261218-0619-读屏可访问性树补证-豆包.md](docs/20261218-0619-读屏可访问性树补证-豆包.md)。
 
 **2026-12-18 05:15 无障碍：通知横幅悬停/聚焦暂停自动消失与栈满焦点转交（v0.9.176，未发布）**：0.9.174 把 `.notif` 改成原生按钮后，5 秒自动删除仍一刀切：键盘聚焦时按钮被删焦点掉回 `body`，鼠标悬停时第 4 秒淡出动画照样把横幅变透明，栈满 3 条挤掉最旧一条也会吞焦点。修：`ui/00_shell.js` `showNotif()` 改为可暂停的剩余时间倒计时（`mouseenter`/`focus` 暂停、`mouseleave`/`blur` 续跑；到点仍悬停/聚焦则至少顺延 1s，绝不删除焦点项）；栈满裁剪前若有焦点先交给下一条；`style.css` `.notif:hover, .notif:focus-visible{animation-play-state:running, paused}` 只暂停第二段淡出动画（整条暂停会连入场滑入一起冻结，Firefox 实测透明度停在 0.116）。用例 `profile-notif-a11y.spec.js` 3→5 条，三内核 **5 passed**（Chromium 34.0s / Firefox 38.0s / WebKit 44.9s），反证回旧源码 **2 failed**；`npm run gate` 12 步全过；三内核全量 **Chromium 131 passed / 1 skipped、Firefox 84 passed / 4 skipped、WebKit 84 passed / 4 skipped**（0 失败）。顺带完成运行时点击探针：36 个 App 首层 + 页签遍历 + 14 个二级屏/弹层，功能语义控件 0 漏网（仅锁定相册占位 `div.locked` 仍指针手势、点击只弹提示）。详见 [docs/20261218-0515-通知横幅悬停聚焦暂停消失-豆包.md](docs/20261218-0515-通知横幅悬停聚焦暂停消失-豆包.md)。
 
@@ -1047,9 +1049,9 @@ v0.9.10：账号服务「一个畸形请求即崩溃」缺陷修复。v0.9.9：�
 
 ## 下一步待实现
 
-- **P1 无障碍后续**：运行时逐屏点击控件审计已完成首轮（36 个 App 首层 + 页签 + 14 个二级屏/弹层，功能控件 0 漏网）；20 项白字按钮对比度 + 87 项 `opacity<1` 锁定态仍等用户拍板；锁定相册占位指针可选清理；详见 [docs/20261218-0515-下一步待实现-豆包.md](docs/20261218-0515-下一步待实现-豆包.md)。
+- **P1 无障碍后续**：读屏可访问性树证据已补齐（0.9.177：档案编辑 dialog 名称/modal/焦点与通知横幅 button，三内核 `getByRole` + Chromium CDP）；运行时逐屏点击控件审计已完成首轮（36 个 App 首层 + 页签 + 14 个二级屏/弹层，功能控件 0 漏网）；20 项白字按钮对比度 + 87 项 `opacity<1` 锁定态仍等用户拍板；锁定相册占位指针可选清理；详见 [docs/20261218-0619-下一步待实现-豆包.md](docs/20261218-0619-下一步待实现-豆包.md)。
 - **P0 层二正式演练（等窗口与授权）**：UTC 18–19（北京 02–03）先 `npm run drill:preflight`，再 `npm run drill:cutover -- --yes`。0.9.158 已在生产机用影子 unit 跑通完整切换（真 systemd/age/传输/sqlite），并修掉「health 轮询因 SDK 抛错而失效」的隐患；**必须用 0.9.158 及以后版本演练**（正常切换回滚、WAL checkpoint、停服后 cp 失败回拉、换库后 health 失败回滚、回滚失败退出 3），但沙箱不覆盖 Instabox 传输、age 真解密与真 systemd 的 `Restart=`/依赖行为；演练后写 `last_drill.txt` 并回填 HANDOFF。
-- **P1 发布 0.9.152–0.9.176**：二十五版均未发布，线上仍 0.9.151；只等用户授权 `bash deploy.sh`（详见 [docs/20261218-0515-下一步待实现-豆包.md](docs/20261218-0515-下一步待实现-豆包.md)）。获授权发版时正常推 main（不要带 `[skip ci]`），上线后六处复核到目标版本。
+- **P1 发布 0.9.152–0.9.177**：二十六版均未发布，线上仍 0.9.151；只等用户授权 `bash deploy.sh`（详见 [docs/20261218-0619-下一步待实现-豆包.md](docs/20261218-0619-下一步待实现-豆包.md)）。获授权发版时正常推 main（不要带 `[skip ci]`），上线后六处复核到目标版本。
 - **P2 容器守护**：重建会清掉 cron/crontab/watchdog，`.profile` 钩子约 18 秒恢复，但纯 `bash -c` 不读；仍缺 boot 级钩子与 `BARK_URL` 告警。
 - **8081 硬编码收尾（0.9.108 完成）**：`tools/`、`scripts/`、`server/` 下已无 8081 字面量；构建入口、7 个只读工具、3 个 shell 脚本、`release-chain`/`release-deploy`/`release-final`、`sw-switch-0958`、`deploy-0957.cjs` 全部统一到 `site.config.json` / `tools/site-origin.mjs`（环境变量仍可覆盖）。`dist/` 的 6 处地址由构建注入，换域名只需改配置后重建。域名切换仍按 [交接文档](docs/HANDOFF.md) 四条硬证据搁置。
 - **0.9.53 上线决策（历史）**：0.9.53 的部署决策早已过时，线上以 `/VERSION` 为准，保留此条仅作历史记录。
@@ -1057,8 +1059,8 @@ v0.9.10：账号服务「一个畸形请求即崩溃」缺陷修复。v0.9.9：�
 - **读档 P95 真机复测**：当前 2.7ms 为 VM 无头环境、清缓存后的 localStorage 解析；建议在低端真机上用同一口径复测，保留 3 轮 ×100 次样本。
 - **候选需求**：图鉴未解锁提示（0.9.55 已上线）、统计 CSV 导出（0.9.56 已上线）——原「尚未排期」记录已过期，暂无可排期的新候选。
 
-👉 详细清单：[docs/20261218-0515-下一步待实现-豆包.md](docs/20261218-0515-下一步待实现-豆包.md)
-👉 上一份清单：[docs/20261218-0220-下一步待实现-豆包.md](docs/20261218-0220-下一步待实现-豆包.md)
+👉 详细清单：[docs/20261218-0619-下一步待实现-豆包.md](docs/20261218-0619-下一步待实现-豆包.md)
+👉 上一份清单：[docs/20261218-0515-下一步待实现-豆包.md](docs/20261218-0515-下一步待实现-豆包.md)
 
 ## 目录结构
 

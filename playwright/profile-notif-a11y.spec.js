@@ -241,3 +241,86 @@ test('通知栈满挤掉最旧一条时，若焦点在其上则先转交下一�
   expect(after.isNotif).toBe(true);
   expect(after.activeText).toContain('第二条');
 });
+
+/* ===== v0.9.177：给读屏可访问性树补上「真实角色+名称」证据 =====
+ * 0.9.174/0.9.176 只断言了 DOM 属性与焦点；这里用三内核通用的 getByRole(角色, { name })
+ * （底层按浏览器可访问性树计算名称）验证：
+ * ① 档案编辑遮罩在可访问性树里是名为「编辑主角档案」的 dialog，关闭后不再暴露；
+ * ② 通知横幅在可访问性树里是 button，名称里能读出通知文案；
+ * Chromium 另用 CDP Accessibility.getPartialAXTree 核对 modal=true 与焦点所在输入框。
+ */
+test('读屏语义（三内核）：档案编辑 dialog 可按角色+名称定位，通知横幅是带名称的按钮（v0.9.177）', async ({ page }) => {
+  await bootZh(page);
+  await page.locator('#player-edit-btn').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#player-edit-screen')).toHaveClass(/active/);
+
+  // 三内核都按可访问性树计算名称：dialog 名称来自 aria-labelledby → #player-edit-title
+  const dlg = page.getByRole('dialog', { name: '编辑主角档案' });
+  await expect(dlg).toBeVisible();
+  // 弹窗内保存按钮可按角色+名称找到（确保按钮在可访问性树里暴露）
+  await expect(dlg.getByRole('button', { name: /保存/ })).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#player-edit-screen')).not.toHaveClass(/active/);
+  await expect(dlg).toBeHidden();
+
+  // 通知横幅：原生 button + 文本内容 → 可访问性树名称应包含通知文案
+  await page.evaluate(() => {
+    muteNotifs(0);
+    document.getElementById('notif-stack').innerHTML = '';
+    showNotif('susu', '读屏通知测试');
+    muteNotifs(60000);
+  });
+  await expect(page.getByRole('button', { name: /读屏通知测试/ })).toBeVisible();
+});
+
+test('Chromium 可访问性树：档案编辑 dialog name=编辑主角档案、modal=true、焦点在姓名输入框，通知横幅为 button（v0.9.177）', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'CDP Accessibility 仅 Chromium 可用');
+  await bootZh(page);
+  await page.locator('#player-edit-btn').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#player-edit-screen')).toHaveClass(/active/);
+
+  const client = await page.context().newCDPSession(page);
+  await client.send('DOM.enable');
+  await client.send('Accessibility.enable');
+  const { root } = await client.send('DOM.getDocument', { depth: -1 });
+
+  // 弹窗节点：role=dialog、name=标题文本、modal=true
+  const { nodeId } = await client.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#player-edit-screen' });
+  const { node } = await client.send('DOM.describeNode', { nodeId });
+  const dialogAx = (await client.send('Accessibility.getPartialAXTree', { backendNodeId: node.backendNodeId, fetchRelatives: false })).nodes;
+  const dialogNode = dialogAx.find(n => n.role && n.role.value === 'dialog');
+  expect(dialogNode, 'AX 树里找不到 dialog 节点').toBeTruthy();
+  expect(dialogNode.name && dialogNode.name.value).toBe('编辑主角档案');
+  const modalProp = (dialogNode.properties || []).find(p => p.name === 'modal');
+  expect(modalProp && modalProp.value && modalProp.value.value).toBe(true);
+
+  // 焦点落在姓名输入框：AX 角色为 textbox 且 focused=true
+  const { nodeId: nameNodeId } = await client.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#pe-name' });
+  const { node: nameNode } = await client.send('DOM.describeNode', { nodeId: nameNodeId });
+  const nameAx = (await client.send('Accessibility.getPartialAXTree', { backendNodeId: nameNode.backendNodeId, fetchRelatives: false })).nodes;
+  const inputNode = nameAx.find(n => n.role && n.role.value === 'textbox');
+  expect(inputNode, 'AX 树里找不到姓名 textbox').toBeTruthy();
+  const focusedProp = (inputNode.properties || []).find(p => p.name === 'focused');
+  expect(focusedProp && focusedProp.value && focusedProp.value.value, 'AX 里姓名输入框不是 focused 状态').toBe(true);
+
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#player-edit-screen')).not.toHaveClass(/active/);
+
+  // 通知横幅：AX 角色 button，名称包含通知文案，不是 generic div
+  await page.evaluate(() => {
+    muteNotifs(0);
+    document.getElementById('notif-stack').innerHTML = '';
+    showNotif('susu', '读屏通知测试');
+    muteNotifs(60000);
+  });
+  const { nodeId: notifNodeId } = await client.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#notif-stack .notif' });
+  expect(notifNodeId, '找不到通知横幅节点').toBeTruthy();
+  const { node: notifNode } = await client.send('DOM.describeNode', { nodeId: notifNodeId });
+  const notifAx = (await client.send('Accessibility.getPartialAXTree', { backendNodeId: notifNode.backendNodeId, fetchRelatives: false })).nodes;
+  const notifBtn = notifAx.find(n => n.role && n.role.value === 'button');
+  expect(notifBtn, 'AX 树里通知横幅不是 button').toBeTruthy();
+  expect(notifBtn.name && notifBtn.name.value).toContain('读屏通知测试');
+});
