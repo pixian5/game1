@@ -160,7 +160,13 @@
     const editPlayerBtn = e.target.closest('[data-action="edit-player"]');
     if(editPlayerBtn){ openPlayerEdit(); return; }
     const cancelEditBtn = e.target.closest('[data-action="cancel-player-edit"]');
-    if(cancelEditBtn){ playerEditState = null; showScreen('player'); return; }
+    if(cancelEditBtn){
+      playerEditState = null;
+      showScreen('player');
+      // v0.9.174：关闭编辑弹窗时撤销背景 inert、移除焦点监听并把焦点还给档案页的编辑按钮
+      if(typeof closePlayerEditModal === 'function') closePlayerEditModal(true);
+      return;
+    }
     const savePlayerBtn = e.target.closest('[data-action="save-player"]');
     if(savePlayerBtn){ savePlayer(); return; }
     if(typeof handlePlayerEditClick === 'function' && handlePlayerEditClick(e.target)){ return; }
@@ -256,6 +262,12 @@
         closeVmDetail();
         e.preventDefault();
         return;
+      }
+      // v0.9.174：主角档案编辑弹窗打开时 Esc 等价于点「取消」（不能落到全局切屏回主屏）
+      const peScreen = document.getElementById('player-edit-screen');
+      if(peScreen && peScreen.classList.contains('active')){
+        const peCancel = peScreen.querySelector('[data-action="cancel-player-edit"]');
+        if(peCancel){ peCancel.click(); e.preventDefault(); return; }
       }
       const active = document.querySelector('.screen.active');
       if(active && active.id !== 'home-screen' && active.id !== 'lock-screen'){

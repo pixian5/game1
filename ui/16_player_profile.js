@@ -5,6 +5,8 @@
   // ===== v0.0.13 主角档案 App =====
   const PLAYER_COLORS = ['#5a2a4a','#2a2f5a','#2a5a3a','#5a3a1a','#3a1a3a','#1a3a4a','#4a1a2a','#3a3a3a'];
   let playerEditState = null;  // 临时编辑态
+  // v0.9.174：编辑档案弹窗模态焦点管理状态（背景 inert + Tab 循环 + 关闭归还焦点）
+  let playerEditModalState = null;
   function renderPlayer(){
     const content = $('player-content');
     const p = engine.getPlayer();
@@ -60,7 +62,68 @@
     content.innerHTML = html;
   }
 
+  // v0.9.174：打开编辑档案弹窗后记录原焦点、把 #phone 其它直接子元素设 inert、焦点入首个输入框、Tab 循环兜底
+  function openPlayerEditModal(prevFocus){
+    const modal = $('player-edit-screen');
+    if(!modal || playerEditModalState) return;
+    const inerted = [];
+    if(modal.parentElement){
+      for(const sib of modal.parentElement.children){
+        if(sib === modal || sib.inert) continue;
+        sib.inert = true;
+        inerted.push(sib);
+      }
+    }
+    const focusables = ()=> [...modal.querySelectorAll('button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')]
+      .filter(el => el.offsetParent !== null);
+    const onKeydown = (e)=>{
+      // Esc 在弹窗内统一等价于「取消」（含焦点在姓名/昵称/年龄输入框时，全局 Esc 对 INPUT 会提前返回）
+      if(e.key === 'Escape'){
+        e.preventDefault();
+        e.stopPropagation();
+        const cancelBtn = modal.querySelector('[data-action="cancel-player-edit"]');
+        if(cancelBtn) cancelBtn.click();
+        return;
+      }
+      if(e.key !== 'Tab') return;
+      const list = focusables();
+      if(!list.length) return;
+      const first = list[0], last = list[list.length - 1];
+      const activeNow = document.activeElement;
+      if(e.shiftKey){
+        if(activeNow === first || !modal.contains(activeNow)){ e.preventDefault(); last.focus(); }
+      } else if(activeNow === last || !modal.contains(activeNow)){
+        e.preventDefault(); first.focus();
+      }
+    };
+    const onFocusIn = (e)=>{
+      if(!modal.isConnected || !modal.classList.contains('active') || modal.contains(e.target)) return;
+      const list = focusables();
+      if(list.length) list[0].focus();
+    };
+    modal.addEventListener('keydown', onKeydown);
+    document.addEventListener('focusin', onFocusIn);
+    playerEditModalState = { prevFocus, inerted, onFocusIn, onKeydown };
+    const first = $('pe-name') || focusables()[0];
+    if(first) first.focus();
+  }
+  function closePlayerEditModal(restoreFocus = true){
+    const modal = $('player-edit-screen');
+    const st = playerEditModalState;
+    if(st){
+      playerEditModalState = null;
+      if(modal && st.onKeydown) modal.removeEventListener('keydown', st.onKeydown);
+      document.removeEventListener('focusin', st.onFocusIn);
+      for(const sib of st.inerted) sib.inert = false;
+    }
+    if(restoreFocus && st && st.prevFocus && st.prevFocus.isConnected){
+      try { st.prevFocus.focus(); } catch(_) {}
+    }
+  }
+
   function openPlayerEdit(){
+    // 只记录用户主动操作时的原焦点（如 #player-edit-btn），用于关闭后归还
+    const prevFocus = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     const p = engine.getPlayer();
     playerEditState = {
       name: p.name || '林夏',
@@ -73,14 +136,25 @@
     };
     renderPlayerEdit();
     showScreen('playerEdit');
+    openPlayerEditModal(prevFocus);
   }
 
   function renderPlayerEdit(){
     const s = playerEditState;
     if(!s) return;
+    const content = $('player-edit-content');
+    // v0.9.174：选项点击后整段重绘，重绘前记住当前焦点选项并在重绘后恢复
+    const activeEl = document.activeElement;
+    const inside = activeEl && content && content.contains(activeEl);
+    const colorEl = inside ? activeEl.closest('[data-pe-color]') : null;
+    const pronounEl = inside ? activeEl.closest('[data-pe-pronoun]') : null;
+    const quizEl = inside ? activeEl.closest('[data-pe-quiz]') : null;
+    const focusedColor = colorEl ? colorEl.dataset.peColor : null;
+    const focusedPronoun = pronounEl ? pronounEl.dataset.pePronoun : null;
+    const focusedQuiz = quizEl ? { q: quizEl.dataset.peQuiz, idx: quizEl.dataset.peIdx } : null;
     const quiz = STORY.playerCustomization?.personalityQuiz || [];
     const nameMax = engine.playerNameMaxLength ? engine.playerNameMaxLength() : 6;   // v0.9.12：中文 6 个字，其他语言 12 个字符
-    let html = `<div class="player-edit-title">编辑主角档案</div>
+    let html = `<div class="player-edit-title" id="player-edit-title">编辑主角档案</div>
       <div class="player-edit-sub">自定义姓名、昵称和性格画像</div>`;
     // 基本信息
     html += `<div class="player-edit-field">
@@ -99,14 +173,14 @@
     html += `<div class="player-edit-field">
       <div class="player-edit-label">头像底色</div>
       <div class="player-edit-color-row" id="pe-colors">
-        ${PLAYER_COLORS.map(c=>`<div class="player-edit-color-opt ${c===s.bg?'selected':''}" data-pe-color="${c}" style="background:${c}"></div>`).join('')}
+        ${PLAYER_COLORS.map((c, ci)=>`<button type="button" class="player-edit-color-opt ${c===s.bg?'selected':''}" data-pe-color="${c}" aria-label="${escapeHtml(window.t('头像底色'))} ${ci+1}" aria-pressed="${c===s.bg}" style="background:${c}"></button>`).join('')}
       </div>
     </div>`;
     // 称谓
     html += `<div class="player-edit-field">
       <div class="player-edit-label">称谓</div>
       <div class="player-edit-pronoun-row" id="pe-pronouns">
-        ${['她','他','TA'].map(pn=>`<div class="player-edit-pronoun-opt ${pn===s.pronoun?'selected':''}" data-pe-pronoun="${pn}">${escapeHtml(optTranslate(pn))}</div>`).join('')}
+        ${['她','他','TA'].map(pn=>`<button type="button" class="player-edit-pronoun-opt ${pn===s.pronoun?'selected':''}" data-pe-pronoun="${pn}" aria-pressed="${pn===s.pronoun}">${escapeHtml(optTranslate(pn))}</button>`).join('')}
       </div>
     </div>`;
     // 性格问答
@@ -117,10 +191,10 @@
         <div class="player-edit-question-text">${tEsc(q.question)}</div>
         <div class="player-edit-options">`;
       q.options.forEach((opt, i)=>{
-        html += `<div class="player-edit-opt ${i===sel?'selected':''}" data-pe-quiz="${q.id}" data-pe-idx="${i}">
+        html += `<button type="button" class="player-edit-opt ${i===sel?'selected':''}" data-pe-quiz="${q.id}" data-pe-idx="${i}" aria-pressed="${i===sel}">
           ${escapeHtml(optText(opt))}
           ${opt.label ? `<span class="player-edit-opt-label">${tEsc(opt.label)}</span>` : ''}
-        </div>`;
+        </button>`;
       });
       html += '</div></div>';
     });
@@ -129,7 +203,21 @@
       <button class="player-edit-btn secondary" data-action="cancel-player-edit">取消</button>
       <button class="player-edit-btn" data-action="save-player">保存</button>
     </div>`;
-    $('player-edit-content').innerHTML = html;
+    content.innerHTML = html;
+    // v0.9.174：把焦点还给刚才点击/回车选择的同类新选项
+    if(focusedColor){
+      for(const btn of content.querySelectorAll('[data-pe-color]')){
+        if(btn.dataset.peColor === focusedColor){ try { btn.focus(); } catch(_) {} break; }
+      }
+    } else if(focusedPronoun){
+      for(const btn of content.querySelectorAll('[data-pe-pronoun]')){
+        if(btn.dataset.pePronoun === focusedPronoun){ try { btn.focus(); } catch(_) {} break; }
+      }
+    } else if(focusedQuiz){
+      for(const btn of content.querySelectorAll('[data-pe-quiz]')){
+        if(btn.dataset.peQuiz === focusedQuiz.q && btn.dataset.peIdx === focusedQuiz.idx){ try { btn.focus(); } catch(_) {} break; }
+      }
+    }
   }
 
   function capturePlayerEditInputs(){
@@ -199,6 +287,7 @@
     toast('档案已保存');
     renderPlayer();
     showScreen('player');
+    closePlayerEditModal(true);
   }
 
   // 监听主角变化刷新

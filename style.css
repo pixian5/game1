@@ -545,6 +545,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
   display:flex;gap:10px;align-items:center;
   animation:notifSlide .4s ease, notifFade .4s ease 4s forwards;
   pointer-events:auto;cursor:pointer;
+  /* v0.9.174：原生按钮重置，外观与旧 div 通知一致 */
+  width:100%;text-align:left;font:inherit;color:inherit;
 }
 @keyframes notifSlide{from{opacity:0;transform:translateY(-20px) scale(0.95)}to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes notifFade{to{opacity:0;transform:translateY(-10px);max-height:0;padding-top:0;padding-bottom:0;margin:0;overflow:hidden;}}
@@ -553,8 +555,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
   display:flex;align-items:center;justify-content:center;font-size:16px;color:#fff;
 }
 .notif .n-content{flex:1;min-width:0;}
-.notif .n-title{font-size:12px;color:var(--ink-dim);}
-.notif .n-text{font-size:13px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.notif .n-title{display:block;font-size:12px;color:var(--ink-dim);}
+.notif .n-text{display:block;font-size:13px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 
 /* Toast */
 .toast{
@@ -1166,15 +1168,15 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .player-edit-input{padding:10px 12px;background:rgba(255,255,255,0.06);border:0.5px solid rgba(255,255,255,0.12);border-radius:10px;color:var(--ink);font-size:13px;font-family:inherit;}
 .player-edit-input:focus{outline:none;border-color:var(--accent);}
 .player-edit-color-row{display:flex;gap:8px;flex-wrap:wrap;}
-.player-edit-color-opt{width:30px;height:30px;border-radius:50%;cursor:pointer;border:2px solid transparent;transition:all 0.2s;}
+.player-edit-color-opt{width:30px;height:30px;border-radius:50%;cursor:pointer;border:2px solid transparent;transition:all 0.2s;padding:0;}
 .player-edit-color-opt.selected{border-color:#fff;box-shadow:0 0 0 2px var(--accent);}
 .player-edit-pronoun-row{display:flex;gap:8px;}
-.player-edit-pronoun-opt{flex:1;padding:8px;background:rgba(255,255,255,0.06);border:0.5px solid rgba(255,255,255,0.1);border-radius:10px;color:var(--ink);font-size:13px;text-align:center;cursor:pointer;}
+.player-edit-pronoun-opt{flex:1;padding:8px;background:rgba(255,255,255,0.06);border:0.5px solid rgba(255,255,255,0.1);border-radius:10px;color:var(--ink);font-size:13px;font-family:inherit;line-height:inherit;text-align:center;cursor:pointer;}
 .player-edit-pronoun-opt.selected{background:linear-gradient(135deg,rgba(255,95,168,0.25),rgba(122,92,255,0.15));border-color:var(--accent);}
 .player-edit-question{padding:14px;background:rgba(255,255,255,0.04);border-radius:12px;border-left:2px solid var(--accent2);margin-bottom:10px;}
 .player-edit-question-text{font-size:13px;color:var(--ink);margin-bottom:10px;font-family:var(--serif);}
 .player-edit-options{display:flex;flex-direction:column;gap:6px;}
-.player-edit-opt{padding:10px 12px;background:rgba(255,255,255,0.05);border:0.5px solid rgba(255,255,255,0.08);border-radius:10px;font-size:12px;color:var(--ink);cursor:pointer;transition:all 0.2s;text-align:left;}
+.player-edit-opt{display:block;width:100%;padding:10px 12px;background:rgba(255,255,255,0.05);border:0.5px solid rgba(255,255,255,0.08);border-radius:10px;font-family:inherit;line-height:inherit;font-size:12px;color:var(--ink);cursor:pointer;transition:all 0.2s;text-align:left;}
 .player-edit-opt:hover{background:rgba(255,95,168,0.1);border-color:var(--accent);}
 .player-edit-opt.selected{background:linear-gradient(135deg,rgba(255,95,168,0.22),rgba(122,92,255,0.12));border-color:var(--accent);}
 .player-edit-opt-label{font-size:10px;color:var(--accent2-ink);margin-top:3px;display:block;}

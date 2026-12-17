@@ -153,6 +153,8 @@
     // v0.7.3：清掉语音信箱详情抽屉（内部会停掉正在播放的留言）
     // v0.9.57：语音信箱 UI 已拆到 life chunk，首屏启动时可能尚未加载，必须做存在性判断。
     if(typeof closeVmDetail === 'function') closeVmDetail(false);
+    // v0.9.174：重置场景时同步关闭主角档案编辑弹窗（不抢焦点）
+    if(typeof closePlayerEditModal === 'function') closePlayerEditModal(false);
   }
 
   // ===== 屏幕切换 =====
@@ -577,14 +579,16 @@
     positionNotifStack();
     // v0.6.3：通知栈上限 3 条，避免一次性涌入叠成一堵墙
     while(stack.children.length >= 3) stack.firstElementChild?.remove();
-    const n = document.createElement('div');
+    // v0.9.174：通知横幅改原生按钮，键盘可 Tab 聚焦、Enter/Space 打开会话
+    const n = document.createElement('button');
+    n.type = 'button';
     n.className = 'notif';
     n.innerHTML = `
-      <div class="n-icon" style="background:${char.bg}">${avatarImg(char)}</div>
-      <div class="n-content">
-        <div class="n-title">${escapeHtml(window.t(char.name))}</div>
-        <div class="n-text">${escapeHtml((window.I18N && typeof window.I18N.translateAuto === 'function' && window.I18N.translateAuto(text)) || text)}</div>
-      </div>
+      <span class="n-icon" style="background:${char.bg}">${avatarImg(char)}</span>
+      <span class="n-content">
+        <span class="n-title">${escapeHtml(window.t(char.name))}</span>
+        <span class="n-text">${escapeHtml((window.I18N && typeof window.I18N.translateAuto === 'function' && window.I18N.translateAuto(text)) || text)}</span>
+      </span>
     `;
     n.onclick = ()=>{
       if(typeof onClick === 'function') onClick();

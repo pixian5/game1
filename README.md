@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.173**（本地源码；**线上正式站与 Pages 仍 0.9.151，0.9.152–0.9.173 二十二版均未发布**。0.9.151 于 2026-12-13 23:02 六处一致，run 286；⚠️ **历史「三浏览器全量」实为 3 组 Chromium**（`playwright.config.js` 的 firefox/webkit project 未设 `browserName`，0.9.167 轮发现，详见 [docs/20261216-0631-三浏览器回归实为Chromium-豆包.md](docs/20261216-0631-三浏览器回归实为Chromium-豆包.md)；**0.9.168 已补齐 firefox/webkit 的 `browserName` 并重定真三内核基线**，见 [docs/20261216-0740-真三内核回归与修复-豆包.md](docs/20261216-0740-真三内核回归与修复-豆包.md)）；0.9.166 名义基线 233 用例 / 232 passed / 1 skipped / 24.9 分钟（实为 3×Chromium）；真三内核基线见下方进度首条（当前 v0.9.173）；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)，线上以 `/VERSION` 为准）
+- 当前版本：**v0.9.174**（本地源码；**线上正式站与 Pages 仍 0.9.151，0.9.152–0.9.174 二十三版均未发布**。0.9.151 于 2026-12-13 23:02 六处一致，run 286；⚠️ **历史「三浏览器全量」实为 3 组 Chromium**（`playwright.config.js` 的 firefox/webkit project 未设 `browserName`，0.9.167 轮发现，详见 [docs/20261216-0631-三浏览器回归实为Chromium-豆包.md](docs/20261216-0631-三浏览器回归实为Chromium-豆包.md)；**0.9.168 已补齐 firefox/webkit 的 `browserName` 并重定真三内核基线**，见 [docs/20261216-0740-真三内核回归与修复-豆包.md](docs/20261216-0740-真三内核回归与修复-豆包.md)）；0.9.166 名义基线 233 用例 / 232 passed / 1 skipped / 24.9 分钟（实为 3×Chromium）；真三内核基线见下方进度首条（当前 v0.9.174）；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)，线上以 `/VERSION` 为准）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -185,6 +185,7 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
+**2026-12-18 01:15 无障碍：主角档案编辑弹窗模态与选项按钮化 + 通知横幅按钮化（v0.9.174，未发布）**：全站交互审计补扫 `ui/*.js` 全部 `closest()` 与直接 click/onclick，补上遗漏的两处——① `#player-edit-screen` 加 `role=dialog`/`aria-modal`/`aria-labelledby`，新增 `openPlayerEditModal/closePlayerEditModal`：背景同层子元素 `inert`、Tab/Shift+Tab 循环、`focusin` 兜底、输入框内 Esc 也等价取消、关闭归还焦点到 `#player-edit-btn`；头像底色/称谓/性格问答选项改原生 `<button type="button">` + `aria-pressed`（颜色补 `aria-label`），`renderPlayerEdit()` 重绘保焦点；② `showNotif()` 的 `.notif` 改 `<button type="button">`，Enter/Space 可触发打开会话。新增 `playwright/profile-notif-a11y.spec.js` 3 条（三内核各 3 passed）；`notif-layout` 回归通过；`gate` 12 步全过 EXIT=0；三内核全量：Chromium 128 passed / 1 skipped（129 用例，约 13.0m）；Firefox 81 passed / 4 skipped（85 用例，约 6.9m）；WebKit 81 passed / 4 skipped（85 用例，约 7.4m）；0 失败 详见 [docs/20261218-0115-档案编辑弹窗与通知按钮化-豆包.md](docs/20261218-0115-档案编辑弹窗与通知按钮化-豆包.md)。
 **2026-12-16 15:25 无障碍：其余 App 可点击卡片/选项按钮化与焦点管理（v0.9.173，未发布）**：静态扫描 `ui/01_input_delegate.js` 后，把剩余 9 类可点击 `div`（音乐条目 `data-music`、心情选项 `data-mood-opt`、谜题卡 `data-puzzle`、视角场景 `data-pscene`、心声选项 `data-pscene-opt`、观赏策略 `data-watch-strategy`、壁纸主题 `data-theme`、图标主题 `data-icon-theme`、可约会场景 `data-date`）全部改原生 `<button type="button">`（已完成/锁定约会场景保持 div），内部行内改 `span` 并补 `display:block`，`aria-pressed` 标记选中态；`renderMood/renderWatch/renderThemes` 重绘保焦点；谜题/视角/约会详情打开聚焦返回键（约会聚焦 `close-date`）、返回时 `showScreen()` 归还焦点到原卡片。新增 `playwright/card-controls-a11y.spec.js` 3 条（三内核各 3 passed）；`gate` 12 步全过 EXIT=0；三内核全量：Chromium **126 用例 / 125 passed / 0 failed / 1 skipped / 12.8 分钟（EXIT=0）**；Firefox **82 用例 / 78 passed / 0 failed / 4 skipped / 6.5 分钟（EXIT=0）**；WebKit **82 用例 / 78 passed / 0 failed / 4 skipped / 7.1 分钟（EXIT=0）**（日志 `/tmp/reg173-{chromium,firefox,webkit}.log`） 详见 [docs/20261216-1525-卡片选项键盘可达-豆包.md](docs/20261216-1525-卡片选项键盘可达-豆包.md)。
 **2026-12-16 11:08 无障碍：消息/群聊/通讯录主列表键盘可达与焦点进出（v0.9.172，未发布）**：`#conv-list` / `#group-list` / `#contacts-list` 的 `div` 列表项改为原生 `<button type="button">`（内部 span 化，会话与群聊外层包 `.conv-list-item[role="listitem"]` 保留 `#conv-list role=list`），键盘 Enter/Space 可进入会话/群聊/角色主页；三处打开后焦点移入对应屏 `.back-btn`，`showScreen()` 在 chat→messages、group-chat→groups、char-profile→contacts 时把焦点还给刚打开的列表项；`renderConvList()` / `renderGroupList()` / `renderContacts()` 重绘前后记录并恢复当前列表项焦点。新增 `playwright/nav-lists-a11y.spec.js` 3 条（三内核各 3 passed），并适配既有 `a11y-choices.spec.js` 的 Tab 起点断言；`gate` 12 步全过 EXIT=0；三内核全量：Chromium **123 用例 / 122 passed / 0 failed / 1 skipped / 13.1 分钟（EXIT=0）**；Firefox **79 用例 / 75 passed / 0 failed / 4 skipped / 6.5 分钟（EXIT=0）**；WebKit **79 用例 / 75 passed / 0 failed / 4 skipped / 7.4 分钟（EXIT=0）**（日志 `/tmp/reg172-{chromium,firefox,webkit}.log`） 详见 [docs/20261216-1108-主列表键盘可达与焦点进出-豆包.md](docs/20261216-1108-主列表键盘可达与焦点进出-豆包.md)。
 **2026-12-16 10:06 无障碍：语音信箱详情抽屉（v0.9.171，未发布）**：列表 `.voicemail-item` 拆为并列原生按钮（`.vm-open-btn` 主内容 + `.vm-play-btn` 播放），键盘/读屏可开详情且无嵌套 button；`#vm-overlay` 首次打开设 `role=dialog`/`aria-modal`/`aria-labelledby=vm-sheet-title`、背景 `inert`、焦点入 `.vm-sheet-close`、Tab 循环；修复按 Esc 切屏回主屏但抽屉残留的状态错位，Esc 优先关抽屉；重绘保持操作控件焦点，关闭后焦点归还原列表按钮；进度条补 `tabindex`/`aria-value*` 与方向键·Home·End 键盘调整，播放按钮可访问名随播放/暂停切换。新增 `playwright/voicemail-drawer-a11y.spec.js` 3 条（三内核 Chromium 3 passed、Firefox/WebKit 各 2 passed 1 skipped；反证 3 failed；关联 smoke 2 passed）；详见 [docs/20261216-1006-语音信箱抽屉无障碍-豆包.md](docs/20261216-1006-语音信箱抽屉无障碍-豆包.md)。
@@ -1042,9 +1043,9 @@ v0.9.10：账号服务「一个畸形请求即崩溃」缺陷修复。v0.9.9：�
 
 ## 下一步待实现
 
-- **P1 无障碍后续**：全站交互控件键盘审计收尾（运行时逐屏复核无遗漏）；20 项白字按钮对比度 + 87 项 `opacity<1` 锁定态仍等用户拍板；详见 [docs/20261216-1525-下一步待实现-豆包.md](docs/20261216-1525-下一步待实现-豆包.md)。
+- **P1 无障碍后续**：运行时逐屏点击控件审计复核（确认动态 chunk 无遗漏）；20 项白字按钮对比度 + 87 项 `opacity<1` 锁定态仍等用户拍板；详见 [docs/20261218-0115-下一步待实现-豆包.md](docs/20261218-0115-下一步待实现-豆包.md)。
 - **P0 层二正式演练（等窗口与授权）**：UTC 18–19（北京 02–03）先 `npm run drill:preflight`，再 `npm run drill:cutover -- --yes`。0.9.158 已在生产机用影子 unit 跑通完整切换（真 systemd/age/传输/sqlite），并修掉「health 轮询因 SDK 抛错而失效」的隐患；**必须用 0.9.158 及以后版本演练**（正常切换回滚、WAL checkpoint、停服后 cp 失败回拉、换库后 health 失败回滚、回滚失败退出 3），但沙箱不覆盖 Instabox 传输、age 真解密与真 systemd 的 `Restart=`/依赖行为；演练后写 `last_drill.txt` 并回填 HANDOFF。
-- **P1 发布 0.9.152–0.9.173**：二十二版均未发布，线上仍 0.9.151；只等用户授权 `bash deploy.sh`（详见 [docs/20261216-1525-下一步待实现-豆包.md](docs/20261216-1525-下一步待实现-豆包.md)）。获授权发版时正常推 main（不要带 `[skip ci]`），上线后六处复核到目标版本。
+- **P1 发布 0.9.152–0.9.174**：二十三版均未发布，线上仍 0.9.151；只等用户授权 `bash deploy.sh`（详见 [docs/20261218-0115-下一步待实现-豆包.md](docs/20261218-0115-下一步待实现-豆包.md)）。获授权发版时正常推 main（不要带 `[skip ci]`），上线后六处复核到目标版本。
 - **P2 容器守护**：重建会清掉 cron/crontab/watchdog，`.profile` 钩子约 18 秒恢复，但纯 `bash -c` 不读；仍缺 boot 级钩子与 `BARK_URL` 告警。
 - **8081 硬编码收尾（0.9.108 完成）**：`tools/`、`scripts/`、`server/` 下已无 8081 字面量；构建入口、7 个只读工具、3 个 shell 脚本、`release-chain`/`release-deploy`/`release-final`、`sw-switch-0958`、`deploy-0957.cjs` 全部统一到 `site.config.json` / `tools/site-origin.mjs`（环境变量仍可覆盖）。`dist/` 的 6 处地址由构建注入，换域名只需改配置后重建。域名切换仍按 [交接文档](docs/HANDOFF.md) 四条硬证据搁置。
 - **0.9.53 上线决策（历史）**：0.9.53 的部署决策早已过时，线上以 `/VERSION` 为准，保留此条仅作历史记录。
@@ -1052,7 +1053,7 @@ v0.9.10：账号服务「一个畸形请求即崩溃」缺陷修复。v0.9.9：�
 - **读档 P95 真机复测**：当前 2.7ms 为 VM 无头环境、清缓存后的 localStorage 解析；建议在低端真机上用同一口径复测，保留 3 轮 ×100 次样本。
 - **候选需求**：图鉴未解锁提示（0.9.55 已上线）、统计 CSV 导出（0.9.56 已上线）——原「尚未排期」记录已过期，暂无可排期的新候选。
 
-👉 详细清单：[docs/20261216-1525-下一步待实现-豆包.md](docs/20261216-1525-下一步待实现-豆包.md)
+👉 详细清单：[docs/20261218-0115-下一步待实现-豆包.md](docs/20261218-0115-下一步待实现-豆包.md)
 👉 上一份清单：[docs/20261215-0726-下一步待实现-豆包.md](docs/20261215-0726-下一步待实现-豆包.md)
 
 ## 目录结构
