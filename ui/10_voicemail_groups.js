@@ -61,9 +61,29 @@
     return (engine.state.voicemails || []).filter(vm => !vm.heard).length;
   }
 
+  // v0.9.175：列表级重绘前记录焦点操作（打开按钮/播放按钮），重绘后把焦点还给同一条留言的新节点
+  function vmListFocusKey(list){
+    const active = document.activeElement;
+    if(!active || !list.contains(active) || !active.dataset) return null;
+    if(active.dataset.vmOpen) return {attr: 'vmOpen', value: active.dataset.vmOpen, selector: '.vm-open-btn'};
+    if(active.dataset.vmToggle) return {attr: 'vmToggle', value: active.dataset.vmToggle, selector: '.vm-play-btn'};
+    return null;
+  }
+  function restoreVmListFocus(list, keep){
+    if(!keep) return;
+    const target = Array.from(list.querySelectorAll(keep.selector)).find(b => b.dataset[keep.attr] === keep.value);
+    if(target){
+      try { target.focus(); } catch(_) {}
+      return;
+    }
+    // 目标条目已从当前筛选消失（如未听筛选里起播即标已听）：落回当前筛选按钮，避免焦点掉回 body
+    const fallback = document.querySelector('[data-vm-filter].active') || document.querySelector('[data-phone-tab="voicemail"]');
+    if(fallback){ try { fallback.focus(); } catch(_) {} }
+  }
   function renderVoicemails(){
     const list = $('voicemail-list');
     if(!list) return;
+    const keepFocus = vmListFocusKey(list);
     list.innerHTML = '';
     const all = engine.state.voicemails || [];
     const unheard = all.filter(vm => !vm.heard);
@@ -78,6 +98,8 @@
     }
     document.querySelectorAll('[data-vm-filter]').forEach(b=>{
       b.textContent = VMT(b.dataset.vmFilter === 'all' ? '全部' : '未听');
+      // v0.9.175：同步筛选按钮按下态，读屏可知道当前在看「全部」还是「未听」
+      b.setAttribute('aria-pressed', String(b.dataset.vmFilter === vmFilter));
     });
     const readAllBtn = $('vm-read-all');
     if(readAllBtn) readAllBtn.textContent = VMT('全部标为已听');
@@ -91,10 +113,12 @@
       const sub = all.length === 0 ? '电话打来却没接的时候，对方会在这里留下几秒钟的话。' : '所有留言都听过了。';
       list.innerHTML = `<div class="vm-empty">${escapeHtml(VMT(title))}<span class="vm-empty-sub">${escapeHtml(VMT(sub))}</span></div>`;
       updateVmBadges();
+      restoreVmListFocus(list, keepFocus);
       return;
     }
     shown.forEach(vm => list.appendChild(vmListItem(vm)));
     updateVmBadges();
+    restoreVmListFocus(list, keepFocus);
   }
 
   function vmListItem(vm){
@@ -470,6 +494,12 @@
     if(e.target.closest('#vm-read-all')){
       const n = engine.markAllVoicemailsRead ? engine.markAllVoicemailsRead() : 0;
       renderVoicemails();
+      // v0.9.175：「全部标为已听」点完自身变 disabled 会把焦点甩回 body，转交给当前筛选按钮
+      const readAll = $('vm-read-all');
+      if(readAll && readAll.disabled && (!document.activeElement || document.activeElement === document.body || document.activeElement === readAll)){
+        const activeFilter = document.querySelector('[data-vm-filter].active');
+        if(activeFilter) activeFilter.focus();
+      }
       toast(n > 0 ? VMT('已标记 {n} 条为听完', {n}) : VMT('没有未听的留言'));
       return;
     }

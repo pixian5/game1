@@ -140,6 +140,55 @@ test('重绘保持操作焦点、进度条可键盘调整，关闭按钮/遮罩�
   expect(await page.evaluate(() => document.activeElement && document.activeElement.dataset.vmOpen)).toBe(vmId);
 });
 
+test('列表级重绘保持播放按钮焦点，未听筛选下起播消失落回筛选按钮（v0.9.175）', async ({ page }) => {
+  await bootWithVoicemail(page, 2);
+  // 筛选按钮补 type=button，且按下态随 vmFilter 同步
+  const filterState = await page.locator('#vm-filter-bar [data-vm-filter]').evaluateAll(btns =>
+    btns.map(b => [b.tagName, b.type, b.getAttribute('aria-pressed')])
+  );
+  expect(filterState).toEqual([['BUTTON', 'button', 'true'], ['BUTTON', 'button', 'false']]);
+
+  // 列表播放按钮键盘 Enter 起播 → renderVoicemails 整体重绘 → 焦点应落在同 id 的新播放按钮上（暂停态）
+  const play = page.locator('#voicemail-list .vm-play-btn').first();
+  const vmId = await play.getAttribute('data-vm-toggle');
+  await play.focus();
+  await page.keyboard.press('Enter');
+  let active = await page.evaluate(() => ({
+    tag: document.activeElement && document.activeElement.tagName,
+    vmToggle: document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.vmToggle : null,
+    label: document.activeElement && document.activeElement.getAttribute ? document.activeElement.getAttribute('aria-label') : null,
+    cls: document.activeElement && document.activeElement.className,
+  }));
+  expect(active).toEqual({ tag: 'BUTTON', vmToggle: vmId, label: '暂停留言', cls: 'vm-play-btn' });
+
+  // 播完再次重绘：焦点仍回到这条留言的播放按钮（回播放态）
+  await page.evaluate(() => finishVmPlayback());
+  active = await page.evaluate(() => ({
+    tag: document.activeElement && document.activeElement.tagName,
+    vmToggle: document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.vmToggle : null,
+    label: document.activeElement && document.activeElement.getAttribute ? document.activeElement.getAttribute('aria-label') : null,
+  }));
+  expect(active).toEqual({ tag: 'BUTTON', vmToggle: vmId, label: '播放留言' });
+
+  // 切到「未听」：只剩第二条；键盘起播后条目立刻变已听并消失 → 焦点落回「未听」筛选按钮
+  const unheardFilter = page.locator('[data-vm-filter="unheard"]');
+  await unheardFilter.focus();
+  await page.keyboard.press('Enter');
+  await expect(unheardFilter).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-vm-filter="all"]')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#voicemail-list .vm-play-btn')).toHaveCount(1);
+  const secondPlay = page.locator('#voicemail-list .vm-play-btn').first();
+  await secondPlay.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#voicemail-list .vm-empty')).toBeVisible();
+  active = await page.evaluate(() => ({
+    vmFilter: document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.vmFilter : null,
+    pressed: document.activeElement && document.activeElement.getAttribute ? document.activeElement.getAttribute('aria-pressed') : null,
+  }));
+  expect(active).toEqual({ vmFilter: 'unheard', pressed: 'true' });
+  await page.evaluate(() => stopVmPlayback());
+});
+
 test('Chromium 可访问性树：语音抽屉 dialog 名称与焦点状态（v0.9.171）', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'CDP Accessibility 仅 Chromium 可用');
   await bootWithVoicemail(page);
