@@ -168,9 +168,5 @@
     showScreen('truthEnding');
   }
   engine.on('truthEndingUnlocked', ({charId, perspective})=>{
-    const n = document.createElement('div');
-    n.className = 'egg-notif';
-    n.textContent = `✦ 真相结局解锁：${perspective.title}`;
-    document.body.appendChild(n);
-    setUiTimeout(()=> n.remove(), 4000);
+    showMilestoneNotif(window.t('✦ 真相结局解锁：{title}', {title: window.t(perspective.title)}), 'egg', 4000);
   });

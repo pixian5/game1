@@ -93,11 +93,8 @@
   engine.on('achievementsUnlocked', (achs)=>{
     AudioSys.play('achieve');  // v0.1.7: 成就解锁音
     achs.forEach(a=>{
-      const n = document.createElement('div');
-      n.className = 'ach-notif';
-      n.textContent = `🏆 成就解锁：${a.name}`;
-      document.body.appendChild(n);
-      setUiTimeout(()=> n.remove(), 3000);
+      // v0.9.182：统一走里程碑通知（持久 aria-live + 纵向排列），文案显式翻译
+      showMilestoneNotif(window.t('🏆 成就解锁：{name}', {name: window.t(a.name)}), 'ach', 3000);
     });
     // 若成就页打开则刷新
     if(screens.achievements && screens.achievements.classList.contains('active')){

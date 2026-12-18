@@ -56,11 +56,7 @@
   engine.on('relationshipStageUp', ({charId, stage, prevStage})=>{
     const char = STORY.characters[charId];
     if(!char) return;
-    const n = document.createElement('div');
-    n.className = 'egg-notif';
-    n.textContent = window.t('★ {char} 关系阶段提升：{stage} · {title}', {char: window.t(char.name), stage: window.t(stage.name), title: window.t(stage.title)});
-    document.body.appendChild(n);
-    setUiTimeout(()=> n.remove(), 4000);
+    showMilestoneNotif(window.t('★ {char} 关系阶段提升：{stage} · {title}', {char: window.t(char.name), stage: window.t(stage.name), title: window.t(stage.title)}), 'egg', 4000);
     if(stage.unlockMsg){
       toast(stage.unlockMsg);
     }
@@ -124,11 +120,7 @@
   // 任务完成通知
   engine.on('dailyTaskCompleted', (tasks)=>{
     tasks.forEach(t=>{
-      const n = document.createElement('div');
-      n.className = 'egg-notif';
-      n.textContent = `✅ 任务完成：${t.name} +${t.reward?.coins||0}💰`;
-      document.body.appendChild(n);
-      setUiTimeout(()=> n.remove(), 3000);
+      showMilestoneNotif(window.t('✅ 任务完成：{name} +{coins}💰', {name: window.t(t.name), coins: t.reward?.coins||0}), 'egg', 3000);
     });
     if(screens.tasks && screens.tasks.classList.contains('active')){
       renderTasks();
@@ -142,11 +134,7 @@
   });
   engine.on('streakRewardAvailable', (rewards)=>{
     rewards.forEach(r=>{
-      const n = document.createElement('div');
-      n.className = 'egg-notif';
-      n.textContent = window.t('🎁 连胜 {n} 天达成！可领取：{name}', {n: r.days, name: optTranslate(r.name)});
-      document.body.appendChild(n);
-      setUiTimeout(()=> n.remove(), 4500);
+      showMilestoneNotif(window.t('🎁 连胜 {n} 天达成！可领取：{name}', {n: r.days, name: optTranslate(r.name)}), 'egg', 4500);
     });
     if(screens.tasks && screens.tasks.classList.contains('active')){
       renderTasks();

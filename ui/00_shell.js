@@ -198,6 +198,25 @@
     toastTimer = setUiTimeout(()=>{ t.hidden = true; }, 1500);
   }
 
+  // ===== 里程碑通知（v0.9.182） =====
+  // 彩蛋/成就/谜题/真相结局/关系阶段/每日任务/连胜/主题/梦魇等解锁提示统一走这里：
+  // ① 追加到 index.html 里持久的 #milestone-notif-stack（role=status aria-live=polite），读屏能听到新增提示；
+  // ② 容器是纵向 flex，同一时刻多条提示不再全叠在 top:80px 同一位置；
+  // ③ 调用方显式传 window.t 文案，英文模式不依赖 DOM 变更后的自动翻译兜底。
+  function showMilestoneNotif(text, kind, duration){
+    const stack = $('milestone-notif-stack');
+    if(!stack || !text) return;
+    // 最多同时保留 3 条，避免一批解锁叠太高盖住屏幕
+    while(stack.children.length >= 3){
+      stack.firstElementChild.remove();
+    }
+    const n = document.createElement('div');
+    n.className = kind === 'ach' ? 'ach-notif' : 'egg-notif';
+    n.textContent = text;
+    stack.appendChild(n);
+    setUiTimeout(()=> n.remove(), duration || 3000);
+  }
+
   // ===== 云端维护提示（v0.9.96） =====
   // 免费箱冷却时平台在边缘直接返回 409；若页面来自 SW 缓存，仍能进入游戏。
   // 这里主动探测 /api/health，明确拿到 409/503 才提示；普通断网/离线不误报。

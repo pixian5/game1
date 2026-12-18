@@ -6,11 +6,8 @@
   engine.on('themesUnlocked', (items)=>{
     if(!items || items.length === 0) return;
     items.forEach(it => {
-      const n = document.createElement('div');
-      n.className = 'egg-notif';
-      n.textContent = `🎨 解锁${it.type==='theme'?'壁纸':'图标'}主题：${it.name}`;
-      document.body.appendChild(n);
-      setUiTimeout(()=> n.remove(), 4500);
+      const kind = window.t(it.type === 'theme' ? '壁纸' : '图标');
+      showMilestoneNotif(window.t('🎨 解锁{kind}主题：{name}', {kind, name: window.t(it.name)}), 'egg', 4500);
     });
     if(screens.themes && screens.themes.classList.contains('active')){
       renderThemes();
@@ -182,11 +179,7 @@
   // ===== v0.0.16 引擎事件监听 =====
   engine.on('nightmareTriggered', (nm)=>{
     // 顶部通知
-    const n = document.createElement('div');
-    n.className = 'egg-notif';
-    n.textContent = `🌙 梦魇触发：${nm.name}`;
-    document.body.appendChild(n);
-    setUiTimeout(()=> n.remove(), 4500);
+    showMilestoneNotif(window.t('🌙 梦魇触发：{name}', {name: window.t(nm.name)}), 'egg', 4500);
     // 弹出梦魇模态
     openNightmareScreen(nm);
     updateDreamsBadge();

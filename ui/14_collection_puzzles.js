@@ -48,11 +48,7 @@
   });
   engine.on('easterEggUnlocked', (eggs)=>{
     eggs.forEach(egg=>{
-      const n = document.createElement('div');
-      n.className = 'egg-notif';
-      n.textContent = `✦ 彩蛋：${egg.name}`;
-      document.body.appendChild(n);
-      setUiTimeout(()=> n.remove(), 3000);
+      showMilestoneNotif(window.t('✦ 彩蛋：{name}', {name: window.t(egg.name)}), 'egg', 3000);
     });
   });
 
@@ -153,9 +149,5 @@
     renderPuzzleDetail(currentPuzzleId);
   }
   engine.on('puzzleSolved', ({puzzleId, puzzle, reward})=>{
-    const n = document.createElement('div');
-    n.className = 'egg-notif';
-    n.textContent = `🔍 谜题解开：${puzzle.title}`;
-    document.body.appendChild(n);
-    setUiTimeout(()=> n.remove(), 3000);
+    showMilestoneNotif(window.t('🔍 谜题解开：{title}', {title: window.t(puzzle.title)}), 'egg', 3000);
   });
