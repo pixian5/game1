@@ -104,6 +104,23 @@ async function measure(page, selectors){
   });
 }
 
+// v0.9.179：等切屏动画（screenIn 0.35s）真正结束再取样。
+// 原来固定 waitForTimeout(560) 只比动画多 210ms 余量：容器负载高、主线程卡顿时，动画还没走到 opacity=1，
+// collectTexts 会把整屏元素都当成「opacity<1 未激活态」过滤掉，出现「商城没取到样本」的假失败。
+// 与 layout-apps-200.spec.js 的 settleScreen 同一思路：等有限动画 finished，再等两帧 rAF 刷完样式。
+async function settleScreen(page){
+  await page.evaluate(async () => {
+    const finite = document.getAnimations().filter(a => {
+      try { return a.playState === 'running' && a.effect.getTiming().iterations !== Infinity; } catch (_) { return false; }
+    });
+    await Promise.race([
+      Promise.all(finite.map(a => a.finished.catch(() => {}))),
+      new Promise(r => setTimeout(r, 2000)),
+    ]);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  });
+}
+
 test('不透明文字在真实底色上对比度 ≥ 4.5:1（v0.9.166）', async ({ page }) => {
   await page.goto('/?debug=1');
   await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
@@ -141,7 +158,7 @@ test('不透明文字在真实底色上对比度 ≥ 4.5:1（v0.9.166）', async
 
   for(const [app, sels] of Object.entries(PLAN)){
     await page.evaluate(a => window.openApp(a), app);
-    await page.waitForTimeout(560);
+    await settleScreen(page);
     await run(app, sels);
   }
 
@@ -160,11 +177,14 @@ test('不透明文字在真实底色上对比度 ≥ 4.5:1（v0.9.166）', async
     await sleep(200);
     window.openApp('messages');
   });
-  await page.waitForTimeout(600);
+  await settleScreen(page);
+  await page.waitForSelector('.conv-time', { state: 'visible' });
   await run('messages', ['.conv-time']);
   await page.waitForSelector('[data-conv="shenyan"]');
   await page.click('[data-conv="shenyan"]');
-  await page.waitForTimeout(700);
+  // 聊天页选项栏由 openConversation 里 400ms 的 setUiTimeout 延迟显示，直接等提示语可见再量
+  await page.waitForSelector('.chat-prompt', { state: 'visible' });
+  await settleScreen(page);
   await run('chat', ['.msg .time', '.chat-prompt', '.msg.sys', '.msg.recv', '.msg.send']);
 
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
