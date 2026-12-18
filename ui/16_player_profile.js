@@ -157,16 +157,17 @@
     let html = `<div class="player-edit-title" id="player-edit-title">编辑主角档案</div>
       <div class="player-edit-sub">自定义姓名、昵称和性格画像</div>`;
     // 基本信息
+    // v0.9.178：可见标签与输入框用 label[for] 显式关联，读屏不再只读出「textbox / spinbutton」而无名称
     html += `<div class="player-edit-field">
-      <div class="player-edit-label">姓名</div>
+      <label class="player-edit-label" for="pe-name">姓名</label>
       <input class="player-edit-input" id="pe-name" type="text" maxlength="${nameMax}" value="${escapeHtml(s.name)}">
     </div>`;
     html += `<div class="player-edit-field">
-      <div class="player-edit-label">昵称（闺蜜/男主称呼你的小名基础）</div>
+      <label class="player-edit-label" for="pe-nick">昵称（闺蜜/男主称呼你的小名基础）</label>
       <input class="player-edit-input" id="pe-nick" type="text" maxlength="${nameMax}" value="${escapeHtml(s.nickname)}">
     </div>`;
     html += `<div class="player-edit-field">
-      <div class="player-edit-label">年龄</div>
+      <label class="player-edit-label" for="pe-age">年龄</label>
       <input class="player-edit-input" id="pe-age" type="number" min="18" max="40" value="${s.age}">
     </div>`;
     // 头像底色

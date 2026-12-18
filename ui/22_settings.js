@@ -22,9 +22,9 @@
       </div>
       <div class="set-group">
         <div class="set-title">${window.t('声音')}</div>
-        <div class="set-row set-slider"><span>${window.t('总音量')}</span><input type="range" min="0" max="100" value="${Math.round(vols.master*100)}" data-vol="master"></div>
-        <div class="set-row set-slider"><span>${window.t('音乐')}</span><input type="range" min="0" max="100" value="${Math.round(vols.music*100)}" data-vol="music"></div>
-        <div class="set-row set-slider"><span>${window.t('音效')}</span><input type="range" min="0" max="100" value="${Math.round(vols.sfx*100)}" data-vol="sfx"></div>
+        <div class="set-row set-slider"><label for="set-vol-master">${window.t('总音量')}</label><input id="set-vol-master" type="range" min="0" max="100" value="${Math.round(vols.master*100)}" data-vol="master"></div>
+        <div class="set-row set-slider"><label for="set-vol-music">${window.t('音乐')}</label><input id="set-vol-music" type="range" min="0" max="100" value="${Math.round(vols.music*100)}" data-vol="music"></div>
+        <div class="set-row set-slider"><label for="set-vol-sfx">${window.t('音效')}</label><input id="set-vol-sfx" type="range" min="0" max="100" value="${Math.round(vols.sfx*100)}" data-vol="sfx"></div>
         <div class="set-row">
           <label><input type="checkbox" id="set-sound" ${AudioSys.isEnabled()?'checked':''}> ${window.t('提示音效')}</label>
           <label><input type="checkbox" id="set-bgm" ${AudioSys.isBgmEnabled()?'checked':''}> ${window.t('环境音乐')}</label>
