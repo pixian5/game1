@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.182**（本地源码；**线上正式站与 Pages 仍 0.9.151，0.9.152–0.9.182 三十一版均未发布**。0.9.151 于 2026-12-13 23:02 六处一致，run 286；⚠️ **历史「三浏览器全量」实为 3 组 Chromium**（`playwright.config.js` 的 firefox/webkit project 未设 `browserName`，0.9.167 轮发现，详见 [docs/20261216-0631-三浏览器回归实为Chromium-豆包.md](docs/20261216-0631-三浏览器回归实为Chromium-豆包.md)；**0.9.168 已补齐 firefox/webkit 的 `browserName` 并重定真三内核基线**，见 [docs/20261216-0740-真三内核回归与修复-豆包.md](docs/20261216-0740-真三内核回归与修复-豆包.md)）；0.9.166 名义基线 233 用例 / 232 passed / 1 skipped / 24.9 分钟（实为 3×Chromium）；真三内核基线见下方进度首条（当前 v0.9.182 全量：Chromium 142 passed / 1 skipped、Firefox 91 passed / 8 skipped、WebKit 91 passed / 8 skipped，0 失败，0 失败）；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)，线上以 `/VERSION` 为准）
+- 当前版本：**v0.9.183**（本地源码；**线上正式站与 Pages 仍 0.9.151，0.9.152–0.9.183 三十二版均未发布**。0.9.151 于 2026-12-13 23:02 六处一致，run 286；⚠️ **历史「三浏览器全量」实为 3 组 Chromium**（`playwright.config.js` 的 firefox/webkit project 未设 `browserName`，0.9.167 轮发现，详见 [docs/20261216-0631-三浏览器回归实为Chromium-豆包.md](docs/20261216-0631-三浏览器回归实为Chromium-豆包.md)；**0.9.168 已补齐 firefox/webkit 的 `browserName` 并重定真三内核基线**，见 [docs/20261216-0740-真三内核回归与修复-豆包.md](docs/20261216-0740-真三内核回归与修复-豆包.md)）；0.9.166 名义基线 233 用例 / 232 passed / 1 skipped / 24.9 分钟（实为 3×Chromium）；真三内核基线见下方进度首条（当前 v0.9.183 全量：Chromium 146 passed / 1 skipped、Firefox 94 passed / 9 skipped、WebKit 94 passed / 9 skipped，0 失败）；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)，线上以 `/VERSION` 为准）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2026-12-18 15:42 切屏焦点管理（v0.9.183，未发布）**：普通切屏原来没有统一焦点管理，键盘/读屏操作时原屏被隐藏后焦点常落回 `body`，返回主屏也不回到原 App 图标。`ui/00_shell.js` `showScreen` 新增 `lastScreenFocus` 记录与 `focusNewScreen`：切屏优先还原上次该屏焦点，否则聚焦新屏可见标题 `h1/h2/[role=heading]`（动态 `tabindex=-1` + `.screen-focus-target`），无标题聚焦首控件、无控件聚焦屏容器；已有照片/会话/详情恢复钩子因「焦点已在新屏内」自动跳过；`lock-screen` 跳过；`style.css` 新增 `.screen-focus-target` 去可见 outline。新增 `playwright/screen-focus-a11y.spec.js` 4 条（标题聚焦与返回还原图标、核心 8 App 遍历、既有照片钩子不被覆盖、Chromium CDP AX heading level 1 + focused）；既有 a11y 8 spec 回归 29 passed。定向 Chromium 4 passed、Firefox/WebKit 3 passed + 1 skipped，反证 3 failed；eslint/单测/`npm run gate` 12 步 EXIT=0；三内核全量 Chromium 146 passed / 1 skipped、Firefox 94 passed / 9 skipped、WebKit 94 passed / 9 skipped，0 失败（约 41 分钟）。详见 [docs/20261218-1542-切屏焦点管理-豆包.md](docs/20261218-1542-切屏焦点管理-豆包.md)。
 
 **2026-12-18 14:31 里程碑解锁提示播报（v0.9.182，未发布）**：成就/彩蛋/谜题/真相结局/关系阶段/每日任务/连胜/主题/梦魇共 9 处解锁提示原来各自 `document.body.appendChild(div.egg-notif/ach-notif)`——无 `role=status`/`aria-live` 读屏不播报，多条同时触发还全部叠在 `top:80px` 同一位置。改为 `ui/00_shell.js` 的 `showMilestoneNotif()` 统一追加到 `index.html` 常驻 `#milestone-notif-stack`（`role=status`、`aria-live=polite`、`aria-atomic=false`），最多同屏 3 条、按时移除；`style.css` 改纵向 flex（gap 8px、pointer-events:none、`milestoneNotifSlide` 入场）；9 处文案全部显式 `window.t` 模板 + 嵌套译名。新增 `playwright/milestone-notif-a11y.spec.js` 3 条（容器语义/多条不重叠/上限 3 与自动清空；10 种事件英文翻译；Chromium CDP AX `status`+`live=polite`）。定向 Chromium 3 passed、Firefox/WebKit 2 passed + 1 skipped，反证 3 failed；eslint/单测/`npm run gate` 12 步 EXIT=0；三内核全量 0 失败（Chromium 142p/1s、Firefox/WebKit 91p/8s；Firefox s4 既有 nav-lists 偶发竞态单跑复验通过）。详见 [docs/20261218-1431-里程碑解锁提示播报-豆包.md](docs/20261218-1431-里程碑解锁提示播报-豆包.md)。
 
@@ -1061,9 +1063,9 @@ v0.9.10：账号服务「一个畸形请求即崩溃」缺陷修复。v0.9.9：�
 
 ## 下一步待实现
 
-- **P1 无障碍后续**：读屏可访问性树证据已补齐（0.9.177：档案编辑 dialog 名称/modal/焦点与通知横幅 button，三内核 `getByRole` + Chromium CDP）；表单控件可访问名称已补齐（0.9.178：设置页 3 个音量滑块 + 档案编辑 3 个输入框，三内核中英文 `getByRole` + Chromium CDP AX）；运行时逐屏点击控件审计与名称扫描均完成（28 个 App 首层 + 二级屏/弹窗）；锁定相册占位已按钮化（0.9.181：aria-disabled 可聚焦按钮 + 读屏名称「照片未解锁」+ 英文）；里程碑解锁提示已统一持久 aria-live 容器并纵向排列不重叠（0.9.182：成就/彩蛋/谜题/真相结局/关系阶段/任务/连胜/主题/梦魇 9 处 + 英文显式翻译）；20 项白字按钮对比度 + 87 项 `opacity<1` 锁定态仍等用户拍板；普通切屏焦点统一入焦策略待评估；对照度用例固定 sleep 偶发假失败已改 settleScreen（0.9.179）；赠礼弹窗补 modal 语义/焦点圈定/Esc 与中英文名称（0.9.180）；详见 [docs/20261218-1431-下一步待实现-豆包.md](docs/20261218-1431-下一步待实现-豆包.md)。
+- **P1 无障碍后续**：读屏可访问性树证据已补齐（0.9.177：档案编辑 dialog 名称/modal/焦点与通知横幅 button，三内核 `getByRole` + Chromium CDP）；表单控件可访问名称已补齐（0.9.178：设置页 3 个音量滑块 + 档案编辑 3 个输入框，三内核中英文 `getByRole` + Chromium CDP AX）；运行时逐屏点击控件审计与名称扫描均完成（28 个 App 首层 + 二级屏/弹窗）；锁定相册占位已按钮化（0.9.181：aria-disabled 可聚焦按钮 + 读屏名称「照片未解锁」+ 英文）；里程碑解锁提示已统一持久 aria-live 容器并纵向排列不重叠（0.9.182：成就/彩蛋/谜题/真相结局/关系阶段/任务/连胜/主题/梦魇 9 处 + 英文显式翻译）；普通切屏焦点已统一进入新屏标题/首控件、返回还原入口图标（0.9.183：`lastScreenFocus` + `focusNewScreen` + 标题 outline 抑制）；20 项白字按钮对比度 + 87 项 `opacity<1` 锁定态仍等用户拍板；部分聊天/主屏缺语义标题待评估；对照度用例固定 sleep 偶发假失败已改 settleScreen（0.9.179）；赠礼弹窗补 modal 语义/焦点圈定/Esc 与中英文名称（0.9.180）；详见 [docs/20261218-1542-下一步待实现-豆包.md](docs/20261218-1542-下一步待实现-豆包.md)。
 - **P0 层二正式演练（等窗口与授权）**：UTC 18–19（北京 02–03）先 `npm run drill:preflight`，再 `npm run drill:cutover -- --yes`。0.9.158 已在生产机用影子 unit 跑通完整切换（真 systemd/age/传输/sqlite），并修掉「health 轮询因 SDK 抛错而失效」的隐患；**必须用 0.9.158 及以后版本演练**（正常切换回滚、WAL checkpoint、停服后 cp 失败回拉、换库后 health 失败回滚、回滚失败退出 3），但沙箱不覆盖 Instabox 传输、age 真解密与真 systemd 的 `Restart=`/依赖行为；演练后写 `last_drill.txt` 并回填 HANDOFF。
-- **P1 发布 0.9.152–0.9.182**：三十一版均未发布，线上仍 0.9.151；只等用户授权 `bash deploy.sh`（详见 [docs/20261218-1431-下一步待实现-豆包.md](docs/20261218-1431-下一步待实现-豆包.md)）。获授权发版时正常推 main（不要带 `[skip ci]`），上线后六处复核到目标版本。
+- **P1 发布 0.9.152–0.9.183**：三十二版均未发布，线上仍 0.9.151；只等用户授权 `bash deploy.sh`（详见 [docs/20261218-1542-下一步待实现-豆包.md](docs/20261218-1542-下一步待实现-豆包.md)）。获授权发版时正常推 main（不要带 `[skip ci]`），上线后六处复核到目标版本。
 - **P2 容器守护**：重建会清掉 cron/crontab/watchdog，`.profile` 钩子约 18 秒恢复，但纯 `bash -c` 不读；仍缺 boot 级钩子与 `BARK_URL` 告警。
 - **8081 硬编码收尾（0.9.108 完成）**：`tools/`、`scripts/`、`server/` 下已无 8081 字面量；构建入口、7 个只读工具、3 个 shell 脚本、`release-chain`/`release-deploy`/`release-final`、`sw-switch-0958`、`deploy-0957.cjs` 全部统一到 `site.config.json` / `tools/site-origin.mjs`（环境变量仍可覆盖）。`dist/` 的 6 处地址由构建注入，换域名只需改配置后重建。域名切换仍按 [交接文档](docs/HANDOFF.md) 四条硬证据搁置。
 - **0.9.53 上线决策（历史）**：0.9.53 的部署决策早已过时，线上以 `/VERSION` 为准，保留此条仅作历史记录。
@@ -1071,8 +1073,8 @@ v0.9.10：账号服务「一个畸形请求即崩溃」缺陷修复。v0.9.9：�
 - **读档 P95 真机复测**：当前 2.7ms 为 VM 无头环境、清缓存后的 localStorage 解析；建议在低端真机上用同一口径复测，保留 3 轮 ×100 次样本。
 - **候选需求**：图鉴未解锁提示（0.9.55 已上线）、统计 CSV 导出（0.9.56 已上线）——原「尚未排期」记录已过期，暂无可排期的新候选。
 
-👉 详细清单：[docs/20261218-1431-下一步待实现-豆包.md](docs/20261218-1431-下一步待实现-豆包.md)
-👉 上一份清单：[docs/20261218-1331-下一步待实现-豆包.md](docs/20261218-1331-下一步待实现-豆包.md)
+👉 详细清单：[docs/20261218-1542-下一步待实现-豆包.md](docs/20261218-1542-下一步待实现-豆包.md)
+👉 上一份清单：[docs/20261218-1431-下一步待实现-豆包.md](docs/20261218-1431-下一步待实现-豆包.md)
 
 ## 目录结构
 

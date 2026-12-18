@@ -158,14 +158,53 @@
   }
 
   // ===== 屏幕切换 =====
+  // v0.9.183：记录每个屏最后聚焦的可交互元素，返回该屏时优先还原（如从 App 返回主屏 → 原 App 图标）
+  const lastScreenFocus = new Map();
+  // v0.9.183：普通切屏后把焦点移入新屏——已有屏内焦点钩子的场景（照片查看/聊天返回列表等）会被 activeScreen.contains 判定跳过
+  function focusNewScreen(activeScreen){
+    if(!activeScreen || activeScreen.id === 'lock-screen') return;
+    const ae = document.activeElement;
+    if(ae && ae !== document.body && activeScreen.contains(ae)) return;
+    const saved = lastScreenFocus.get(activeScreen.id);
+    if(saved && saved.isConnected && activeScreen.contains(saved) && saved.offsetParent !== null && !saved.disabled){
+      try { saved.focus({ preventScroll: true }); } catch(_) {}
+      if(activeScreen.contains(document.activeElement)) return;
+    }
+    const heading = [...activeScreen.querySelectorAll('h1, h2, [role="heading"]')]
+      .find(el => el.offsetParent !== null && el.textContent.trim().length > 0);
+    if(heading){
+      if(!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
+      heading.classList.add('screen-focus-target');
+      try { heading.focus({ preventScroll: true }); } catch(_) {}
+      if(heading === document.activeElement) return;
+    }
+    const focusable = [...activeScreen.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+      .find(el => !el.disabled && el.offsetParent !== null && el.getAttribute('aria-hidden') !== 'true');
+    if(focusable){
+      try { focusable.focus({ preventScroll: true }); } catch(_) {}
+      return;
+    }
+    // 无标题也无控件的屏：让屏容器自身可被聚焦，读屏焦点仍落到新区域
+    if(!activeScreen.hasAttribute('tabindex')) activeScreen.setAttribute('tabindex', '-1');
+    activeScreen.classList.add('screen-focus-target');
+    try { activeScreen.focus({ preventScroll: true }); } catch(_) {}
+  }
   function showScreen(name){
     // v0.7.3：离开当前屏幕即停播留言，避免声音与进度条残留在后台继续走
     // v0.9.57：life chunk 未加载时没有 stopVmPlayback，首屏 showScreen('lock') 不能因此抛错。
     if(typeof stopVmPlayback === 'function') stopVmPlayback();
     // v0.9.170：记录离开前的屏幕，供照片查看页返回相册时恢复焦点
     const prevScreen = document.querySelector('.screen.active');
+    const targetScreen = screens[name] || null;
+    // v0.9.183：离开前记下本屏当前焦点元素（同一屏重复 showScreen 不覆盖）
+    if(prevScreen && prevScreen !== targetScreen){
+      const prevFocus = document.activeElement;
+      if(prevFocus && prevFocus !== document.body && prevScreen.contains(prevFocus)){
+        lastScreenFocus.set(prevScreen.id, prevFocus);
+      }
+    }
     Object.values(screens).forEach(s=>{ if(s) s.classList.remove('active'); });
-    if(screens[name]) screens[name].classList.add('active');
+    if(targetScreen) targetScreen.classList.add('active');
     if(prevScreen && prevScreen.id === 'photo-view' && name === 'album' && typeof restorePhotoViewFocus === 'function'){
       restorePhotoViewFocus();
     }
@@ -177,6 +216,8 @@
     if(prevScreen && prevScreen.id === 'puzzle-detail-screen' && name === 'puzzles' && typeof restorePuzzleFocus === 'function') restorePuzzleFocus();
     if(prevScreen && prevScreen.id === 'perspective-scene-screen' && name === 'perspective' && typeof restorePerspFocus === 'function') restorePerspFocus();
     if(prevScreen && prevScreen.id === 'date-scene-screen' && name === 'dates' && typeof restoreDateFocus === 'function') restoreDateFocus();
+    // v0.9.183：普通切屏把焦点移入新屏标题（无标题则首控件），返回时优先还给离开前的元素
+    if(prevScreen && prevScreen !== targetScreen) focusNewScreen(targetScreen);
     // v0.9.126：切屏后重排通知横幅，避免它压在应用标题栏上
     if(typeof positionNotifStack === 'function') positionNotifStack();
   }
