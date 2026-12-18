@@ -83,42 +83,56 @@
     modal.className = 'gift-send-modal';
     modal.id = 'gift-send-modal';
     modal.innerHTML = `<div class="gift-send-content">
-      <div class="gift-send-title">${window.t('把「{item}」送给谁？', {item: optTranslate(item.name)})}</div>
+      <div class="gift-send-title" id="gift-send-title">${window.t('把「{item}」送给谁？', {item: optTranslate(item.name)})}</div>
       <div class="gift-send-char">
         ${['shenyan','luci','jiangyu'].map(cid=>{
           const c = STORY.characters[cid];
-          return `<button class="gift-send-char-btn" data-gift-char="${cid}" style="background:${c.bg}" title="${escapeHtml(window.t(c.name))}">${avatarImg(c)}</button>`;
+          // v0.9.180：头像按钮补可访问名称与 aria-pressed（读屏可听出当前选中谁）
+          return `<button type="button" class="gift-send-char-btn" data-gift-char="${cid}" aria-label="${escapeHtml(window.t(c.name))}" aria-pressed="false" style="background:${c.bg}" title="${escapeHtml(window.t(c.name))}">${avatarImg(c)}</button>`;
         }).join('')}
       </div>
-      <div class="gift-pref-hint" id="gift-pref-hint">点击头像查看他对此礼物的喜好</div>
+      <div class="gift-pref-hint" id="gift-pref-hint" aria-live="polite">${escapeHtml(window.t('点击头像查看他对此礼物的喜好'))}</div>
       <div style="display:flex;gap:10px;justify-content:center;margin-top:10px;">
-        <button data-action="cancel-gift" style="padding:8px 20px;background:rgba(255,255,255,0.08);color:var(--ink);border:none;border-radius:10px;font-size:13px;cursor:pointer;">取消</button>
-        <button data-action="confirm-gift" id="gift-confirm-btn" disabled style="padding:8px 20px;background:var(--accent);color:#fff;border:none;border-radius:10px;font-size:13px;cursor:pointer;opacity:0.4;">确认送出</button>
+        <button type="button" data-action="cancel-gift" style="padding:8px 20px;background:rgba(255,255,255,0.08);color:var(--ink);border:none;border-radius:10px;font-size:13px;cursor:pointer;">${escapeHtml(window.t('取消'))}</button>
+        <button type="button" data-action="confirm-gift" id="gift-confirm-btn" disabled style="padding:8px 20px;background:var(--accent);color:#fff;border:none;border-radius:10px;font-size:13px;cursor:pointer;opacity:0.4;">${escapeHtml(window.t('确认送出'))}</button>
       </div>
     </div>`;
     document.body.appendChild(modal);
     // 点击背景关闭
     modal.addEventListener('click', e=>{ if(e.target === modal) closeGiftSendModal(); });
+    /* v0.9.180：赠礼弹窗此前无 dialog 语义、焦点留在背后的「送出」按钮、Tab 可穿到背景、Esc 关不掉。
+     * 复用决策弹窗的模态控制器：role=dialog + aria-modal + aria-labelledby（标题）、背景 inert、
+     * 焦点移入第一个头像按钮、Tab 圈定；关闭时撤销 inert 并把焦点还给打开前的按钮。 */
+    openDecisionModal(modal, 'gift-send-title');
+    modal.addEventListener('keydown', e=>{
+      if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); closeGiftSendModal(); }
+    });
   }
   function selectGiftChar(charId){
     giftSendCharId = charId;
-    document.querySelectorAll('.gift-send-char-btn').forEach(b=>{
-      b.classList.toggle('selected', b.dataset.giftChar === charId);
+    const modal = $('gift-send-modal');
+    const charBtns = modal ? modal.querySelectorAll('.gift-send-char-btn') : document.querySelectorAll('.gift-send-char-btn');
+    charBtns.forEach(b=>{
+      const on = b.dataset.giftChar === charId;
+      b.classList.toggle('selected', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     const prefs = STORY.shop.preferences[charId] || {};
     const mult = prefs[giftSendItemId];
     const hintEl = $('gift-pref-hint');
     const confirmBtn = $('gift-confirm-btn');
+    // v0.9.180：提示文案显式走 window.t（不再只靠 DOM 变更自动翻译），英文切换时读屏名称立即一致
+    const prefPrefix = escapeHtml(window.t('他对此礼物的喜好：'));
     if(!mult){
-      hintEl.innerHTML = '他对此礼物的喜好：<span class="star">一般（×1）</span>';
+      hintEl.innerHTML = `${prefPrefix}<span class="star">${escapeHtml(window.t('一般（×1）'))}</span>`;
     } else if(mult >= 2){
-      hintEl.innerHTML = '他对此礼物的喜好：<span class="star">最爱（×2）⭐⭐</span>';
+      hintEl.innerHTML = `${prefPrefix}<span class="star">${escapeHtml(window.t('最爱（×2）⭐⭐'))}</span>`;
     } else if(mult >= 1.5){
-      hintEl.innerHTML = '他对此礼物的喜好：<span class="star">喜欢（×1.5）⭐</span>';
+      hintEl.innerHTML = `${prefPrefix}<span class="star">${escapeHtml(window.t('喜欢（×1.5）⭐'))}</span>`;
     } else if(mult >= 1){
-      hintEl.innerHTML = '他对此礼物的喜好：<span class="star">一般（×1）</span>';
+      hintEl.innerHTML = `${prefPrefix}<span class="star">${escapeHtml(window.t('一般（×1）'))}</span>`;
     } else {
-      hintEl.innerHTML = '他不太喜欢这类东西（×0.5）';
+      hintEl.innerHTML = escapeHtml(window.t('他不太喜欢这类东西（×0.5）'));
     }
     if(confirmBtn){ confirmBtn.disabled = false; confirmBtn.style.opacity = '1'; }
   }
@@ -133,7 +147,8 @@
   }
   function closeGiftSendModal(){
     const m = $('gift-send-modal');
-    if(m) m.remove();
+    // v0.9.180：必须走 closeDecisionModal 才能撤销背景 inert 并把焦点还给打开前的「送出」按钮
+    if(m) closeDecisionModal(m);
     giftSendItemId = null;
     giftSendCharId = null;
   }
