@@ -107,3 +107,49 @@ test('Chromium 可访问性树：照片查看器为 dialog，名称为照片标�
   const focusedProp = (closeBtnNode.properties || []).find(p => p.name === 'focused');
   expect(focusedProp && focusedProp.value && focusedProp.value.value, 'AX 里关闭按钮不是 focused 状态').toBe(true);
 });
+
+test('未解锁相册占位为可聚焦的禁用语义按钮，读屏名称「照片未解锁」（v0.9.181）', async ({ page }) => {
+  await boot(page);
+  await page.evaluate(() => { window.__neonTest.engine.state.photos = []; renderAlbum(); });
+  await page.locator('#home-screen .home-dock [data-app="album"]').click();
+  await expect(page.locator('#album-app')).toHaveClass(/active/);
+
+  const items = page.locator('#album-grid .album-item');
+  await expect(items).toHaveCount(5);
+  const info = await items.evaluateAll(els => els.map(el => ({
+    tag: el.tagName,
+    type: el.type,
+    locked: el.classList.contains('locked'),
+    ariaDisabled: el.getAttribute('aria-disabled'),
+    label: el.getAttribute('aria-label'),
+  })));
+  expect(info.every(x => x.tag === 'BUTTON' && x.type === 'button' && x.locked && x.ariaDisabled === 'true' && x.label === '照片未解锁')).toBe(true);
+  await expect(page.getByRole('button', { name: '照片未解锁' })).toHaveCount(5);
+
+  // 键盘可聚焦，Enter 仍弹「照片未解锁」提示且不打开大图查看器
+  const first = items.first();
+  await first.focus();
+  expect(await first.evaluate(el => el === document.activeElement)).toBe(true);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#toast')).toBeVisible();
+  await expect(page.locator('#toast')).toHaveText('照片未解锁');
+  await expect(page.locator('#photo-view')).not.toHaveClass(/active/);
+  await expect(page.locator('#album-app')).toHaveClass(/active/);
+
+  // 英文模式与重新绘制后名称同步为 Photo not unlocked
+  await page.evaluate(() => { window.I18N.setLang('en-US'); renderAlbum(); });
+  await expect(page.getByRole('button', { name: 'Photo not unlocked' })).toHaveCount(5);
+
+  // 解锁一张后：已解锁按钮恢复照片标题（img alt），其余 4 个仍是锁定按钮
+  await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    const id = Object.keys(e.story.photos)[0];
+    e.state.photos = [{ id, ...e.story.photos[id], unlocked: true }];
+    renderAlbum();
+  });
+  await expect(page.getByRole('button', { name: 'Photo not unlocked' })).toHaveCount(4);
+  expect(await page.evaluate(() => {
+    const el = document.querySelector('#album-grid .album-item:not(.locked)');
+    return el && el.tagName === 'BUTTON' && !!el.querySelector('img') && !el.hasAttribute('aria-disabled');
+  })).toBe(true);
+});

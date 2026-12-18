@@ -9,15 +9,19 @@
     const allPhotos = Object.keys(STORY.photos);
     allPhotos.forEach(pid=>{
       const unlocked = engine.state.photos.find(p=>p.id===pid);
-      // v0.9.170：已解锁照片用原生按钮，键盘（Enter/Space）与读屏也能进入大图；未解锁仍用 div 占位
-      const item = unlocked ? document.createElement('button') : document.createElement('div');
-      if(unlocked) item.type = 'button';
+      // v0.9.170：已解锁照片用原生按钮，键盘（Enter/Space）与读屏也能进入大图
+      // v0.9.181：未解锁占位也改原生按钮（aria-disabled 但保留点击提示），消掉最后一个「指针手势的可点击 div」
+      const item = document.createElement('button');
+      item.type = 'button';
       item.className = 'album-item' + (unlocked?'':' locked');
       item.dataset.photo = pid;
       if(unlocked){
         const p = STORY.photos[pid];
         item.innerHTML = `<img src="${photoSrc(p.art)}" alt="${tEsc(p.title)}" loading="lazy">`;
       } else {
+        // 不用原生 disabled：原生 disabled 会把按钮移出 Tab 顺序也不触发 click，这里要可聚焦且点击/回车弹「照片未解锁」
+        item.setAttribute('aria-disabled', 'true');
+        item.setAttribute('aria-label', window.t('照片未解锁'));
         item.innerHTML = '?';
       }
       grid.appendChild(item);
