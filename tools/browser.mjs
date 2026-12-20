@@ -17,10 +17,23 @@ const SYSTEM_CHROMIUM_PATHS = [
   '/opt/google/chrome/chrome',
 ];
 
+// v0.9.201：本机（豆包云电脑）浏览器出网必须走 HTTP 代理——直连 *.instabox.tech 一律
+// net::ERR_TIMED_OUT，而同一时刻 curl / node fetch（吃 env 代理）200。Playwright 不会自己读
+// HTTP(S)_PROXY，于是线上冒烟、发布后自检全部假红。这里显式把代理交给浏览器；
+// 设 PW_NO_PROXY=1 可关掉（例如目标就是内网 / 本地静态站且代理会捣乱时）。
+function proxyFromEnv() {
+  if (process.env.PW_NO_PROXY === '1') return null;
+  const server = process.env.HTTPS_PROXY || process.env.https_proxy || process.env.HTTP_PROXY || process.env.http_proxy || process.env.PROXY;
+  if (!server) return null;
+  return { server, bypass: 'localhost,127.0.0.1,::1' };
+}
+
 export async function launchBrowser(options = {}) {
+  const proxy = proxyFromEnv();
   const opts = {
     headless: true,
     args: ['--no-sandbox', '--disable-dev-shm-usage'],
+    ...(proxy ? { proxy } : {}),
     ...options,
   };
   if (process.env.PW_EXECUTABLE_PATH) {
