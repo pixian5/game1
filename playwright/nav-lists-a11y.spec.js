@@ -35,11 +35,17 @@ test('会话列表项为按钮：键盘 Enter 打开，Esc 返回焦点归位，
   await expect(page.locator('#messages-app')).toHaveClass(/active/);
   const conv = page.locator('#conv-list [data-conv="shenyan"]');
   await expect(conv).toBeVisible();
-  const shape = await conv.evaluate(el => ({
-    tag: el.tagName, type: el.type,
-    inList: !!el.closest('#conv-list'),
-    listItemParent: !!(el.parentElement && el.parentElement.getAttribute('role') === 'listitem'),
-  }));
+  // v0.9.186：改成页面内一次原子查询——此前 locator.evaluate 先取句柄再求值，
+  // Firefox 下句柄到求值之间若赶上 renderConvList 重绘，旧节点已脱离 #conv-list，inList 会假失败
+  const shape = await page.evaluate(() => {
+    const el = document.querySelector('#conv-list [data-conv="shenyan"]');
+    if(!el) return null;
+    return {
+      tag: el.tagName, type: el.type,
+      inList: !!el.closest('#conv-list'),
+      listItemParent: !!(el.parentElement && el.parentElement.getAttribute('role') === 'listitem'),
+    };
+  });
   expect(shape).toEqual({ tag: 'BUTTON', type: 'button', inList: true, listItemParent: true });
 
   await conv.focus();
@@ -64,7 +70,10 @@ test('群聊列表项为按钮：键盘 Enter 打开，Esc 返回焦点归位，
   await expect(page.locator('#groups-app')).toHaveClass(/active/);
   const group = page.locator('#group-list [data-group="bad"]');
   await expect(group).toBeVisible();
-  expect(await group.evaluate(el => el.tagName + ':' + el.type)).toBe('BUTTON:button');
+  expect(await page.evaluate(() => {
+    const el = document.querySelector('#group-list [data-group="bad"]');
+    return el ? el.tagName + ':' + el.type : 'missing';
+  })).toBe('BUTTON:button');
   await group.focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('#group-chat-screen')).toHaveClass(/active/);
@@ -83,9 +92,16 @@ test('通讯录项为按钮：键盘 Enter 打开主页，Esc 返回焦点归位
   await expect(page.locator('#contacts-app')).toHaveClass(/active/);
   const contact = page.locator('#contacts-list [data-contact]').first();
   await expect(contact).toBeVisible();
-  expect(await contact.evaluate(el => el.tagName + ':' + el.type)).toBe('BUTTON:button');
-  const contactId = await contact.getAttribute('data-contact');
-  await contact.focus();
+  // v0.9.186：查形状、取 id、聚焦都放在一次页面内原子操作里，避免重绘把句柄换成脱链节点
+  const contactId = await page.evaluate(() => {
+    const el = document.querySelector('#contacts-list [data-contact]');
+    if(!el) return null;
+    const shape = el.tagName + ':' + el.type;
+    el.focus();
+    return shape === 'BUTTON:button' ? el.getAttribute('data-contact') : 'BAD:' + shape;
+  });
+  expect(contactId && contactId.startsWith('BAD:')).toBeFalsy();
+  expect(contactId).toBeTruthy();
   await page.keyboard.press('Enter');
   await expect(page.locator('#char-profile-screen')).toHaveClass(/active/);
   expect(await page.evaluate(() => document.activeElement && document.activeElement.classList.contains('back-btn'))).toBe(true);
