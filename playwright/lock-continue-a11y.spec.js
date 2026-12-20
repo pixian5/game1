@@ -83,4 +83,42 @@ test.describe('锁屏「继续游戏」读档入口', () => {
     expect(focus.isFirst, JSON.stringify(focus)).toBe(true);
     await expect(page.locator('#lock-screen')).not.toHaveClass(/active/);
   });
+
+  // v0.9.192：encounter（遭遇）走的是又一条恢复分支（showEncounter → showScreen('encounter')）。
+  // 探针实测过：界面能恢复、选项也在，但 focusNewScreen 走不到（读档队列会连调同一屏，
+  // showScreen 的 prev===target 不进焦点迁移），最后 activeElement 停在 BODY——读屏用户「什么都没选中」。
+  // 这里钉住两件事：遭遇屏恢复 + 焦点落在第一个遭遇选项上。
+  test('有待回答的遭遇：继续游戏后遭遇屏恢复、焦点在首个选项（v0.9.192）', async ({ page }) => {
+    await page.goto('/');
+    const seeded = await page.evaluate(() => {
+      const e = window.__neonTest.engine;
+      e.scheduleEvent('inv_shenyan_studio_scene');
+      e.save('slot1');
+      return e.getPendingInteractions().map((x) => x.type);
+    });
+    expect(seeded).toContain('encounter');
+
+    await page.reload();
+    await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+    await page.locator('#lock-continue-btn').click();
+    await expect(page.locator('#encounter-screen')).toHaveClass(/active/);
+    const options = page.locator('#encounter-options button');
+    await expect(options).toHaveCount(3);
+
+    const focus = await page.evaluate(() => {
+      const ae = document.activeElement;
+      const screen = document.getElementById('encounter-screen');
+      const first = document.querySelector('#encounter-options button');
+      return {
+        tag: ae ? ae.tagName : null,
+        inScreen: !!screen && screen.contains(ae),
+        isFirst: !!first && first === ae,
+        onBody: ae === document.body,
+      };
+    });
+    expect(focus.onBody, JSON.stringify(focus)).toBe(false);
+    expect(focus.inScreen, JSON.stringify(focus)).toBe(true);
+    expect(focus.isFirst, JSON.stringify(focus)).toBe(true);
+    await expect(page.locator('#lock-screen')).not.toHaveClass(/active/);
+  });
 });

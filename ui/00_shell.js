@@ -219,6 +219,17 @@
     if(prevScreen && prevScreen.id === 'date-scene-screen' && name === 'dates' && typeof restoreDateFocus === 'function') restoreDateFocus();
     // v0.9.183：普通切屏把焦点移入新屏标题（无标题则首控件），返回时优先还给离开前的元素
     if(prevScreen && prevScreen !== targetScreen) focusNewScreen(targetScreen);
+    // v0.9.192：焦点兜底——原焦点元素随旧屏一起被隐藏时，浏览器会把 activeElement 丢回 body；
+    // 同一屏被重复 showScreen（读档恢复队列会连调同一屏）也走不到上面的焦点迁移。
+    // 两种情况都会让读屏用户停在「什么都没选中」，故下一轮事件循环确认焦点仍为空时补一次。
+    if(targetScreen){
+      const ts = targetScreen;
+      setTimeout(()=>{
+        if(!ts.classList.contains('active')) return;
+        if(document.activeElement !== document.body) return;
+        focusNewScreen(ts);
+      }, 0);
+    }
     // v0.9.126：切屏后重排通知横幅，避免它压在应用标题栏上
     if(typeof positionNotifStack === 'function') positionNotifStack();
   }
