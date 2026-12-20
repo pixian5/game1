@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.195**（**已发布**；线上正式站 Instabox `/VERSION` = 0.9.194、`/health.json` commit `c5faa55`、线上 smoke 5/5；预览 gh-pages 亦 0.9.194，accept smoke 6/6；2026-12-21 00:45 一次性清掉 0.9.152–0.9.194 共 43 版积压，详见 [docs/20261221-0045-发布0.9.194清积压-豆包.md](docs/20261221-0045-发布0.9.194清积压-豆包.md)；真三内核基线仍为 v0.9.183 全量：Chromium 146 passed / 1 skipped、Firefox 94 passed / 9 skipped、WebKit 94 passed / 9 skipped，0 失败；⚠️ 历史「三浏览器全量」曾实为 3 组 Chromium（0.9.167 发现），**0.9.168 已补齐 firefox/webkit 的 `browserName`**，本轮发布前再次确认绑定无误；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)，线上以 `/VERSION` 为准）
+- 当前版本：**v0.9.195**（**已发布到线上**：`/health.json` = `{version 0.9.195, commit 413f3c3, built 2026-12-20T17:13:55Z}`，发布链 6/6、online-smoke 5/5；预览 gh-pages 0.9.195（accept 6/6）。本轮顺带修掉「回滚入口校验要求根目录恰好 1 个 bundle，而真实站点有 55 个历史 bundle，导致任何真回滚必被拒」的长期 bug，见 [docs/20261221-0139-回滚入口校验修复并上线0.9.195-豆包.md](docs/20261221-0139-回滚入口校验修复并上线0.9.195-豆包.md)；真三内核基线仍为 v0.9.183 全量（Chromium 146 passed / 1 skipped、Firefox 94 / 9 skipped、WebKit 94 / 9 skipped），发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2026-12-21 01:39 上线 v0.9.195 + 修回滚入口校验（工具改动，dist 未变）**：第一次发布 upload 后 online-smoke 两次 `goto` 均 `ERR_TIMED_OUT`（重试已生效但都超时），判 fail → 自动回滚 → 回滚报 `bundle entry invalid (count=55 entry=bundle.7a4c3dad.js)`。查实：回滚脚本要求「根目录恰好 1 个 `bundle*.js`」，而真实站点有 55 个历史 bundle，**任何真回滚都会被自己拒掉**。改为以 `index.html` 引用的入口为准（`bundle[^"' <>]*\.js` 提取 + 文件存在），保留「无引用且只有 1 个 bundle」的旧包兼容分支。`npm run release:rollback:test` 5 用例（tar-fail / unique-fail / unique-ok / hashed-ok / hashed-mismatch）全过；重跑发布链 **6/6**，`/health.json` = 0.9.195 / `413f3c3`，online-smoke 5/5。详见 [docs/20261221-0139-回滚入口校验修复并上线0.9.195-豆包.md](docs/20261221-0139-回滚入口校验修复并上线0.9.195-豆包.md)。
 
 **2026-12-21 01:04 线上冒烟首页加载加一次重试（v0.9.195）**：0.9.194 发布时 online-smoke 第 1 步 `page.goto` 30s 超时被判 fail，连锁触发自动回滚（事后确认是瞬时抖动：同一时刻 `curl` 也超时、`node fetch` 200）。改为：只对超时错误重试一次（等 3s），HTTP 4xx/5xx 等直接报错；重试前清空上一轮 `page/console/http/request` 噪音（否则重试成功仍记 `fail 1`，第一版实测即如此）。验证：线上实跑 `steps 5/5 / ver 0.9.194 / fail 0`（日志出现一次重试）、坏地址负例仍 `fail 1`。0.9.195 未发布，需先让 gh-pages 到 0.9.195 再走发布链。详见 [docs/20261221-0104-线上冒烟首屏重试-豆包.md](docs/20261221-0104-线上冒烟首屏重试-豆包.md)。
 
