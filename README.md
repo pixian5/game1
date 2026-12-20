@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.194（已发布）**（线上正式站 Instabox `/VERSION` = 0.9.194、`/health.json` commit `c5faa55`、线上 smoke 5/5；预览 gh-pages 亦 0.9.194，accept smoke 6/6；2026-12-21 00:45 一次性清掉 0.9.152–0.9.194 共 43 版积压，详见 [docs/20261221-0045-发布0.9.194清积压-豆包.md](docs/20261221-0045-发布0.9.194清积压-豆包.md)；真三内核基线仍为 v0.9.183 全量：Chromium 146 passed / 1 skipped、Firefox 94 passed / 9 skipped、WebKit 94 passed / 9 skipped，0 失败；⚠️ 历史「三浏览器全量」曾实为 3 组 Chromium（0.9.167 发现），**0.9.168 已补齐 firefox/webkit 的 `browserName`**，本轮发布前再次确认绑定无误；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)，线上以 `/VERSION` 为准）
+- 当前版本：**v0.9.194**（**已发布**；线上正式站 Instabox `/VERSION` = 0.9.194、`/health.json` commit `c5faa55`、线上 smoke 5/5；预览 gh-pages 亦 0.9.194，accept smoke 6/6；2026-12-21 00:45 一次性清掉 0.9.152–0.9.194 共 43 版积压，详见 [docs/20261221-0045-发布0.9.194清积压-豆包.md](docs/20261221-0045-发布0.9.194清积压-豆包.md)；真三内核基线仍为 v0.9.183 全量：Chromium 146 passed / 1 skipped、Firefox 94 passed / 9 skipped、WebKit 94 passed / 9 skipped，0 失败；⚠️ 历史「三浏览器全量」曾实为 3 组 Chromium（0.9.167 发现），**0.9.168 已补齐 firefox/webkit 的 `browserName`**，本轮发布前再次确认绑定无误；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)，线上以 `/VERSION` 为准）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
