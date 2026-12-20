@@ -75,6 +75,8 @@ async function fetchText(url) {
 }
 
 const problems = [];
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 function check(ok, label, detail = '') {
   console.log(`  ${ok ? '✓' : '✗'} ${label}${detail ? ` | ${detail}` : ''}`);
   if (!ok) problems.push(`${label}${detail ? ` | ${detail}` : ''}`);
@@ -117,10 +119,23 @@ async function main() {
   }
 
   // 4) 可选 UI 冒烟
+  // v0.9.199：这个站对部分网络会偶发单个请求 30s 超时（文档也记过），第一次 smoke 红了不代表产物有问题。
+  // 失败后等 3 秒重跑一次，只有两次都红才算失败；日志里明确写“重试”。
   let smokeLine = 'skipped';
   if (smoke) {
-    const run = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'online-smoke.mjs'), '--base', base, '--settle-ms', '2000'], { encoding: 'utf8', timeout: 300000 });
-    const tail = `${run.stdout || ''}${run.stderr || ''}`.trim().split('\n').slice(-3).join(' / ');
+    const runSmoke = () => spawnSync(
+      process.execPath,
+      [path.join(ROOT, 'scripts', 'online-smoke.mjs'), '--base', base, '--settle-ms', '2000'],
+      { encoding: 'utf8', timeout: 300000 }
+    );
+    const tailOf = (run) => `${run.stdout || ''}${run.stderr || ''}`.trim().split('\n').slice(-3).join(' / ');
+    let run = runSmoke();
+    if (run.status !== 0) {
+      console.log('  · smoke 首次失败，3 秒后重试一次（该站偶发单请求 30s 超时）');
+      await delay(3000);
+      run = runSmoke();
+    }
+    const tail = tailOf(run);
     console.log(`  · smoke: ${tail}`);
     smokeLine = run.status === 0 ? 'pass' : 'fail';
     check(run.status === 0, 'UI 冒烟 5/5', tail);
