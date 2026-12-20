@@ -6,11 +6,10 @@ const os = require('os');
 const path = require('path');
 
 /* 账号界面端到端：单独拉起账号服务（临时库），覆盖注册→找回码→上传→恢复→登出→找回→改昵称→注销 */
-// v0.9.197：三个 project 各自在独立 worker 进程里加载本文件，但端口原来写死 4190，
-// 并发跑时后启动的 project 抢不到端口/共用同一个临时库 → 表现为 “Navigation interrupted by
-// another navigation” 或 click 90s 超时。Playwright 给每个 worker 注入 TEST_WORKER_INDEX，
-// 用它错开端口即可；显式设置 NH_E2E_PORT 时仍以环境变量为准。
-const PORT = Number(process.env.NH_E2E_PORT || 4190 + Number(process.env.TEST_WORKER_INDEX || 0));
+// v0.9.198：4190 是 Gecko 的受限端口（ManageSieve），Firefox 对 http://127.0.0.1:4190 根本不发请求——
+// 表现为 page.goto 90s 挂死、服务端日志只有健康探针、没有 GET /；同一端口 Chromium 正常。
+// 实测 4191 / 4199 / 4200 都可用，故基址挪到 4200，并按 worker 序号每 20 个端口一段，避免并发互抢。
+const PORT = Number(process.env.NH_E2E_PORT || 4200 + Number(process.env.TEST_WORKER_INDEX || 0) * 20);
 const BASE = `http://127.0.0.1:${PORT}`;
 const ROOT = path.resolve(__dirname, '..');
 let child = null;

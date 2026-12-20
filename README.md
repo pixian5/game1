@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.197**（本地源码，**未发布**；线上正式站 **0.9.196**，`/health.json` = 0.9.196 / commit `e6a4e94` / built 2026-12-20T18:02:52Z，发布链 6/6、online-smoke 5/5，预览 gh-pages 同步 0.9.196。0.9.197 把 `npm run release:postcheck`（`/VERSION`、`/health.json`、index 引用的 bundle 可取、`?v=` 版本一致）接进发布链**第 6 步**，链变 7 步（rollback 挪到第 7 步），产物版本不符会当场失败并自动回滚，`dist` 未变，详见 [docs/20261221-0300-发布链接入postcheck-豆包.md](docs/20261221-0300-发布链接入postcheck-豆包.md)；真三内核基线仍为 v0.9.183 全量（Chromium 146 passed / 1 skipped、Firefox 94 / 9 skipped、WebKit 94 / 9 skipped）；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.198**（本地源码，**未发布**；线上正式站 **0.9.196**，`/health.json` = 0.9.196 / commit `e6a4e94`，发布链 6/6、online-smoke 5/5。0.9.197 把 `npm run release:postcheck` 接进发布链**第 6 步**（链变 7 步，失败即自动回滚）；0.9.198 修掉账号用例在 Firefox 必挂的真因——**Gecko 把 4190 当受限端口，浏览器不发请求**，端口基址挪到 4200 并按 worker 分段；三内核全量首次全绿：Chromium 见 docs、Firefox 107 passed / 10 skipped、WebKit 107 passed / 10 skipped。详见 [docs/20261221-0527-Gecko封锁4190端口-豆包.md](docs/20261221-0527-Gecko封锁4190端口-豆包.md)、[docs/20261221-0300-发布链接入postcheck-豆包.md](docs/20261221-0300-发布链接入postcheck-豆包.md)；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2026-12-21 05:27 Firefox 账号用例真因：Gecko 封锁 4190（v0.9.198，未发布）**：`account.spec.js` 在 Firefox 套内必红，先后误判为“端口并发冲突”“goto 与 SW 自刷新抢跑”。真因是 **4190 属 Gecko 受限端口（ManageSieve），Firefox 对 127.0.0.1:4190 根本不发包**——服务端只有健康探针、没有 `GET /`，同端口 Chromium 正常，4191/4199/4200 均正常。端口基址挪到 `4200 + workerIndex*20`。验证：account 三内核 3 passed / 24.1s；**Firefox 全量 107 passed / 10 skipped（8.3m）**、**WebKit 全量 107 passed / 10 skipped（9.1m）**，均 0 failed。详见 [docs/20261221-0527-Gecko封锁4190端口-豆包.md](docs/20261221-0527-Gecko封锁4190端口-豆包.md)。
 
 **2026-12-21 03:00 发布链接入 postcheck（v0.9.197，未发布）**：`tools/release-chain.mjs` 由 6 步扩到 7 步——第 5 步 online-smoke 之后、自动回滚之前插入第 6 步 `postcheck 发布后自检`，直接复用 `tools/release-postcheck.mjs --base <目标> --expect <VERSION>`，解析 `POSTCHECK |` 行，`fail != 0` 或 `verdict != pass` 即抛错走自动回滚；回滚步改成第 7 步，`step6Done` 更名 `lastStepDone`。dry-run 时对 gh-pages 预览跑同一套检查。`npx eslint tools/release-chain.mjs` 通过、`test_ci_deploy_summary.mjs` 12 条全过（摘要解析不写死步数）。详见 [docs/20261221-0300-发布链接入postcheck-豆包.md](docs/20261221-0300-发布链接入postcheck-豆包.md)。
 
