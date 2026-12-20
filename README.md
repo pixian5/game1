@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.195**（**已发布到线上**：`/health.json` = `{version 0.9.195, commit 413f3c3, built 2026-12-20T17:13:55Z}`，发布链 6/6、online-smoke 5/5；预览 gh-pages 0.9.195（accept 6/6）。本轮顺带修掉「回滚入口校验要求根目录恰好 1 个 bundle，而真实站点有 55 个历史 bundle，导致任何真回滚必被拒」的长期 bug，见 [docs/20261221-0139-回滚入口校验修复并上线0.9.195-豆包.md](docs/20261221-0139-回滚入口校验修复并上线0.9.195-豆包.md)；真三内核基线仍为 v0.9.183 全量（Chromium 146 passed / 1 skipped、Firefox 94 / 9 skipped、WebKit 94 / 9 skipped），发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.196**（本地源码，**未发布**；线上正式站仍是 **0.9.195**，`/health.json` = 0.9.195 / commit `413f3c3` / built 2026-12-20T17:13:55Z，发布链 6/6、online-smoke 5/5，预览 gh-pages 同步 0.9.195。0.9.196 只新增发布后自检工具 `npm run release:postcheck`（`/VERSION`、`/health.json`、index 引用的 bundle 可取、`?v=` 版本一致、可选 `--smoke`，请求自带 2 次重试），`dist` 未变，详见 [docs/20261221-0147-发布后自检脚本-豆包.md](docs/20261221-0147-发布后自检脚本-豆包.md)；真三内核基线仍为 v0.9.183 全量（Chromium 146 passed / 1 skipped、Firefox 94 / 9 skipped、WebKit 94 / 9 skipped）；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2026-12-21 01:47 发布后自检固化成脚本（v0.9.196，未发布）**：新增 `tools/release-postcheck.mjs` / `npm run release:postcheck`，一次跑完 `/VERSION` 一致、`/health.json` 一致（version + commit + built_at）、`/index.html` 引用的 `bundle*.js` 能 200 取到、index 的 `?v=` 与线上版本一致、可选 `--smoke` 追加 UI 冒烟 5/5；所有请求带 2 次重试（5s 间隔、单次 30s 超时），因为该站对部分网络偶发 30s 无响应。对线上 0.9.195 实跑全 ✓（`ver 0.9.195 / health 0.9.195 / fail 0 / verdict pass`），负例 `--expect 0.9.100` 正确 `fail 2`。详见 [docs/20261221-0147-发布后自检脚本-豆包.md](docs/20261221-0147-发布后自检脚本-豆包.md)。
 
 **2026-12-21 01:39 上线 v0.9.195 + 修回滚入口校验（工具改动，dist 未变）**：第一次发布 upload 后 online-smoke 两次 `goto` 均 `ERR_TIMED_OUT`（重试已生效但都超时），判 fail → 自动回滚 → 回滚报 `bundle entry invalid (count=55 entry=bundle.7a4c3dad.js)`。查实：回滚脚本要求「根目录恰好 1 个 `bundle*.js`」，而真实站点有 55 个历史 bundle，**任何真回滚都会被自己拒掉**。改为以 `index.html` 引用的入口为准（`bundle[^"' <>]*\.js` 提取 + 文件存在），保留「无引用且只有 1 个 bundle」的旧包兼容分支。`npm run release:rollback:test` 5 用例（tar-fail / unique-fail / unique-ok / hashed-ok / hashed-mismatch）全过；重跑发布链 **6/6**，`/health.json` = 0.9.195 / `413f3c3`，online-smoke 5/5。详见 [docs/20261221-0139-回滚入口校验修复并上线0.9.195-豆包.md](docs/20261221-0139-回滚入口校验修复并上线0.9.195-豆包.md)。
 
