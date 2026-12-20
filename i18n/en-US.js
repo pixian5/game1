@@ -234,6 +234,8 @@
     '发表': 'Post',
     '取消': 'Cancel',
     '合上这页': 'Close This Page',
+    '锁屏': 'Lock Screen',
+    '锁屏操作': 'Lock screen actions',
     '向上滑动解锁': 'Swipe up to unlock',
     '商店': 'Store',
     '图鉴': 'Endings',

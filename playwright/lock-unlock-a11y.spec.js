@@ -23,9 +23,15 @@ test('锁屏解锁提示是可聚焦按钮，键盘 Enter 解锁并聚焦首个 
   });
   expect(look).toEqual({ border: '0px', bg: 'rgba(0, 0, 0, 0)', font: true });
 
-  // 英文模式：按钮名称同样可被角色查询到（要在解锁前查——解锁后锁屏隐藏，元素会离开可访问性树）
+  // v0.9.189：锁屏本身是带名字的区域、操作区是带名字的分组——读屏能先说「锁屏」，再按组听两个操作
+  await expect(page.getByRole('region', { name: '锁屏', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('group', { name: '锁屏操作', exact: true })).toHaveCount(1);
+
+  // 英文模式：按钮/区域/分组名称同样可被角色查询到（要在解锁前查——解锁后锁屏隐藏，元素会离开可访问性树）
   await page.evaluate(async () => { await window.I18N.setLang('en-US'); });
   await expect(page.getByRole('button', { name: 'Swipe up to unlock', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('region', { name: 'Lock Screen', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('group', { name: 'Lock screen actions', exact: true })).toHaveCount(1);
   await page.evaluate(async () => { await window.I18N.setLang('zh-CN'); });
   await expect(hint).toHaveText('向上滑动解锁');
 
