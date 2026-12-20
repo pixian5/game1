@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.186**（本地源码；**线上正式站与 Pages 仍 0.9.151，0.9.152–0.9.186 三十五版均未发布**。0.9.151 于 2026-12-13 23:02 六处一致，run 286；⚠️ **历史「三浏览器全量」实为 3 组 Chromium**（`playwright.config.js` 的 firefox/webkit project 未设 `browserName`，0.9.167 轮发现，详见 [docs/20261216-0631-三浏览器回归实为Chromium-豆包.md](docs/20261216-0631-三浏览器回归实为Chromium-豆包.md)；**0.9.168 已补齐 firefox/webkit 的 `browserName` 并重定真三内核基线**，见 [docs/20261216-0740-真三内核回归与修复-豆包.md](docs/20261216-0740-真三内核回归与修复-豆包.md)）；0.9.166 名义基线 233 用例 / 232 passed / 1 skipped / 24.9 分钟（实为 3×Chromium）；真三内核基线见下方进度首条（当前 v0.9.183 全量：Chromium 146 passed / 1 skipped、Firefox 94 passed / 9 skipped、WebKit 94 passed / 9 skipped，0 失败）；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)，线上以 `/VERSION` 为准）
+- 当前版本：**v0.9.187**（本地源码；**线上正式站与 Pages 仍 0.9.151，0.9.152–0.9.187 三十六版均未发布**。0.9.151 于 2026-12-13 23:02 六处一致，run 286；⚠️ **历史「三浏览器全量」实为 3 组 Chromium**（`playwright.config.js` 的 firefox/webkit project 未设 `browserName`，0.9.167 轮发现，详见 [docs/20261216-0631-三浏览器回归实为Chromium-豆包.md](docs/20261216-0631-三浏览器回归实为Chromium-豆包.md)；**0.9.168 已补齐 firefox/webkit 的 `browserName` 并重定真三内核基线**，见 [docs/20261216-0740-真三内核回归与修复-豆包.md](docs/20261216-0740-真三内核回归与修复-豆包.md)）；0.9.166 名义基线 233 用例 / 232 passed / 1 skipped / 24.9 分钟（实为 3×Chromium）；真三内核基线见下方进度首条（当前 v0.9.183 全量：Chromium 146 passed / 1 skipped、Firefox 94 passed / 9 skipped、WebKit 94 passed / 9 skipped，0 失败）；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)，线上以 `/VERSION` 为准）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2026-12-20 16:30 锁屏解锁提示按钮化：键盘用户可进游戏（v0.9.187，未发布）**：解锁原本只有「点 `#lock-screen` 任意位置」和「触屏上滑」两条鼠标/触摸路径，锁屏里唯一可 Tab 聚焦的是「存档管理」，**纯键盘用户没有任何解锁入口**。`index.html` 把 `<div class="lock-hint">向上滑动解锁</div>` 改成 `<button type="button" id="lock-hint">`（点击仍冒泡到 `#lock-screen` 的 `unlock()`），`style.css` 清 UA 外观（透明底、0 边框、继承字体、`cursor:pointer`），视觉仍那行浮动小字；读屏可按「按钮 · 向上滑动解锁」定位，Tab + Enter/Space 即解锁。新增 `playwright/lock-unlock-a11y.spec.js` 1 条：BUTTON/type/中文角色名/computed 样式/英文名/Enter 解锁并聚焦 `messages` 图标。验证：Chromium 1 passed/3.5s、Firefox 1 passed/6.5s、WebKit 1 passed/5.9s（容器重置后补装 `install-deps webkit`）；**反证**回旧 `div` **1 failed**；关联 `smoke`+`screen-focus-a11y`+`home-title-a11y`+`a11y-choices`+本用例 Chromium **26 passed / 1.4m**。踩坑：英文断言必须在解锁前做，解锁后锁屏 `display:none`、元素离开可访问性树，`getByRole` 直接 0 命中。未跑三内核全量、未部署。详见 [docs/20261220-1630-锁屏解锁提示按钮化-豆包.md](docs/20261220-1630-锁屏解锁提示按钮化-豆包.md)。
 
 **2026-12-20 15:27 发版前 dist 构建与 PWA 验收（0.9.186，未发布，未改源码）**：线上仍停 0.9.151、本地积压 35 版，授权即发；最近三轮改动都没验过「构建产物」这一层。`npm run build` EXIT=0（`dist` 4.19MB、sw.js「core + 5 chunk 预缓存」），产物含 1 处 `home-title`、2 处 `aria-level="1"`（0.9.184/0.9.185 改动进包）、`sw.js` 缓存名 `neon-heart-v0.9.186`、bundle `bundle.1d4409e0.js`；`npm run test:public-sw` **1 passed / 7.0s**（`v0.9.186 /bundle.1d4409e0.js controller=true bundle=497021B transfer=0 enRequests=0`）。结论：0.9.186 可发布产物是通的，发版剩余风险在线上链路（Instabox 传输/Pages 断言/备份上传），不在构建。未跑三内核全量、未部署。详见 [docs/20261220-1527-发版前dist构建与PWA验收-豆包.md](docs/20261220-1527-发版前dist构建与PWA验收-豆包.md)。
 
@@ -1075,8 +1077,8 @@ v0.9.10：账号服务「一个畸形请求即崩溃」缺陷修复。v0.9.9：�
 
 ## 下一步待实现
 
-- **P1 无障碍后续**：读屏可访问性树证据已补齐（0.9.177：档案编辑 dialog 名称/modal/焦点与通知横幅 button，三内核 `getByRole` + Chromium CDP）；表单控件可访问名称已补齐（0.9.178：设置页 3 个音量滑块 + 档案编辑 3 个输入框，三内核中英文 `getByRole` + Chromium CDP AX）；运行时逐屏点击控件审计与名称扫描均完成（28 个 App 首层 + 二级屏/弹窗）；锁定相册占位已按钮化（0.9.181：aria-disabled 可聚焦按钮 + 读屏名称「照片未解锁」+ 英文）；里程碑解锁提示已统一持久 aria-live 容器并纵向排列不重叠（0.9.182：成就/彩蛋/谜题/真相结局/关系阶段/任务/连胜/主题/梦魇 9 处 + 英文显式翻译）；普通切屏焦点已统一进入新屏标题/首控件、返回还原入口图标（0.9.183：`lastScreenFocus` + `focusNewScreen` + 标题 outline 抑制）；单聊/群聊标题已补 `role=heading aria-level=1`（0.9.184）；主屏已补 sr-only 标题 `#home-title` 且 `focusNewScreen` 跳过 `.sr-only`（0.9.185，读屏标题类缺口已收口）；20 项白字按钮对比度 + 87 项 `opacity<1` 锁定态仍等用户拍板；对照度用例固定 sleep 偶发假失败已改 settleScreen（0.9.179）；赠礼弹窗补 modal 语义/焦点圈定/Esc 与中英文名称（0.9.180）；详见 [docs/20261220-1128-下一步待实现-豆包.md](docs/20261220-1128-下一步待实现-豆包.md)。
-- **P1 发布 0.9.152–0.9.186**：三十五版均未发布，线上仍 0.9.151；只等用户授权 `bash deploy.sh`（详见 [docs/20261220-1231-下一步待实现-豆包.md](docs/20261220-1231-下一步待实现-豆包.md)）。获授权发版时正常推 main（不要带 `[skip ci]`），上线后六处复核到目标版本。
+- **P1 无障碍后续**：读屏可访问性树证据已补齐（0.9.177：档案编辑 dialog 名称/modal/焦点与通知横幅 button，三内核 `getByRole` + Chromium CDP）；表单控件可访问名称已补齐（0.9.178：设置页 3 个音量滑块 + 档案编辑 3 个输入框，三内核中英文 `getByRole` + Chromium CDP AX）；运行时逐屏点击控件审计与名称扫描均完成（28 个 App 首层 + 二级屏/弹窗）；锁定相册占位已按钮化（0.9.181：aria-disabled 可聚焦按钮 + 读屏名称「照片未解锁」+ 英文）；里程碑解锁提示已统一持久 aria-live 容器并纵向排列不重叠（0.9.182：成就/彩蛋/谜题/真相结局/关系阶段/任务/连胜/主题/梦魇 9 处 + 英文显式翻译）；普通切屏焦点已统一进入新屏标题/首控件、返回还原入口图标（0.9.183：`lastScreenFocus` + `focusNewScreen` + 标题 outline 抑制）；单聊/群聊标题已补 `role=heading aria-level=1`（0.9.184）；主屏已补 sr-only 标题 `#home-title` 且 `focusNewScreen` 跳过 `.sr-only`（0.9.185，读屏标题类缺口已收口）；锁屏解锁提示已按钮化、键盘可解锁（0.9.187）；20 项白字按钮对比度 + 87 项 `opacity<1` 锁定态仍等用户拍板；对照度用例固定 sleep 偶发假失败已改 settleScreen（0.9.179）；赠礼弹窗补 modal 语义/焦点圈定/Esc 与中英文名称（0.9.180）；详见 [docs/20261220-1128-下一步待实现-豆包.md](docs/20261220-1128-下一步待实现-豆包.md)。
+- **P1 发布 0.9.152–0.9.187**：三十六版均未发布，线上仍 0.9.151；只等用户授权 `bash deploy.sh`（详见 [docs/20261220-1231-下一步待实现-豆包.md](docs/20261220-1231-下一步待实现-豆包.md)）。获授权发版时正常推 main（不要带 `[skip ci]`），上线后六处复核到目标版本。
 - **P0 层二正式演练（等窗口与授权）**：UTC 18–19（北京 02–03）先 `npm run drill:preflight`，再 `npm run drill:cutover -- --yes`。0.9.158 已在生产机用影子 unit 跑通完整切换（真 systemd/age/传输/sqlite），并修掉「health 轮询因 SDK 抛错而失效」的隐患；**必须用 0.9.158 及以后版本演练**（正常切换回滚、WAL checkpoint、停服后 cp 失败回拉、换库后 health 失败回滚、回滚失败退出 3），但沙箱不覆盖 Instabox 传输、age 真解密与真 systemd 的 `Restart=`/依赖行为；演练后写 `last_drill.txt` 并回填 HANDOFF。
 - **P2 容器守护**：重建会清掉 cron/crontab/watchdog，`.profile` 钩子约 18 秒恢复，但纯 `bash -c` 不读；仍缺 boot 级钩子与 `BARK_URL` 告警。
 - **8081 硬编码收尾（0.9.108 完成）**：`tools/`、`scripts/`、`server/` 下已无 8081 字面量；构建入口、7 个只读工具、3 个 shell 脚本、`release-chain`/`release-deploy`/`release-final`、`sw-switch-0958`、`deploy-0957.cjs` 全部统一到 `site.config.json` / `tools/site-origin.mjs`（环境变量仍可覆盖）。`dist/` 的 6 处地址由构建注入，换域名只需改配置后重建。域名切换仍按 [交接文档](docs/HANDOFF.md) 四条硬证据搁置。
@@ -1085,7 +1087,7 @@ v0.9.10：账号服务「一个畸形请求即崩溃」缺陷修复。v0.9.9：�
 - **读档 P95 真机复测**：当前 2.7ms 为 VM 无头环境、清缓存后的 localStorage 解析；建议在低端真机上用同一口径复测，保留 3 轮 ×100 次样本。
 - **候选需求**：图鉴未解锁提示（0.9.55 已上线）、统计 CSV 导出（0.9.56 已上线）——原「尚未排期」记录已过期，暂无可排期的新候选。
 
-👉 详细清单：[docs/20261220-1231-下一步待实现-豆包.md](docs/20261220-1231-下一步待实现-豆包.md)
+👉 详细清单：[docs/20261220-1630-下一步待实现-豆包.md](docs/20261220-1630-下一步待实现-豆包.md)（上一份：[docs/20261220-1231-下一步待实现-豆包.md](docs/20261220-1231-下一步待实现-豆包.md)）
 👉 上一份清单：[docs/20261220-1128-下一步待实现-豆包.md](docs/20261220-1128-下一步待实现-豆包.md)
 
 ## 目录结构

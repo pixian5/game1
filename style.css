@@ -171,7 +171,9 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .lock-notif .ln-item .ln-app{font-size:10px;color:var(--accent);text-transform:uppercase;letter-spacing:0.1em;}
 .lock-notif .ln-item .ln-text{font-size:13px;color:var(--ink);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 @keyframes notifIn{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:translateY(0)}}
-.lock-hint{margin-top:40px;font-size:12px;color:var(--ink-mute);animation:bounce 2s ease-in-out infinite;}
+/* v0.9.187：解锁提示是原生按钮，清掉 UA 外观，保持原来那行小字的观感 */
+.lock-hint{margin-top:40px;font-size:12px;color:var(--ink-mute);animation:bounce 2s ease-in-out infinite;
+  background:none;border:0;padding:0;font-family:inherit;cursor:pointer;appearance:none;-webkit-appearance:none;}
 @keyframes bounce{0%,100%{transform:translateY(0);opacity:.6}50%{transform:translateY(-4px);opacity:1}}
 
 /* 主屏 */
