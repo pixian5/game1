@@ -125,7 +125,7 @@
     "整理明天的资料": "Go over tomorrow's notes",
     "务实型": "Pragmatic",
     "靠窗看霓城的夜": "Watch Nicheng's night from the window",
-    "感性型": "Sentimental",
+    "感性型": "Emotional",
     "遇到一个让你心动的人，你会？": "You meet someone who makes your heart skip. What do you do?",
     "主动找机会接近": "Find a way to get closer",
     "直球型": "Direct",

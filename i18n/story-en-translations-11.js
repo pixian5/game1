@@ -113,7 +113,6 @@
     "三心一意": "Three Hearts, One Mind",
     "幽灵消息": "Ghost Message",
     "七天日记": "Seven-Day Diary",
-    "命运之轮": "Wheel of Fortune",
     "霓城收藏家": "The Nicheng Collector",
     "空房间的回音": "Echoes in an Empty Room",
     "熟悉的陌生人": "A Familiar Stranger",

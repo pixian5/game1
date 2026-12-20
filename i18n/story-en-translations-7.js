@@ -25,7 +25,6 @@
     "天色刚暗，店里的红灯亮着。": "Dusk just fell; the red light is on in the shop.",
     "一起去": "Let's go together",
     "（老板把照片推过来。第一张就是你，背对镜头。）": "(The owner slides the prints over. The first one is you, back to the camera.)",
-    "改天吧": "Another day",
     "（他一个人去了。回来时说：照片先放我这儿。）": "(He goes alone. When he returns: \"I'll keep the photos for now.\")",
     "这张我留下了。……不是不给你，是还没想好怎么给。": "I'm keeping this one. ...Not that I won't give it to you — I just haven't figured out how.",
     "好。它们跑不掉。": "Okay. They're not going anywhere.",
