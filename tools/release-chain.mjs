@@ -2,16 +2,17 @@
 /* ===== 一键发布链（release:deploy） =====
  * 默认 dry-run；只有 --go 才连接 Instabox 写线上。
  *
- * 6 步：
+ * 7 步：
  *   1 drift  版本漂移闸门：local/preview 必须等于目标版本；online 不能高于目标
  *   2 gate   本地发布门禁：快照 + precheck + verify + diff
  *   3 accept 候选预览验收：release:accept 对 gh-pages 预览 smoke 6 项
  *   4 upload 上传正式站：远程备份 → staging 上传 → 逐文件 sha256 → 切换 → 重启
  *   5 smoke  正式站 UI 冒烟：scripts/online-smoke.sh 5 步
- *   6 rollback 失败自动回滚（dry-run 只打印计划）
+ *   6 postcheck 发布后自检：/VERSION + /health.json + bundle 可下载 + ?v= 版本（v0.9.197 新增）
+ *   7 rollback 失败自动回滚（dry-run 只打印计划）
  *
  * 用法：
- *   npm run release:deploy                    # dry-run，完整走 6 步
+ *   npm run release:deploy                    # dry-run，完整走 7 步
  *   npm run release:deploy -- --go             # 真发；失败自动回滚
  *   npm run release:deploy -- --base https://... --preview https://...
  *   npm run release:deploy -- --rollback 0.9.62 # 兼容旧入口，只打印回滚计划
@@ -41,7 +42,7 @@ try {
 const DEFAULT_PREVIEW = process.env.PREVIEW_BASE || 'https://pixian5.github.io/game1/';
 const BOX = process.env.INSTABOX_BOX || 'm_agqxoy6u363jxgfufg2onqxbm4';
 const SDK_PATH = process.env.INSTABOX_SDK || '/home/user/instabox-cli/node_modules/@insforge/instabox-sdk';
-const STEP_TOTAL = 6;
+const STEP_TOTAL = 7;
 
 function die(message, code = 2) {
   console.error(`\n✗ RELEASE CHAIN FAIL: ${message}`);
@@ -606,6 +607,19 @@ function smoke(base, options = {}) {
   return { version: match[1], steps: `${match[2]}/${match[3]}`, swSwitch: match[4] };
 }
 
+function postcheck(base) {
+  // v0.9.197：把 tools/release-postcheck.mjs 接进发布链第 6 步——冒烟只证明页面能点，
+  // 这里补一层“产物真的是这一版”的证据：VERSION / health.json 版本与 commit、index 引用的
+  // bundle 能 200 取到且体积正常、index 的 ?v= 等于目标版本。
+  const result = runNode('tools/release-postcheck.mjs', ['--base', base, '--expect', VERSION], { allowFail: true });
+  const line = result.stdout.split('\n').reverse().find(item => item.includes('POSTCHECK |'));
+  const match = line && line.match(/POSTCHECK \| ver (\S+) \| health (\S+) \| smoke \S+ \| fail (\d+) \| verdict (\S+)/);
+  if (result.status !== 0 || !match || match[3] !== '0' || match[4] !== 'pass') {
+    throw new Error(`release-postcheck 未通过（exit ${result.status}）：${line || '输出无 POSTCHECK 行'}`);
+  }
+  return { version: match[1], health: match[2] };
+}
+
 async function main() {
   let options;
   try {
@@ -642,7 +656,7 @@ async function main() {
   let stage = '';
   let remote = null;
   let uploaded = false;
-  let step6Done = false;
+  let lastStepDone = false;
 
   const runStep = async (index, name, fn) => {
     step(index, name);
@@ -678,8 +692,10 @@ async function main() {
       return options.go ? smoke(target) : smoke(target, { allowPaths: ['/api/health'] });
     });
 
-    await runStep(6, 'rollback 失败自动回滚', async () => {
-      step6Done = true;
+    await runStep(6, 'postcheck 发布后自检', async () => postcheck(options.go ? options.base : options.preview));
+
+    await runStep(7, 'rollback 失败自动回滚', async () => {
+      lastStepDone = true;
       if (!options.go) {
         console.log('ROLLBACK DRYRUN | armed y | 真实发布失败时从本次远程备份恢复');
         return;
@@ -694,9 +710,9 @@ async function main() {
     const message = formatReleaseError(error);
     console.error(`\n✗ RELEASE CHAIN ABORT | ${message}`);
     if (options.go && error.exitCode === 3) process.exit(3);
-    if (options.go && !step6Done && (uploaded || backup || remote)) {
+    if (options.go && !lastStepDone && (uploaded || backup || remote)) {
       try {
-        step(6, 'rollback 失败自动回滚');
+        step(7, 'rollback 失败自动回滚');
         await rollbackGo(backup, stage, remote, options.base);
         passed += 1;
         console.log('  ✓ rollback OK');
