@@ -1,0 +1,57 @@
+// v0.9.190：「继续游戏」这条读档入口此前完全没有用例覆盖（全仓 grep 0 命中）。
+// 两个关键行为钉住：
+//   1. 带待处理交互（route_choice）的存档，点「继续游戏」后弹窗必须恢复，且焦点落在第一个选项；
+//   2. 无待处理交互的存档，点「继续游戏」后进主屏，焦点按 0.9.183 的切屏焦点策略落到主屏标题/首控件。
+// 背景：锁屏的解锁有两条路径——点整屏/上滑（unlock）与「继续游戏」（data-action="continue-game"）。
+// 两条路径都必须能恢复待处理弹窗，否则读档进来的玩家会「看不到该回答的问题」。
+const { test, expect } = require('@playwright/test');
+
+test.describe('锁屏「继续游戏」读档入口', () => {
+  test('有待回答的路线选择：继续游戏后弹窗恢复、焦点在首选项（v0.9.190）', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(() => {
+      const e = window.__neonTest.engine;
+      const routeId = Object.entries(e.story.events).find(([, evt]) => evt.type === 'route_choice')[0];
+      e.scheduleEvent(routeId);
+      e.save('slot1');
+    });
+    await page.reload();
+    await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+    const btn = page.locator('#lock-continue-btn');
+    await expect(btn).toBeVisible();
+    await btn.click();
+    await expect(page.locator('#route-choice-modal')).toBeVisible();
+    const focus = await page.evaluate(() => {
+      const ae = document.activeElement;
+      const modal = document.getElementById('route-choice-modal');
+      return { inModal: !!modal && modal.contains(ae), tag: ae && ae.tagName, isFirst: !!(modal && modal.querySelector('[data-route]') === ae) };
+    });
+    expect(focus.inModal, JSON.stringify(focus)).toBe(true);
+    expect(focus.isFirst, JSON.stringify(focus)).toBe(true);
+    // 读档后锁屏必须已经让位，不能盖在弹窗底下仍处于 active
+    await expect(page.locator('#lock-screen')).not.toHaveClass(/active/);
+  });
+
+  test('无待处理交互：继续游戏后进主屏、焦点离开锁屏（v0.9.190）', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(() => {
+      const e = window.__neonTest.engine;
+      e.advanceTime(40);
+      e.save('slot1');
+    });
+    await page.reload();
+    await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+    const btn = page.locator('#lock-continue-btn');
+    await expect(btn).toBeVisible();
+    await btn.click();
+    await expect(page.locator('#home-screen')).toHaveClass(/active/);
+    await expect(page.locator('#lock-screen')).not.toHaveClass(/active/);
+    const focus = await page.evaluate(() => {
+      const ae = document.activeElement;
+      const lock = document.getElementById('lock-screen');
+      return { inLock: !!lock && lock.contains(ae), tag: ae && ae.tagName, id: ae && ae.id };
+    });
+    // 焦点不能留在已经隐藏的锁屏按钮上（否则读屏会「念一个看不见的控件」）
+    expect(focus.inLock, JSON.stringify(focus)).toBe(false);
+  });
+});
