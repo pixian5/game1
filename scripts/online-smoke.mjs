@@ -228,17 +228,19 @@ async function main() {
       // v0.9.195：线上偶发「首包 30s 都没返回」——0.9.194 发布时就是这里超时被判 fail，
       // 连锁触发自动回滚（同一时刻 curl 也 30s 无响应，而 node fetch 200，属瞬时网络抖动）。
       // 首次 goto 超时就再试一次，重试仍然失败才算真失败；只对超时重试，HTTP 4xx/5xx 直接报错。
+      // v0.9.200：上传后服务重启窗口常超过 30s，重试若只等 3s 会直接撞在重启中途——
+      // 首次 goto 超时后等 8s 再试，且两次都放宽到 45s，给重启 + 冷缓存留余量。
       let response = null;
       try {
-        response = await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        response = await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 45000 });
       } catch (error) {
         if (!/Timeout|timed out/i.test(String(error && error.message))) throw error;
-        console.log(`  ! 首页首次加载超时，重试一次：${error.message}`);
+        console.log(`  ! 首页首次加载超时，等 8s 重试一次：${error.message}`);
         // 被放弃的那次尝试留下的 requestfailed/console 噪音要清掉，否则重试成功也会因为
         // 上一轮的 ERR_TIMED_OUT 记成 fail（0.9.194 发布时正是这样把整链拖进回滚）。
         for (const kind of ['page', 'console', 'http', 'request']) errors[kind].length = 0;
-        await page.waitForTimeout(3000);
-        response = await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        await page.waitForTimeout(8000);
+        response = await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 45000 });
       }
       if (!response || !response.ok()) throw new Error(`首页 HTTP ${response ? response.status() : 'no response'}`);
       await waitForLock(page);
@@ -274,7 +276,7 @@ async function main() {
     });
 
     await step(4, '刷新后读档', async () => {
-      await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
+      await page.reload({ waitUntil: 'domcontentloaded', timeout: 45000 });
       await waitForLock(page);
       await waitForServiceWorker(page);
       afterVersion = await readVersion(page);
