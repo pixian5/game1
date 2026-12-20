@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.194**（**已发布**；线上正式站 Instabox `/VERSION` = 0.9.194、`/health.json` commit `c5faa55`、线上 smoke 5/5；预览 gh-pages 亦 0.9.194，accept smoke 6/6；2026-12-21 00:45 一次性清掉 0.9.152–0.9.194 共 43 版积压，详见 [docs/20261221-0045-发布0.9.194清积压-豆包.md](docs/20261221-0045-发布0.9.194清积压-豆包.md)；真三内核基线仍为 v0.9.183 全量：Chromium 146 passed / 1 skipped、Firefox 94 passed / 9 skipped、WebKit 94 passed / 9 skipped，0 失败；⚠️ 历史「三浏览器全量」曾实为 3 组 Chromium（0.9.167 发现），**0.9.168 已补齐 firefox/webkit 的 `browserName`**，本轮发布前再次确认绑定无误；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)，线上以 `/VERSION` 为准）
+- 当前版本：**v0.9.195**（**已发布**；线上正式站 Instabox `/VERSION` = 0.9.194、`/health.json` commit `c5faa55`、线上 smoke 5/5；预览 gh-pages 亦 0.9.194，accept smoke 6/6；2026-12-21 00:45 一次性清掉 0.9.152–0.9.194 共 43 版积压，详见 [docs/20261221-0045-发布0.9.194清积压-豆包.md](docs/20261221-0045-发布0.9.194清积压-豆包.md)；真三内核基线仍为 v0.9.183 全量：Chromium 146 passed / 1 skipped、Firefox 94 passed / 9 skipped、WebKit 94 passed / 9 skipped，0 失败；⚠️ 历史「三浏览器全量」曾实为 3 组 Chromium（0.9.167 发现），**0.9.168 已补齐 firefox/webkit 的 `browserName`**，本轮发布前再次确认绑定无误；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)，线上以 `/VERSION` 为准）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2026-12-21 01:04 线上冒烟首页加载加一次重试（v0.9.195）**：0.9.194 发布时 online-smoke 第 1 步 `page.goto` 30s 超时被判 fail，连锁触发自动回滚（事后确认是瞬时抖动：同一时刻 `curl` 也超时、`node fetch` 200）。改为：只对超时错误重试一次（等 3s），HTTP 4xx/5xx 等直接报错；重试前清空上一轮 `page/console/http/request` 噪音（否则重试成功仍记 `fail 1`，第一版实测即如此）。验证：线上实跑 `steps 5/5 / ver 0.9.194 / fail 0`（日志出现一次重试）、坏地址负例仍 `fail 1`。0.9.195 未发布，需先让 gh-pages 到 0.9.195 再走发布链。详见 [docs/20261221-0104-线上冒烟首屏重试-豆包.md](docs/20261221-0104-线上冒烟首屏重试-豆包.md)。
 
 **2026-12-21 00:45 正式发布 v0.9.194，43 版积压清零**：按主会话授权直接发版。前置三项——① `playwright.config.js` 确认 firefox/webkit 均显式 `browserName`；② 回滚干跑 `release:rollback --env prod --target 0.9.151` 选中 `site-backup-before-v0.9.194-20261221003548.tgz`（290 entries、单 bundle 入口合法）；③ 预览必须先到目标版本，空提交 `c5faa55` 触发 GitHub Actions 把 gh-pages 发到 0.9.194。随后 `npm run release:deploy -- --go`：drift 放行、gate 全过、accept smoke 6/6、upload 77 文件 + server → 切换重启；**第 5 步 online-smoke 因 page.goto 30s 超时误判 fail 并触发自动回滚，回滚又因选中残缺备份（12,422,652 B、55 个 bundle 入口歧义）被自身闸门拒掉**；复核线上内容完好：`/VERSION` 0.9.194、health commit `c5faa55`、index 引用 `bundle.36105924.js`（200 / 497,216 B）、smoke 重跑 5/5。结论：线上已是 0.9.194，回滚到 0.9.151 仍可用（干跑选中合法包）。待办：给 online-smoke 加 1 次重试、处理残缺备份 003843。详见 [docs/20261221-0045-发布0.9.194清积压-豆包.md](docs/20261221-0045-发布0.9.194清积压-豆包.md)。
 

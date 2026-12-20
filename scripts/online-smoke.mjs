@@ -225,7 +225,21 @@ async function main() {
 
   try {
     await step(1, '首页加载', async () => {
-      const response = await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      // v0.9.195：线上偶发「首包 30s 都没返回」——0.9.194 发布时就是这里超时被判 fail，
+      // 连锁触发自动回滚（同一时刻 curl 也 30s 无响应，而 node fetch 200，属瞬时网络抖动）。
+      // 首次 goto 超时就再试一次，重试仍然失败才算真失败；只对超时重试，HTTP 4xx/5xx 直接报错。
+      let response = null;
+      try {
+        response = await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      } catch (error) {
+        if (!/Timeout|timed out/i.test(String(error && error.message))) throw error;
+        console.log(`  ! 首页首次加载超时，重试一次：${error.message}`);
+        // 被放弃的那次尝试留下的 requestfailed/console 噪音要清掉，否则重试成功也会因为
+        // 上一轮的 ERR_TIMED_OUT 记成 fail（0.9.194 发布时正是这样把整链拖进回滚）。
+        for (const kind of ['page', 'console', 'http', 'request']) errors[kind].length = 0;
+        await page.waitForTimeout(3000);
+        response = await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      }
       if (!response || !response.ok()) throw new Error(`首页 HTTP ${response ? response.status() : 'no response'}`);
       await waitForLock(page);
       beforeVersion = await readVersion(page);
