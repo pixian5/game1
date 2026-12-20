@@ -170,8 +170,9 @@
       try { saved.focus({ preventScroll: true }); } catch(_) {}
       if(activeScreen.contains(document.activeElement)) return;
     }
+    // v0.9.185：跳过 sr-only（仅读屏可见）的标题——它给读屏用，不该抢走可见首控件的焦点
     const heading = [...activeScreen.querySelectorAll('h1, h2, [role="heading"]')]
-      .find(el => el.offsetParent !== null && el.textContent.trim().length > 0);
+      .find(el => el.offsetParent !== null && !el.closest('.sr-only') && el.textContent.trim().length > 0);
     if(heading){
       if(!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
       heading.classList.add('screen-focus-target');

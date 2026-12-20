@@ -262,6 +262,7 @@
     '梦魇录': 'Dream Log',
     '每日约会': 'Daily Dates',
     '消息': 'Messages',
+    '主屏幕': 'Home',
     '深度': 'Affection',
     '电话': 'Phone',
     '男主视角': 'His Perspective',
