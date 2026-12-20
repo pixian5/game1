@@ -185,6 +185,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
+**2026-12-20 15:27 发版前 dist 构建与 PWA 验收（0.9.186，未发布，未改源码）**：线上仍停 0.9.151、本地积压 35 版，授权即发；最近三轮改动都没验过「构建产物」这一层。`npm run build` EXIT=0（`dist` 4.19MB、sw.js「core + 5 chunk 预缓存」），产物含 1 处 `home-title`、2 处 `aria-level="1"`（0.9.184/0.9.185 改动进包）、`sw.js` 缓存名 `neon-heart-v0.9.186`、bundle `bundle.1d4409e0.js`；`npm run test:public-sw` **1 passed / 7.0s**（`v0.9.186 /bundle.1d4409e0.js controller=true bundle=497021B transfer=0 enRequests=0`）。结论：0.9.186 可发布产物是通的，发版剩余风险在线上链路（Instabox 传输/Pages 断言/备份上传），不在构建。未跑三内核全量、未部署。详见 [docs/20261220-1527-发版前dist构建与PWA验收-豆包.md](docs/20261220-1527-发版前dist构建与PWA验收-豆包.md)。
+
 **2026-12-20 14:28 英文残留与聊天链路复核（0.9.186，未发布，未改源码）**：0.9.184 改单聊/群聊标题 DOM、0.9.185 加 `data-i18n="主屏幕"` 并往两个译包各加一条，本轮用两把既定尺子复核：① `node tools/i18n-leak-scan.mjs --selftest`（退出码 0）——**32 个应用 0 残留、0 汉字**，字典有译文未用上 0 种、缺译文 0 种，对照自检通过（故意放的两条中文都被抓到）；② Chromium `messages-header` + `choice-queue` + `smoke` **21 passed / 58.3s**（含英文静态文本英文化与角色名拼音）。结论：标题与译包改动未引入中文残留、未破坏聊天头部与选项链路。未跑三内核全量、未部署。详见 [docs/20261220-1428-英文残留与聊天链路复核-豆包.md](docs/20261220-1428-英文残留与聊天链路复核-豆包.md)。
 
 **2026-12-20 13:32 无障碍全量复核（0.9.186，未发布，未改源码）**：0.9.184–0.9.186 三轮都碰了标题语义与焦点策略，本轮把全部 13 个 `*a11y*.spec.js` 在 Chromium 对齐跑一遍：上轮已绿的 5 个（`a11y-choices`、`screen-focus`、`chat-heading`、`home-title`、`nav-lists`）+ 本轮补跑 8 个（`card-controls`、`decision-modal`、`form-inputs`、`gift-send`、`profile-notif`、`voicemail-drawer`、`milestone-notif`、`photo-viewer`）→ **29 passed / 2.5m，0 失败**；焦点最相关的 3 个（`decision-modal` + `profile-notif` + `gift-send`）Firefox/WebKit **各 10 passed + 3 skipped / 1.1m**。结论：撤销/归还焦点、Tab 圈定、通知焦点转交、照片进出、语音抽屉、里程碑播报全部未受三轮改动影响。未跑三内核全量、未部署。详见 [docs/20261220-1332-无障碍全量复核-豆包.md](docs/20261220-1332-无障碍全量复核-豆包.md)。
