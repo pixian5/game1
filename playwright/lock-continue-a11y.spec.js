@@ -54,4 +54,33 @@ test.describe('锁屏「继续游戏」读档入口', () => {
     // 焦点不能留在已经隐藏的锁屏按钮上（否则读屏会「念一个看不见的控件」）
     expect(focus.inLock, JSON.stringify(focus)).toBe(false);
   });
+
+  test('有待回答的旁白抉择：继续游戏后弹窗恢复、焦点在首选项（v0.9.191）', async ({ page }) => {
+    await page.goto('/');
+    const seeded = await page.evaluate(() => {
+      const e = window.__neonTest.engine;
+      e.state.pendingInteractions.push({
+        id: 'narrator:probe',
+        type: 'narrator_choice',
+        choice: { prompt: '继续游戏后该看到什么？', options: [{ text: '旁白弹窗' }, { text: '什么都没有' }] },
+      });
+      window.InteractionQueue.syncLegacy(e.state);
+      e.save('slot1');
+      return e.state.pendingInteraction && e.state.pendingInteraction.type;
+    });
+    expect(seeded).toBe('narrator_choice');
+
+    await page.reload();
+    await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+    await page.locator('#lock-continue-btn').click();
+    await expect(page.locator('#narrator-choice-modal')).toBeVisible();
+    const focus = await page.evaluate(() => {
+      const ae = document.activeElement;
+      const modal = document.getElementById('narrator-choice-modal');
+      return { inModal: !!modal && modal.contains(ae), isFirst: !!(modal && modal.querySelector('[data-narrator-choice]') === ae) };
+    });
+    expect(focus.inModal, JSON.stringify(focus)).toBe(true);
+    expect(focus.isFirst, JSON.stringify(focus)).toBe(true);
+    await expect(page.locator('#lock-screen')).not.toHaveClass(/active/);
+  });
 });
