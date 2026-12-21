@@ -1195,6 +1195,10 @@ v0.9.10：账号服务「一个畸形请求即崩溃」缺陷修复。v0.9.9：�
 👉 [经验/README.md](经验/README.md) —
 架构约定 / 剧情内容 / 双语 i18n / 存档安全 / 测试验证 / 部署运维 / 容器沙箱 / 协作流程 / 监控运维速查
 
+**2026-12-21 07:40 三内核全量基线刷新到 0.9.201（未改源码）**：发布后唯一过期证据补上——`npm run test:browser`（排除账号链路，本地 4187）**371 passed / 0 failed / 21 skipped / 32.0 分钟，退出码 0**（chromium 159 / firefox 106 / webkit 106）。上一基线还是 0.9.183，中间 18 个版本动过 `style.css`、`ui/04_engine_events.js`、`ui/10_voicemail_groups.js`、`index.html`、`scripts/online-smoke.mjs`、`tools/browser.mjs`、`tools/release-chain.mjs`。21 条 skip 仍是 `public-sw.spec.js`（4187 无哈希 bundle）与 CDP 可访问性树用例在 firefox/webkit 按设计跳过。新基线 **0.9.201**；版本不变、线上不动。详见 [三内核全量基线0.9.201](docs/20261221-0740-三内核全量基线0.9.201-豆包.md)。
+
+**2026-12-21 07:45 三内核全量基线刷新到 0.9.201（371 passed / 0 failed / 32.0 分钟）**：见注释。
+
 **2026-12-21 07:20 浏览器必须走代理（v0.9.201，已发布）**：`tools/browser.mjs` 之前不传 proxy，Playwright 又不读 `HTTP(S)_PROXY`，于是“浏览器访问线上站”全部 `net::ERR_TIMED_OUT`，被误判成 Instabox 边缘抖动。同进程 A/B：直连超时 vs `proxy:{server:HTTPS_PROXY}` → 200/48298B。修后线上冒烟 `ver 0.9.200 | steps 5/5 | fail 0`。详见 [docs/20261221-0720-浏览器代理出网修复-豆包.md](docs/20261221-0720-浏览器代理出网修复-豆包.md)。
 
 **2026-12-21 06:40 冒烟首屏超时 45s / 重试 8s（v0.9.200，未发布）**：首屏两次 goto 均 45s、失败等 8s 再试，刷新读档 reload 同步放宽，避免上传后服务重启窗口（常 >30s）把冒烟自己判红。本地 4187 实跑 `steps 5/5 / fail 0`。线上未发——**本机浏览器访问 `*.instabox.tech` 全部 `net::ERR_TIMED_OUT`，同刻 curl / node fetch 200（1.6s）**，属出网环境问题，等恢复后走七步链补发。
