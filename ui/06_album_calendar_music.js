@@ -149,6 +149,11 @@
   }
   function renderMusic(){
     const playlist = $('music-playlist');
+    // v0.9.213：列表会整体重建，先把「键盘焦点在哪首」记下来，重建后还给它——
+    // 否则 Enter 点播后重建 DOM，焦点掉回 body，键盘/读屏用户丢失当前位置（v0.9.173 用例会红）。
+    const active = document.activeElement;
+    const focusTrack = (active && active.dataset && active.classList && active.classList.contains('music-item'))
+      ? active.dataset.music : null;
     playlist.innerHTML = '';
     refreshSoundSettings();
     const unlocked = engine.state.music.unlocked;
@@ -189,6 +194,11 @@
     const prevBtn = $('mc-prev'), nextBtn = $('mc-next');
     if(prevBtn) prevBtn.setAttribute('aria-label', window.t('上一首'));
     if(nextBtn) nextBtn.setAttribute('aria-label', window.t('下一首'));
+    // 把焦点还给同一首歌的新节点（只有焦点原本就在列表里才还，避免打开 App 时抢焦点）
+    if(focusTrack){
+      const again = playlist.querySelector(`.music-item[data-music="${focusTrack}"]`);
+      if(again && document.activeElement !== again){ try { again.focus(); } catch(_) {} }
+    }
   }
 
   /* ===== 音乐 App 播放控制（v0.9.213）=====
