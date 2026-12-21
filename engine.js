@@ -459,6 +459,14 @@ class PhoneEngine {
     }
   }
   advanceTime(minutes){
+    // v0.9.203：结局之后不再推进时间。
+    // 旧实现的注释一直写着「ended=true → 不能推进」，但 advanceTime 没有任何 ended 闸门：
+    // 结局后仍能出行/睡觉，小时与天数无限涨，而所有事件调度又被 `if(this.state.ended) return` 拦住，
+    // 玩家看到的是「时间在走、什么都不会发生」的死界面。
+    // 实测证据（tools/full_play.mjs 20 分钟）：shenyan_hidden 在 day13 结算，之后一路涨到 day28，
+    // 消息数从 day13 起冻在 165。
+    // 第 14/15 天尾声走 afterEnding 状态，那条链需要照常推进，所以放行。
+    if(this.state.ended && !this.state.afterEnding) return false;
     this._flushPendingEventDispatches();
     const startHour = Math.floor(this.state.minute / 60);
     const startDay = this.state.day;
@@ -477,9 +485,12 @@ class PhoneEngine {
       // 但为防止漏触发中间小时事件，额外枚举
       this._checkTimeEventsForRange(startDay, startHour, this.state.day, endHour);
     }
+    return true;
   }
   // 跳到次日某个时间
   advanceToNextDay(hour=9){
+    // v0.9.203：同 advanceTime，结局后（且不在第 14/15 天尾声）不再跳日。
+    if(this.state.ended && !this.state.afterEnding) return false;
     this._flushPendingEventDispatches();
     const prevDay = this.state.day;
     const prevHour = Math.floor(this.state.minute / 60);

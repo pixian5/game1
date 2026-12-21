@@ -51,6 +51,12 @@
     });
   }
   function goToLocation(locId){
+    // v0.9.203：结局之后不再出行。旧实现里结局屏退回主屏后还能点「出发」，
+    // 时间与天数照样涨（实测 day13→day28），但一条事件都不会再发生，玩家会以为游戏还能继续。
+    if(engine.state && engine.state.ended && !engine.state.afterEnding){
+      toast(t('故事已经走到结局了——去「结局图鉴」看看你走出的路，想换一条就重开一局'));
+      return;
+    }
     if(locId === engine.state.currentLocation){
       // 已在当前地点，仍尝试触发偶遇
       const ok = engine.tryEncounter(locId);

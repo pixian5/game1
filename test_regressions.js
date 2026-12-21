@@ -1011,6 +1011,32 @@ test('v0.6.7: 地点按 unlock 条件渐进解锁（day/event 门禁）', ()=>{
   assert.notEqual(e3.state.currentLocation, 'rooftop');
 });
 
+// v0.9.203：结局之后不许再推进时间（旧实现 advanceTime/advanceToNextDay 都没有 ended 闸门，
+// 实测结局后从 day13 一路涨到 day28，期间零事件）
+test('v0.9.203: 结局后时间与天数不再推进，第14/15天尾声仍可推进', ()=>{
+  const e = engine();
+  e.newGame();
+  e.state.day = 13;
+  e.state.minute = 10 * 60;
+  e.state.ended = true;
+  e.state.lastEndingId = 'shenyan_hidden';
+  assert.equal(e.advanceTime(30), false, '结局后 advanceTime 必须拒绝');
+  assert.equal(e.state.day, 13, '结局后天数不变');
+  assert.equal(e.state.minute, 10 * 60, '结局后分钟不变');
+  assert.equal(e.advanceToNextDay(9), false, '结局后 advanceToNextDay 必须拒绝');
+  assert.equal(e.state.day, 13, '结局后跳日被拒');
+  // 尾声（afterEnding）链要能照常推进
+  e.state.afterEnding = true;
+  assert.equal(e.advanceTime(30), true, '第14天尾声仍可推进时间');
+  assert.equal(e.state.minute, 10 * 60 + 30, '尾声推进了 30 分钟');
+  // 未结局时行为一字未改
+  const e2 = engine();
+  e2.newGame();
+  const before = e2.state.minute;
+  assert.equal(e2.advanceTime(30), true, '正常游玩照常推进');
+  assert.equal(e2.state.minute, before + 30, '正常游玩推进 30 分钟');
+});
+
 
 // ===== v0.7.1：三条线二周目变体均衡 =====
 

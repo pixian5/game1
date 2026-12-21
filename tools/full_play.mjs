@@ -10,7 +10,11 @@ import fs from 'node:fs';
 import { launchBrowser } from './browser.mjs';
 
 const BASE = process.env.TEST_BASE || 'http://127.0.0.1:4187';
-const TIMEOUT_MIN = Number(process.argv[2] || 15);
+// v0.9.203：--until-ending 表示“跑到结局为止”，此时只用 --minutes 作为硬上限（默认 45）；
+// 原先只认第一个位置参数，且卡住时只打印“空窗期”，看不出到底卡在哪一屏/哪个弹窗。
+const argUntilEnding = process.argv.includes('--until-ending');
+const argMinutes = (process.argv.find(a => /^--minutes=\d+$/.test(a)) || '').split('=')[1];
+const TIMEOUT_MIN = Number(argMinutes || process.argv[2] || (argUntilEnding ? 45 : 15));
 const browser = await launchBrowser({ headless: true });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
 const errs = [];
@@ -67,6 +71,18 @@ const goToMessages = () => page.evaluate(() => {
   try { openApp('messages'); } catch(_) {}
   const conv = document.querySelector('#conv-list .conv-item');
   if (conv) conv.click();
+});
+
+
+// v0.9.203：把「有未读」的会话都点开看一眼。
+// 旧实现只在序章打开过一次第一个会话，之后所有新消息都躺在其它的会话里，
+// 带选项的主线/终局选择因此永远没被点到：实测 20 分钟跑到 day22、消息数从 day13 起卡在 165 不动。
+const openUnreadChats = () => page.evaluate(() => {
+  try { openApp('messages'); } catch(_) {}
+  const items = [...document.querySelectorAll('#conv-list .conv-item')];
+  const unread = items.filter(el => el.classList.contains('unread') || el.querySelector('.conv-unread'));
+  unread.forEach(el => el.click());
+  return { total: items.length, unread: unread.length };
 });
 
 // ===== 开始 =====
@@ -134,6 +150,17 @@ while ((Date.now() - t0) < TIMEOUT_MIN * 60 * 1000) {
     continue;
   }
 
+  // 3.5 打开所有有未读的会话（v0.9.203）：新消息不会自动出现在当前屏上，
+  // 只盯当前屏会漏掉主线/终局那个带选项的消息，表现为“天数一直涨、没有任何事件”。
+  const un = await openUnreadChats();
+  if (un.unread > 0) {
+    note(`[${cycle}] 💬 未读会话 ${un.unread}/${un.total}`);
+    await page.waitForTimeout(500);
+    const c2 = await clickAllChoices();
+    if (c2 > 0) { totalChoices += c2; note(`[${cycle}] ✓ ${c2} 个选择（未读会话）`); }
+    continue;
+  }
+
   // 4. 出行推进时间（连续 3 次出行 = 1.5 小时）
   for (let t = 0; t < 3; t++) {
     await travel();
@@ -171,7 +198,15 @@ while ((Date.now() - t0) < TIMEOUT_MIN * 60 * 1000) {
 
   if (stallRounds >= 5) {
     // 空窗期：连续出行 10 次快速推进半天
-    note(`[${cycle}] ⏰ 空窗期（${stallRounds} 轮无新事件），快速推进...`);
+    // v0.9.203：先把“卡在哪”打出来，再推进——盲等超时等于什么都不知道
+    const where = await page.evaluate(() => {
+      const e = window.__neonTest?.engine;
+      const scr = document.querySelector('.screen.active')?.id || '(none)';
+      const modal = [...document.querySelectorAll('#narrator-choice-modal,#route-choice-modal,#call-script')].find(m => m && m.offsetParent);
+      const opts = [...document.querySelectorAll('.chat-opt')].filter(b => b.offsetParent).length;
+      return { scr, modal: modal ? modal.id : '', opts, day: e ? e.state.day : 0, min: e ? e.state.minute : 0 };
+    });
+    note(`[${cycle}] ⏰ 空窗期（${stallRounds} 轮无新事件）卡点：屏=${where.scr} 弹窗=${where.modal || '无'} 可见选项=${where.opts} day${where.day} ${String(Math.floor(where.min / 60)).padStart(2, '0')}:${String(where.min % 60).padStart(2, '0')}`);
     for (let t = 0; t < 10; t++) {
       await travel();
       await page.waitForTimeout(400);
