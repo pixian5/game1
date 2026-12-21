@@ -11,7 +11,8 @@
  * 不算缺陷（登记在 ALLOW 里，或按规则直接忽略）：
  *   - 通知横幅 / toast / 里程碑通知盖在普通界面之上：这是设计（横幅本身可点、几秒后淡出）；
  *   - 控件自身就在通知横幅里（横幅被模态盖住时点不到是应有行为，由 0.9.219 的用例单测覆盖）；
- *   - 控件不可见（`display:none` / 零尺寸 / `visibility:hidden`）。
+ *   - 控件不可见（`display:none` / 零尺寸 / `visibility:hidden`）；
+ *   - v0.9.221 起顺带扫三类浮层：照片大图（含叠通知）、赠礼弹窗、阻塞式决策弹窗（含叠通知）。
  *
  * 用法：
  *   node test_server.js &                        # 先起本地服务（默认 4187）
@@ -69,14 +70,19 @@ async function boot(page) {
 }
 
 // 在页面里做命中测试（一次 evaluate 扫完当前首层，避免逐控件往返）
-const probe = (page, scope) => page.evaluate((args) => {
-  const { scopeName, overlaySelectors } = args;
+// rootSelector 非空时只扫该容器内的控件（弹层场景），否则扫整页（普通应用首层）
+const probedCounts = new Map();
+const probe = (page, scope, rootSelector = null) => page.evaluate((args) => {
+  const { scopeName, overlaySelectors, rootSelector } = args;
   const isOverlay = (el) => overlaySelectors.some((sel) => {
     const node = document.querySelector(sel);
     return node && (node === el || node.contains(el) || el.contains(node));
   });
-  const list = [...document.querySelectorAll('button:not([disabled]), [data-action]:not([disabled]), [data-back]')];
+  const root = rootSelector ? document.querySelector(rootSelector) : document;
+  if (!root) return { count: -1, items: [] };
+  const list = [...root.querySelectorAll('button:not([disabled]), [data-action]:not([disabled]), [data-back]')];
   const out = [];
+  let count = 0;
   for (const el of list) {
     const st = getComputedStyle(el);
     const r = el.getBoundingClientRect();
@@ -85,6 +91,7 @@ const probe = (page, scope) => page.evaluate((args) => {
     const x = r.left + r.width / 2;
     const y = r.top + r.height / 2;
     if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue; // 滚出屏幕的先不算
+    count += 1;
     const hit = document.elementFromPoint(x, y);
     if (!hit) continue;
     if (hit === el || el.contains(hit) || hit.contains(el)) continue;
@@ -100,8 +107,8 @@ const probe = (page, scope) => page.evaluate((args) => {
       coveringText: (hit.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 28),
     });
   }
-  return out;
-}, { scopeName: scope, overlaySelectors: OVERLAY_SELECTORS });
+  return { count, items: out };
+}, { scopeName: scope, overlaySelectors: OVERLAY_SELECTORS, rootSelector });
 
 const allowed = (item) => ALLOW.some(([scope, label]) => item.scope === scope && item.label.startsWith(label));
 
@@ -132,7 +139,7 @@ async function main() {
       await browser.close();
       process.exit(1);
     }
-    const found = await probe(page, 'selftest');
+    const { items: found } = await probe(page, 'selftest');
     if (has('--debug')) log(`  自检诊断：遮挡了「${covered}」，探针回报 ${found.length} 个候选：${JSON.stringify(found.slice(0, 3))}`);
     const norm = (t) => String(t).replace(/\s+/g, ' ').trim();
     const hit = found.find((f) => f.covering.includes('hit-selftest-mask') || norm(f.label) === norm(covered));
@@ -156,7 +163,10 @@ async function main() {
       window.__hitLast = n;
       return false;
     }, null, { timeout: 4000, polling: 120 }).catch(() => {});
-    candidates.push(...await probe(page, `app:${app}`));
+    {
+      const r = await probe(page, `app:${app}`);
+      candidates.push(...r.items);
+    }
   }
 
   // 照片大图（模态）单独测一遍：这正是 0.9.219 的事故场景
@@ -172,22 +182,80 @@ async function main() {
     if (first) viewPhoto(first.dataset.photo);
   });
   await page.waitForTimeout(300);
-  candidates.push(...await probe(page, 'photoView'));
+  {
+    const r = await probe(page, 'photoView');
+    probedCounts.set('photoView', r.count);
+    candidates.push(...r.items);
+  }
   // 再叠一条通知横幅测一遍：v0.9.219 的事故正是「大图开着时来通知，关闭按钮被横幅吃掉点击」
   await page.evaluate(() => showNotif('susu', '命中巡检用通知'));
   await page.waitForTimeout(250);
-  candidates.push(...await probe(page, 'photoView+notif'));
+  {
+    const r = await probe(page, 'photoView+notif');
+    probedCounts.set('photoView+notif', r.count);
+    candidates.push(...r.items);
+  }
   await page.evaluate(() => { const s = document.getElementById('notif-stack'); if (s) s.innerHTML = ''; });
+
+  // 先关掉照片大图再测弹层：否则大图上的控件会被后开的弹层盖住，报成假候选
+  await page.evaluate(() => { if (typeof showScreen === 'function') showScreen('album'); });
+  await page.waitForTimeout(200);
+
+  // 弹层：赠礼弹窗与阻塞式决策弹窗（都是 `position:absolute; inset:0` 的整屏浮层，最容易层级打架）
+  // v0.9.221：赠礼弹窗此前从未被命中测试覆盖；决策弹窗还额外叠加一条通知，确认横幅不会压住选项
+  await page.evaluate(() => {
+    const id = Object.keys(STORY.shop.items)[0];
+    if (id && typeof openGiftSendModal === 'function') openGiftSendModal(id);
+  });
+  await page.waitForTimeout(300);
+  {
+    const r = await probe(page, 'modal:gift-send', '#gift-send-modal');
+    probedCounts.set('modal:gift-send', r.count);
+    candidates.push(...r.items);
+  }
+  await page.evaluate(() => { const m = document.getElementById('gift-send-modal'); if (m) m.remove(); });
+
+  await page.evaluate(() => {
+    showNarratorChoice({ prompt: '命中巡检用决策弹窗', options: [{ text: '选项一' }, { text: '选项二' }, { text: '选项三' }] });
+  });
+  await page.waitForTimeout(300);
+  {
+    const r = await probe(page, 'modal:narrator', '#narrator-choice-modal');
+    probedCounts.set('modal:narrator', r.count);
+    candidates.push(...r.items);
+  }
+  await page.evaluate(() => showNotif('susu', '命中巡检用通知（弹层）'));
+  await page.waitForTimeout(250);
+  {
+    const r = await probe(page, 'modal:narrator+notif', '#narrator-choice-modal');
+    probedCounts.set('modal:narrator+notif', r.count);
+    candidates.push(...r.items);
+  }
+  await page.evaluate(() => {
+    const s = document.getElementById('notif-stack'); if (s) s.innerHTML = '';
+    const m = document.getElementById('narrator-choice-modal'); if (m) m.remove();
+  });
 
   await browser.close();
 
+  // 覆盖自检：某个浮层一个控件都没扫到，说明入口失效/弹层没打开，不能当作「没问题」静默通过
+  const MIN_EXPECT = { photoView: 1, 'photoView+notif': 1, 'modal:gift-send': 3, 'modal:narrator': 3, 'modal:narrator+notif': 3 };
+  const skipped = Object.entries(MIN_EXPECT)
+    .filter(([k, min]) => (probedCounts.get(k) || 0) < min)
+    .map(([k, min]) => `${k}(扫到 ${probedCounts.get(k) || 0} < 期望 ${min})`);
+
   const unregistered = candidates.filter((c) => !allowed(c));
   log(`HIT SCAN | ${LANG} | 390x844 | apps ${apps.length} | candidates ${candidates.length} | 未登记 ${unregistered.length} | pageErrors ${pageErrors.length}`);
+  log(`  浮层覆盖：${[...probedCounts.entries()].map(([k, v]) => `${k}=${v}`).join(' / ')}`);
   for (const c of candidates) log(`  · ${c.scope} | ${c.label} ← 被 ${c.covering}（${c.coveringText}）挡住${allowed(c) ? ' (已登记)' : ''}`);
   for (const e of pageErrors.slice(0, 5)) log(`  pageError: ${e.slice(0, 160)}`);
 
   if (pageErrors.length) {
     log('HIT SCAN | FAIL | 页面报错，命中结果不可信');
+    process.exit(1);
+  }
+  if (skipped.length) {
+    log(`HIT SCAN | FAIL | 浮层没扫到控件，覆盖失效：${skipped.join('、')}`);
     process.exit(1);
   }
   if (STRICT && unregistered.length) {
