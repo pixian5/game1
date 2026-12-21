@@ -65,6 +65,18 @@ const clickNotifications = () => page.evaluate(() => {
   [...stack.children].forEach(c => { c.click(); n++; });
   return n;
 });
+// v0.9.212：梦境屏/偶遇屏是**阻塞式**全屏选择。点通知会盖在它上面，
+// 卡片随即不可见（offsetParent=null），此后主循环再也点不到 → 整局停在第 1 天 22:30。
+// 实测：序章选「入睡 · 梦境」后停 6 秒仍是 day1 22:30；点一张梦境卡立刻到 day2 08:00。
+const handleBlockingChoiceScreen = () => page.evaluate(() => {
+  const active = document.querySelector('.screen.active');
+  if (!active || !/dream-screen|encounter-screen/.test(active.id)) return 0;
+  let n = 0;
+  [...active.querySelectorAll('.dream-opt')].forEach((b) => {
+    if (b.offsetParent && n === 0) { b.click(); n++; }
+  });
+  return n;
+});
 const travel = () => page.evaluate(() => {
   try { openApp('map'); } catch(_) {}
   if (window.__sleepOnly) {
@@ -180,6 +192,15 @@ while ((Date.now() - t0) < TIMEOUT_MIN * 60 * 1000) {
     note(`[${cycle}] ✓ ${choices} 个选择`);
     await page.waitForTimeout(1500);
     continue;
+  }
+
+  // 2.5 梦境/偶遇这类阻塞式全屏选择：必须优先点掉，否则被通知盖住后再也点不到
+  for (let d = 0; d < 3; d++) {
+    const dc = await handleBlockingChoiceScreen();
+    if (!dc) break;
+    totalChoices += dc;
+    note(`[${cycle}] 🌙 梦境/偶遇卡片 ${dc} 张`);
+    await page.waitForTimeout(1800);
   }
 
   // 3. 点击通知
