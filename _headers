@@ -74,5 +74,5 @@
 /sitemap.xml
   Cache-Control: public, max-age=3600
 
-/bundle.eb310021.js
+/bundle.df3aecea.js
   Cache-Control: public, max-age=31536000, immutable
