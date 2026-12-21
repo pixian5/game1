@@ -1,4 +1,4 @@
-/* neon-heart 英文译包 v0.9.204 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
+/* neon-heart 英文译包 v0.9.205 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
 
 /* ===== i18n/en-US.js ===== */
 /* ===== 霓虹心事 · English pack (en-US, v0.4.7 全量补完) =====
@@ -2915,6 +2915,9 @@
 
     // 引擎旁白：最终抉择被保底日压后时的叙事衔接
     "（有些话，还要再等几天才说得出口。）": "(Some things still need a few more days before they can be said.)",
+
+    // v0.9.205 引擎旁白：没去过天台的玩家到 finaleGate 时，选线重新递到面前
+    "（夜又深了。有些事总得先做个决定——回谁的消息？）": "(The night has deepened. Some things have to be decided first — whose message do you answer?)",
 
     // day5 通用：便利店暖光
     "楼下便利店关东煮半价，去不去？我十分钟后到，过时不候。": "Oden at the convenience store downstairs is half price. Coming? I'll be there in ten minutes — latecomers get nothing.",
