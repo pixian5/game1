@@ -1,0 +1,62 @@
+name: deploy-neon-entry
+
+# 入口 Worker（go.sbbz.tech）的部署与线上契约巡检。
+# 背景：0.9.136 的单飞 + 1 秒缓存进了仓库却没上线，线上一直是 0.9.135；
+# 本工作流把「部署」做成一条可点按钮，并在每次 Worker 目录变动时核对线上契约、把漂移写成告警。
+#
+# 部署需要仓库 Secret：CLOUDFLARE_API_TOKEN（Workers Scripts 编辑权限）。
+# 没配 Secret 时部署步骤会跳过并写 warning，不会把 job 弄红。
+
+on:
+  workflow_dispatch:
+    inputs:
+      verify_only:
+        description: '只核对线上契约，不部署'
+        required: false
+        default: false
+        type: boolean
+  push:
+    paths:
+      - 'deploy/cloudflare/neon-entry/**'
+      - '.github/workflows/deploy-neon-entry.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Worker 单测
+        run: npm run --silent test:neon-entry
+
+      - name: 部署器与契约体检单测
+        run: npm run --silent test:neon-entry-deploy
+
+      - name: 线上契约体检（只读，漂移只告警）
+        continue-on-error: true
+        run: node deploy/cloudflare/neon-entry/deploy.mjs --verify-only --warn-only
+
+      - name: 部署 Worker 并核对契约
+        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.verify_only }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::warning::仓库未配置 CLOUDFLARE_API_TOKEN，跳过 Worker 部署；线上会继续落后于仓库"
+            {
+              echo '### 跳过 Worker 部署'
+              echo ''
+              echo '缺少 Secret `CLOUDFLARE_API_TOKEN`。配好后重跑本工作流即可部署并自动核对契约。'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          node deploy/cloudflare/neon-entry/deploy.mjs --verify
