@@ -15,6 +15,8 @@
  *   - v0.9.221 起顺带扫三类浮层：照片大图（含叠通知）、赠礼弹窗、阻塞式决策弹窗（含叠通知）。
  *   - v0.9.222 起再补语音信箱详情抽屉（`#vm-overlay .vm-sheet`，`.vm-overlay` 是 185 层，和照片大图同级），
  *     并叠一条通知复查——它和 0.9.219 的事故是同一类层级风险。
+ *   - v0.9.226 起再补结局图鉴的「展开详情」态：图鉴要 17 个结局都解锁才有 17 个「查看详情」按钮，
+ *     数据现造，展开后再扫——这是唯一一处在应用首层之外才长出来的卡片按钮。
  *   - v0.9.223 起支持一次跑多档视口（`--viewport 390x844 --viewport 320x480`），总闸跑 390×844 与 320×480 两档：
  *     小屏是抽屉/弹层最容易压住底部按钮的地方，逐档独立做覆盖自检。
  *
@@ -138,6 +140,8 @@ const probe = (page, scope, rootSelector = null) => page.evaluate((args) => {
 const allowed = (item) => ALLOW.some(([scope, label]) => item.scope === scope && item.label.startsWith(label));
 
 // 覆盖自检：某个浮层一个控件都没扫到，说明入口失效/弹层没打开，不能当作「没问题」静默通过
+// 注意 endings-expanded 只在窄屏存在：`.card-toggle`（「查看详情」）在宽屏是 `display:none`，
+// 宽屏卡片直接铺开正文、不需要展开按钮（v0.9.226 实测 390×844 扫到 0 个，属设计）。下面按视口加这一项。
 const MIN_EXPECT = { photoView: 1, 'photoView+notif': 1, 'modal:gift-send': 3, 'modal:narrator': 3, 'modal:narrator+notif': 3, 'vm-sheet': 2, 'vm-sheet+notif': 2 };
 
 // 一档视口跑完整套扫描，返回该档的候选、覆盖计数与页面错误
@@ -268,6 +272,36 @@ async function scanViewport(browser, vp) {
     const ov = document.getElementById('vm-overlay'); if (ov) ov.classList.remove('open');
   });
 
+  // v0.9.226：结局图鉴的「查看详情」展开态。
+  // 图鉴首层在应用扫描里能扫到，但每个结局的「查看详情」按钮要在该结局**已解锁**后才生成，
+  // 新档默认 0 个已解锁 → 那 17 个按钮从来没被命中测试覆盖过。这里先解锁全部结局，
+  // 全部展开，再把第一张卡滚到视口中间，保证扫到的是真的看得见的按钮。
+  const endingsReady = await page.evaluate(async () => {
+    const e = window.__neonTest.engine;
+    const ids = Object.keys(e.story.endingGallery || {});
+    if (!ids.length || typeof renderEndings !== 'function') return 0;
+    e.state.endingGallerySeen = Object.fromEntries(ids.map((id) => [id, true]));
+    e.state.endingGalleryMeta = Object.fromEntries(ids.map((id) => [id, { unlockedAt: new Date().toISOString(), routeId: 'shenyan' }]));
+    e.state.endingGalleryCounts = Object.fromEntries(ids.map((id) => [id, 1]));
+    e.state.appsUnlocked = Object.fromEntries([...document.querySelectorAll('[data-app]')].map((el) => [el.dataset.app, true]));
+    renderEndings();
+    if (typeof showScreen === 'function') showScreen('endings');
+    await new Promise((r) => setTimeout(r, 350));
+    [...document.querySelectorAll('#endings-content .card-toggle')].forEach((b) => b.click());
+    await new Promise((r) => setTimeout(r, 200));
+    const content = document.getElementById('endings-content');
+    const firstToggle = document.querySelector('#endings-content .card-toggle');
+    if (content) content.scrollTop = 0;
+    if (firstToggle && firstToggle.scrollIntoView) firstToggle.scrollIntoView({ block: 'center' });
+    await new Promise((r) => setTimeout(r, 200));
+    return document.querySelectorAll('#endings-content .card-toggle').length;
+  });
+  if (endingsReady) {
+    const r = await probe(page, 'endings-expanded', '#endings-content');
+    counts.set('endings-expanded', r.count);
+    candidates.push(...r.items);
+  }
+
   await page.close();
   return { apps: apps.length, candidates, counts, pageErrors };
 }
@@ -315,7 +349,9 @@ async function main() {
     const label = vpLabel(vp);
     const { apps, candidates, counts, pageErrors } = await scanViewport(browser, vp);
 
-    const skipped = Object.entries(MIN_EXPECT)
+    const minExpect = { ...MIN_EXPECT };
+    if (vp.width <= 380) minExpect['endings-expanded'] = 2; // 窄屏才有「查看详情」按钮
+    const skipped = Object.entries(minExpect)
       .filter(([k, min]) => (counts.get(k) || 0) < min)
       .map(([k, min]) => `${k}(扫到 ${counts.get(k) || 0} < 期望 ${min})`);
     const unregistered = candidates.filter((c) => !allowed(c));
