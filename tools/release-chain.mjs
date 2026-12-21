@@ -607,6 +607,39 @@ function smoke(base, options = {}) {
   return { version: match[1], steps: `${match[2]}/${match[3]}`, swSwitch: match[4] };
 }
 
+
+// v0.9.210：正式站刚上传完，从本机（走代理）访问经常还要冷启动几秒到几十秒。
+// 原来的第 5 步立刻跑 chromium，实测两次都是 `net::ERR_TIMED_OUT` → 判冒烟失败 → 自动回滚，
+// 而 45 秒后手测同样的 URL 连续三次 200。发布失败是假阳性，代价却是整次回滚重来。
+// 这里先在本机侧探活到 200 再冒烟；冒烟若仍因超时失败，退避 10 秒重试一次（只对超时重试，
+// 真实功能失败不重试，避免掩盖缺陷）。
+function waitSiteReady(base, timeoutMs = 120000) {
+  const deadline = Date.now() + timeoutMs;
+  let attempts = 0;
+  let last = '';
+  while (Date.now() < deadline) {
+    attempts++;
+    const started = Date.now();
+    const r = spawnSync('curl', ['-sS', '-o', '/dev/null', '-m', '8', '-w', '%{http_code}', base], {
+      encoding: 'utf8',
+      env: process.env,
+    });
+    last = (r.stdout || '').trim() || String(r.status);
+    if (last === '200') {
+      console.log(`WARMUP OK | attempts ${attempts} | ${Date.now() - started}ms | ${base}`);
+      return true;
+    }
+    sleep(1500);
+  }
+  console.log(`WARMUP TIMEOUT | attempts ${attempts} | last ${last} | ${base}`);
+  return false;
+}
+
+function sleep(ms) {
+  const arr = new Int32Array(new SharedArrayBuffer(4));
+  Atomics.wait(arr, 0, 0, ms);
+}
+
 function postcheck(base) {
   // v0.9.197：把 tools/release-postcheck.mjs 接进发布链第 6 步——冒烟只证明页面能点，
   // 这里补一层“产物真的是这一版”的证据：VERSION / health.json 版本与 commit、index 引用的
@@ -687,9 +720,21 @@ async function main() {
     await runStep(5, 'smoke 正式站 UI 冒烟', async () => {
       const target = options.go ? options.base : options.preview;
       console.log(`  smoke target: ${target}${options.go ? '' : '（dry-run 用预览候选）'}`);
+      if (options.go) waitSiteReady(target);
       // 预览是纯静态托管（GitHub Pages），页面自身 2.5 秒后的 /api/health 探测必然 404，
       // 以前会把它算成页面错误让 dry-run 永远停在 5/6；只对预览放行该路径，正式站仍严格。
-      return options.go ? smoke(target) : smoke(target, { allowPaths: ['/api/health'] });
+      const runOnce = () => (options.go ? smoke(target) : smoke(target, { allowPaths: ['/api/health'] }));
+      try {
+        return runOnce();
+      } catch (error) {
+        const msg = String(error && error.message || '');
+        const transient = options.go && /ERR_TIMED_OUT|ERR_CONNECTION|stuck 1\/5 首页加载/.test(msg);
+        if (!transient) throw error;
+        console.log('SMOKE RETRY | 超时类失败，退避 10s 后重试一次');
+        sleep(10000);
+        waitSiteReady(target, 60000);
+        return runOnce();
+      }
     });
 
     await runStep(6, 'postcheck 发布后自检', async () => postcheck(options.go ? options.base : options.preview));
