@@ -602,7 +602,10 @@ function smoke(base, options = {}) {
   const output = clean(result.stdout);
   const match = output.match(/ONLINE SMOKE \| ver (\S+) \| steps (\d+)\/(\d+) \| sw-switch (\S+) \| fail (\d+)/);
   if (result.status !== 0 || !match || match[2] !== '5') {
-    throw new Error(`online-smoke 未通过（exit ${result.status}）：${match ? match[0] : '输出无最终行'}`);
+    const err = new Error(`online-smoke 未通过（exit ${result.status}）：${match ? match[0] : '输出无最终行'}`);
+    err.smokeOutput = output;   // v0.9.211：把完整输出带出去，供上层判「网络类瞬时失败」
+    err.smokeExit = result.status;
+    throw err;
   }
   return { version: match[1], steps: `${match[2]}/${match[3]}`, swSwitch: match[4] };
 }
@@ -724,17 +727,28 @@ async function main() {
       // 预览是纯静态托管（GitHub Pages），页面自身 2.5 秒后的 /api/health 探测必然 404，
       // 以前会把它算成页面错误让 dry-run 永远停在 5/6；只对预览放行该路径，正式站仍严格。
       const runOnce = () => (options.go ? smoke(target) : smoke(target, { allowPaths: ['/api/health'] }));
-      try {
-        return runOnce();
-      } catch (error) {
-        const msg = String(error && error.message || '');
-        const transient = options.go && /ERR_TIMED_OUT|ERR_CONNECTION|stuck 1\/5 首页加载/.test(msg);
-        if (!transient) throw error;
-        console.log('SMOKE RETRY | 超时类失败，退避 10s 后重试一次');
-        sleep(10000);
-        waitSiteReady(target, 60000);
-        return runOnce();
+      const TRANSIENT = /ERR_TIMED_OUT|ERR_CONNECTION|ERR_EMPTY_RESPONSE|stuck 1\/5 首页加载|steps 0\/5 首页加载/;
+      // v0.9.211：Instabox 免费箱会冷却，实测同一 URL 连打 8 次：200/挂死交替（000 满 12 秒）。
+      // 单次冒烟结果因此不能当发布门禁的判决，必须多轮退避；只对「网络类」失败重试，
+      // 出现 HTTP 4xx/5xx 或 1/5 之后的功能失败一律直接 abort，不掩盖缺陷。
+      const maxAttempts = options.go ? 5 : 1;
+      let lastError = null;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+          return runOnce();
+        } catch (error) {
+          lastError = error;
+          const out = String(error && error.smokeOutput || error && error.message || '');
+          const transient = options.go && TRANSIENT.test(out) && !/HTTP 4[0-9][0-9]|HTTP 5[0-9][0-9]/.test(out);
+          if (!transient) throw error;
+          if (attempt === maxAttempts) break;
+          const waitMs = Math.min(60000, 15000 * attempt);
+          console.log(`SMOKE RETRY | 第 ${attempt}/${maxAttempts} 次遇网络类失败，退避 ${Math.round(waitMs / 1000)}s 后重试`);
+          sleep(waitMs);
+          waitSiteReady(target, 60000);
+        }
       }
+      throw lastError;
     });
 
     await runStep(6, 'postcheck 发布后自检', async () => postcheck(options.go ? options.base : options.preview));
