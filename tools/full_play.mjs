@@ -4,12 +4,14 @@
  *   5. 检查结局屏  6. 无事发生则继续出行
  * 退出条件：结局屏出现 或 超时
  */
-import pw from '/Users/x/code/game1/node_modules/@playwright/test/index.js';
-const { chromium } = pw;
+// v0.9.202：原来直接 import 本机绝对路径的 @playwright/test，
+// 换机器就 ERR_MODULE_NOT_FOUND；改用仓库统一的 launchBrowser（含代理透传与内核回退）。
+import fs from 'node:fs';
+import { launchBrowser } from './browser.mjs';
 
 const BASE = process.env.TEST_BASE || 'http://127.0.0.1:4187';
 const TIMEOUT_MIN = Number(process.argv[2] || 15);
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const browser = await launchBrowser({ headless: true });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
 const errs = [];
 page.on('pageerror', e => errs.push('pageerror: ' + String(e).slice(0, 150)));
@@ -17,6 +19,7 @@ page.on('console', m => { if (m.type() === 'error' && !/favicon|net::|Failed|quo
 
 const log = [];
 const note = m => { log.push(m); console.log(m); };
+try { fs.mkdirSync('/tmp/play', { recursive: true }); } catch (_) {}
 const shot = async n => { try { await page.screenshot({ path: `/tmp/play/g-${n}.png` }); } catch (_) {} };
 
 // --- 纯 UI 操作函数 ---
@@ -230,7 +233,6 @@ console.log('\n=== 结论 ===');
 if (endingReached) console.log('✅ 完整游玩到结局: ' + endingReached);
 else console.log('⏱ 超时退出（' + TIMEOUT_MIN + ' 分钟）| 最终屏: ' + finalScreen);
 
-const fs = await import('node:fs');
 const dump = await page.evaluate(() => window.NeonDebug?.dump() || '');
 fs.writeFileSync('/tmp/neon-full-play.log', dump);
 

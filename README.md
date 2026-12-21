@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.201**（**已发布上线**，CI 自动发布，commit `3efc804`；post-发版自检 `ver 0.9.201 | health 0.9.201 | smoke pass | fail 0`，冒烟 `steps 5/5`，回滚干跑 `--target 0.9.200` 命中 `site-backup-before-v0.9.201-20261221071333.tgz`。0.9.201 修 **浏览器出网必须走代理**——Playwright 不读 `HTTP(S)_PROXY`，此前所有线上冒烟假红；`tools/browser.mjs` 现在显式透传代理（`PW_NO_PROXY=1` 可关）。0.9.200 放宽冒烟首屏 45s / 重试前 8s。详见 [docs/20261221-0720-浏览器代理出网修复-豆包.md](docs/20261221-0720-浏览器代理出网修复-豆包.md)、[docs/20261221-0640-0.9.200自动上线与边缘抖动-豆包.md](docs/20261221-0640-0.9.200自动上线与边缘抖动-豆包.md)；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
+- 当前版本：**v0.9.202**（**已发布上线**，CI 自动发布，commit `3efc804`；post-发版自检 `ver 0.9.201 | health 0.9.201 | smoke pass | fail 0`，冒烟 `steps 5/5`，回滚干跑 `--target 0.9.200` 命中 `site-backup-before-v0.9.201-20261221071333.tgz`。0.9.201 修 **浏览器出网必须走代理**——Playwright 不读 `HTTP(S)_PROXY`，此前所有线上冒烟假红；`tools/browser.mjs` 现在显式透传代理（`PW_NO_PROXY=1` 可关）。0.9.200 放宽冒烟首屏 45s / 重试前 8s。详见 [docs/20261221-0720-浏览器代理出网修复-豆包.md](docs/20261221-0720-浏览器代理出网修复-豆包.md)、[docs/20261221-0640-0.9.200自动上线与边缘抖动-豆包.md](docs/20261221-0640-0.9.200自动上线与边缘抖动-豆包.md)；发版用 `python3 tools/bump_version.py`，版本唯一来源：[VERSION](VERSION)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -1196,6 +1196,8 @@ v0.9.10：账号服务「一个畸形请求即崩溃」缺陷修复。v0.9.9：�
 架构约定 / 剧情内容 / 双语 i18n / 存档安全 / 测试验证 / 部署运维 / 容器沙箱 / 协作流程 / 监控运维速查
 
 **2026-12-21 07:40 三内核全量基线刷新到 0.9.201（未改源码）**：发布后唯一过期证据补上——`npm run test:browser`（排除账号链路，本地 4187）**371 passed / 0 failed / 21 skipped / 32.0 分钟，退出码 0**（chromium 159 / firefox 106 / webkit 106）。上一基线还是 0.9.183，中间 18 个版本动过 `style.css`、`ui/04_engine_events.js`、`ui/10_voicemail_groups.js`、`index.html`、`scripts/online-smoke.mjs`、`tools/browser.mjs`、`tools/release-chain.mjs`。21 条 skip 仍是 `public-sw.spec.js`（4187 无哈希 bundle）与 CDP 可访问性树用例在 firefox/webkit 按设计跳过。新基线 **0.9.201**；版本不变、线上不动。详见 [三内核全量基线0.9.201](docs/20261221-0740-三内核全量基线0.9.201-豆包.md)。
+
+**2026-12-21 08:20 完整游玩探针修死路径（v0.9.202）**：`tools/full_play.mjs` 一直 `import` 用户 Mac 的绝对路径 `/Users/x/code/game1/node_modules/@playwright/test/index.js`，换机器直接 `ERR_MODULE_NOT_FOUND`——唯一“纯 UI 点到结局”的检查等于废着；同文件还依赖本机 Chrome（`channel:'chrome'`）、截图目录没建。改走统一 `launchBrowser`、补 `mkdir`、删重复 `fs` 声明。实跑 5 分钟：**114 轮 / 28 选择 / 76 通知 / 165 出行，浏览器错误 0**。详见 [完整游玩探针修死路径](docs/20261221-0820-完整游玩探针修死路径-豆包.md)。
 
 **2026-12-21 07:45 三内核全量基线刷新到 0.9.201（371 passed / 0 failed / 32.0 分钟）**：见注释。
 
