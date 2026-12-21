@@ -13,6 +13,8 @@
  *   - 控件自身就在通知横幅里（横幅被模态盖住时点不到是应有行为，由 0.9.219 的用例单测覆盖）；
  *   - 控件不可见（`display:none` / 零尺寸 / `visibility:hidden`）；
  *   - v0.9.221 起顺带扫三类浮层：照片大图（含叠通知）、赠礼弹窗、阻塞式决策弹窗（含叠通知）。
+ *   - v0.9.222 起再补语音信箱详情抽屉（`#vm-overlay .vm-sheet`，`.vm-overlay` 是 185 层，和照片大图同级），
+ *     并叠一条通知复查——它和 0.9.219 的事故是同一类层级风险。
  *
  * 用法：
  *   node test_server.js &                        # 先起本地服务（默认 4187）
@@ -236,10 +238,45 @@ async function main() {
     const m = document.getElementById('narrator-choice-modal'); if (m) m.remove();
   });
 
+  // v0.9.222：语音信箱详情抽屉（#vm-overlay，185 层）——列表项点开后是整屏浮层，和照片大图同级，
+  // 同样会被通知横幅（180 层）盯上。数据现造一条，避免依赖存档。
+  await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    if (typeof e.addVoicemail === 'function') e.addVoicemail('shenyan', '（语音信箱 8"）：命中巡检用留言。', '', null);
+    openApp('phone');
+  });
+  await page.waitForTimeout(250);
+  await page.evaluate(() => {
+    const tab = document.querySelector('[data-phone-tab="voicemail"]');
+    if (tab) tab.click();
+  });
+  await page.waitForTimeout(250);
+  await page.evaluate(() => {
+    const btn = document.querySelector('#voicemail-list .vm-open-btn');
+    if (btn) btn.click();
+  });
+  await page.waitForTimeout(350);
+  {
+    const r = await probe(page, 'vm-sheet', '#vm-overlay');
+    probedCounts.set('vm-sheet', r.count);
+    candidates.push(...r.items);
+  }
+  await page.evaluate(() => showNotif('susu', '命中巡检用通知（语音信箱）'));
+  await page.waitForTimeout(250);
+  {
+    const r = await probe(page, 'vm-sheet+notif', '#vm-overlay');
+    probedCounts.set('vm-sheet+notif', r.count);
+    candidates.push(...r.items);
+  }
+  await page.evaluate(() => {
+    const s = document.getElementById('notif-stack'); if (s) s.innerHTML = '';
+    const ov = document.getElementById('vm-overlay'); if (ov) ov.classList.remove('open');
+  });
+
   await browser.close();
 
   // 覆盖自检：某个浮层一个控件都没扫到，说明入口失效/弹层没打开，不能当作「没问题」静默通过
-  const MIN_EXPECT = { photoView: 1, 'photoView+notif': 1, 'modal:gift-send': 3, 'modal:narrator': 3, 'modal:narrator+notif': 3 };
+  const MIN_EXPECT = { photoView: 1, 'photoView+notif': 1, 'modal:gift-send': 3, 'modal:narrator': 3, 'modal:narrator+notif': 3, 'vm-sheet': 2, 'vm-sheet+notif': 2 };
   const skipped = Object.entries(MIN_EXPECT)
     .filter(([k, min]) => (probedCounts.get(k) || 0) < min)
     .map(([k, min]) => `${k}(扫到 ${probedCounts.get(k) || 0} < 期望 ${min})`);
