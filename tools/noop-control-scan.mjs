@@ -15,6 +15,7 @@
  *   node tools/noop-control-scan.mjs --lang en-US --json
  *   node tools/noop-control-scan.mjs --strict   # 出现「未登记」的候选时退出码 1
  *   node tools/noop-control-scan.mjs --selftest # 自检：注入一个真·死按钮，必须被抓到（抓不到退出码 1）
+ *   node tools/noop-control-scan.mjs --deep    # 顺带扫第二层：聊天会话、相册照片查看器
  *
  * 判定口径：
  *   - 只枚举「真的看得见」的控件（display:none / 零尺寸跳过），隐藏按钮不算死按钮；
@@ -43,6 +44,14 @@ const HEIGHT = Number(val('--height', 844));
 const AS_JSON = has('--json');
 const STRICT = has('--strict');
 const SELFTEST = has('--selftest');
+const DEEP = has('--deep');
+
+/* 第二层入口：首层只扫应用首页，聊天页、照片查看器这类二级界面里的按钮一直没人扫。
+ * 每条 = [应用, 进入用的选择器]；进入后必须换屏，否则记为「入口未生效」，避免静默扫了个空气。*/
+const DEEP_ENTRIES = [
+  ['messages', '[data-conv]'],
+  ['album', '[data-photo]'],
+];
 const OUT = val('--out', '');
 
 /* 已登记的「点下去本来就没有可见变化」：label 给中英两版，按前缀匹配（带副标题的也能命中） */
@@ -210,6 +219,97 @@ async function main() {
     }
   }
 
+  // ===== 第二层扫描（--deep）=====
+  const deepSkipped = [];
+  if (DEEP) {
+    for (const [app, entrySel] of DEEP_ENTRIES) {
+      const enter = async () => {
+        await page.evaluate((a) => window.openApp(a), app);
+        await page.waitForTimeout(220);
+        const base = await page.evaluate(() => {
+          const s = document.querySelector('.screen.active');
+          return s && s.id;
+        });
+        const entered = await page.evaluate((sel) => {
+          const el = document.querySelector(`.screen.active ${sel}`);
+          if (!el) return false;
+          el.click();
+          return true;
+        }, entrySel);
+        if (!entered) return { ok: false, why: '入口不存在' };
+        try {
+          await page.waitForFunction((b) => {
+            const s = document.querySelector('.screen.active');
+            return s && s.id !== b;
+          }, base, { timeout: 1200, polling: 50 });
+        } catch (_) {
+          return { ok: false, why: '点了入口没换屏' };
+        }
+        return { ok: true };
+      };
+
+      const first = await enter();
+      if (!first.ok) { deepSkipped.push({ app, entry: entrySel, why: first.why }); continue; }
+      const deepScreenId = await page.evaluate(() => {
+        const s = document.querySelector('.screen.active');
+        return (s && s.id) || 'deep';
+      });
+      const deepCount = await page.evaluate(() => window.clickables().length);
+
+      for (let i = 0; i < deepCount; i += 1) {
+        const re = await enter();
+        if (!re.ok) break;
+        const label = await page.evaluate((idx) => {
+          const el = window.clickables()[idx];
+          if (!el) return null;
+          return {
+            text: (el.innerText || el.getAttribute('aria-label') || el.dataset.action || '').trim().replace(/\s+/g, ' ').slice(0, 40),
+            cls: typeof el.className === 'string' ? el.className : '',
+            action: el.dataset.action || '',
+          };
+        }, i);
+        if (!label) continue;
+        if (/重置|删除|清空|退出登录|注销|reset|delete|clear/i.test(`${label.text} ${label.action}`)) continue;
+        if (/(^|\s)active(\s|$)/.test(label.cls)) continue;
+
+        const beforeDeep = await page.evaluate(() => {
+          const s = document.querySelector('.screen.active');
+          const toast = document.getElementById('toast');
+          if (toast) toast.hidden = true;
+          return { screen: s && s.id, text: s ? s.innerText : '', toast: '' };
+        });
+        const okClick = await page.evaluate((idx) => {
+          const el = window.clickables()[idx];
+          if (!el) return false;
+          el.scrollIntoView({ block: 'center' });
+          el.click();
+          return true;
+        }, i);
+        if (!okClick) continue;
+        clickedTotal += 1;
+        try {
+          await page.waitForFunction((b) => {
+            const s = document.querySelector('.screen.active');
+            const toast = document.getElementById('toast');
+            if (!s || s.id !== b.screen) return true;
+            if (s.innerText !== b.text) return true;
+            return !!(toast && toast.hidden === false && toast.textContent);
+          }, beforeDeep, { timeout: 700, polling: 60 });
+        } catch (_) { /* 无变化 */ }
+        const afterDeep = await page.evaluate(() => {
+          const s = document.querySelector('.screen.active');
+          const toast = document.getElementById('toast');
+          return { screen: s && s.id, text: s ? s.innerText : '', toast: toast && toast.hidden === false ? toast.textContent : '' };
+        });
+        const changed = beforeDeep.screen !== afterDeep.screen || beforeDeep.text !== afterDeep.text || !!afterDeep.toast;
+        if (!changed) {
+          const text = label.text || label.action;
+          hits.push({ app: `${app}>${deepScreenId}`, label: text, cls: label.cls, action: label.action, screen: beforeDeep.screen, allowed: isAllowed(app, text) });
+        }
+      }
+    }
+  }
+
   const unexpected = hits.filter((h) => !h.allowed);
   if (SELFTEST) {
     const caught = unexpected.some((h) => /selftest_dead/.test(h.label));
@@ -228,6 +328,8 @@ async function main() {
     candidates: hits.length,
     unexpected: unexpected.length,
     pageErrors: pageErrors.length,
+    deep: DEEP ? DEEP_ENTRIES.map(([a, sel]) => ({ app: a, entry: sel })) : [],
+    deepSkipped,
     hits,
   };
 
