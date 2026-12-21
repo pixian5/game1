@@ -647,13 +647,30 @@ function postcheck(base) {
   // v0.9.197：把 tools/release-postcheck.mjs 接进发布链第 6 步——冒烟只证明页面能点，
   // 这里补一层“产物真的是这一版”的证据：VERSION / health.json 版本与 commit、index 引用的
   // bundle 能 200 取到且体积正常、index 的 ?v= 等于目标版本。
-  const result = runNode('tools/release-postcheck.mjs', ['--base', base, '--expect', VERSION], { allowFail: true });
-  const line = result.stdout.split('\n').reverse().find(item => item.includes('POSTCHECK |'));
-  const match = line && line.match(/POSTCHECK \| ver (\S+) \| health (\S+) \| smoke \S+ \| fail (\d+) \| verdict (\S+)/);
-  if (result.status !== 0 || !match || match[3] !== '0' || match[4] !== 'pass') {
-    throw new Error(`release-postcheck 未通过（exit ${result.status}）：${line || '输出无 POSTCHECK 行'}`);
+  //
+  // v0.9.225：整轮 postcheck 因为「取不到 health.json」被判死的代价太大——0.9.224 就是这样：
+  // 冒烟 5/5 通过、产物完全没问题，只因 /health.json 那十几秒取不到，链路中止并自动回滚。
+  // 现在：**只对网络类失败**整轮重试（最多 3 次，间隔 20 秒）；版本不一致、commit 缺失这类
+  // 真实问题仍然第一次就失败，避免用重试掩盖缺陷。
+  const MAX_TRIES = 3;
+  const RETRY_GAP_MS = 20000;
+  let lastError = null;
+  for (let attempt = 1; attempt <= MAX_TRIES; attempt += 1) {
+    if (attempt > 1) {
+      console.log(`POSTCHECK RETRY | 第 ${attempt}/${MAX_TRIES} 次（上一轮属网络类失败，等 ${RETRY_GAP_MS / 1000}s 再试）`);
+      sleep(RETRY_GAP_MS);
+    }
+    const result = runNode('tools/release-postcheck.mjs', ['--base', base, '--expect', VERSION], { allowFail: true });
+    const line = result.stdout.split('\n').reverse().find(item => item.includes('POSTCHECK |'));
+    const match = line && line.match(/POSTCHECK \| ver (\S+) \| health (\S+) \| smoke \S+ \| fail (\d+) \| verdict (\S+)/);
+    const passed = result.status === 0 && match && match[3] === '0' && match[4] === 'pass';
+    if (passed) return { version: match[1], health: match[2] };
+    lastError = `release-postcheck 未通过（exit ${result.status}）：${line || '输出无 POSTCHECK 行'}`;
+    // 只有「取不到 / 可解析失败 / 超时 / 连接类」才值得重试
+    const transient = /取不到|可解析|timeout|ETIMEDOUT|ECONN|ENOTFOUND|EAI_AGAIN|socket hang up/i.test(`${result.stdout}${result.stderr}`);
+    if (!transient) break;
   }
-  return { version: match[1], health: match[2] };
+  throw new Error(lastError);
 }
 
 async function main() {
