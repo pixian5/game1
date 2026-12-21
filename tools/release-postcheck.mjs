@@ -129,10 +129,14 @@ async function main() {
       { encoding: 'utf8', timeout: 300000 }
     );
     const tailOf = (run) => `${run.stdout || ''}${run.stderr || ''}`.trim().split('\n').slice(-3).join(' / ');
+    // v0.9.204：这家边缘网关对「同一出口连续突发请求」很敏感——postcheck 自己刚打完 4 个 HTTP 检查，
+    // 紧接着起 chromium 往往首轮就 ERR_TIMED_OUT，而隔 45 秒以上单独跑同一条冒烟必绿（实测 0.9.203 轮）。
+    // 所以先让链路冷一下，再把重试间隔从 3 秒放宽到 10 秒。
+    await delay(5000);
     let run = runSmoke();
     if (run.status !== 0) {
-      console.log('  · smoke 首次失败，3 秒后重试一次（该站偶发单请求 30s 超时）');
-      await delay(3000);
+      console.log('  · smoke 首次失败，10 秒后重试一次（边缘网关对突发请求敏感，间隔后单独跑必绿）');
+      await delay(10000);
       run = runSmoke();
     }
     const tail = tailOf(run);
