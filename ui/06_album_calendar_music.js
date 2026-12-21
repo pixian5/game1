@@ -179,4 +179,90 @@
       $('np-artist').textContent = '—';
       $('np-art').classList.remove('playing');
     }
+    // v0.9.213：播放键图标/读屏名称随播放态同步（此前三个控制键是死按钮，图标从不变化）
+    const playBtn = $('mc-play');
+    if(playBtn){
+      playBtn.textContent = playing ? '❙❙' : '▶';
+      playBtn.setAttribute('aria-label', window.t(playing ? '暂停' : '播放'));
+      playBtn.setAttribute('aria-pressed', playing ? 'true' : 'false');
+    }
+    const prevBtn = $('mc-prev'), nextBtn = $('mc-next');
+    if(prevBtn) prevBtn.setAttribute('aria-label', window.t('上一首'));
+    if(nextBtn) nextBtn.setAttribute('aria-label', window.t('下一首'));
+  }
+
+  /* ===== 音乐 App 播放控制（v0.9.213）=====
+   * 修复前的真实用户可见问题（三个叠加）：
+   *   1. index.html 里 ⏮ / ▶ / ⏭ 三个按钮没有任何事件处理器——点了完全没反应；
+   *   2. 点歌只改了引擎状态，界面不重渲染：正在播放区仍是「未播放」、列表也不出 ▶ 标记；
+   *   3. 点未解锁的歌：引擎拒绝但 AudioSys 照样起播，声音在响、界面却什么都没变。
+   * 现在统一走下面的三个入口：锁定曲目一律 toast 提示、界面与声音同步、同一首再点一次=停止。
+   */
+  function musicUnlockedList(){
+    return (engine.musicPlaylist ? engine.musicPlaylist() : [])
+      .filter(id => !!STORY.music[id]);
+  }
+  function playMusicTrack(id){
+    if(!id) return false;
+    const ok = engine.playMusic(id);
+    if(!ok){ toast(window.t('这首歌还没解锁')); return false; }
+    // 同一首在 AudioSys 里再调一次会切换成「停」，所以先比对再起播
+    if(window.AudioSys && typeof AudioSys.playingTrack === 'function' && AudioSys.playingTrack() !== id){
+      AudioSys.playTrack(id);
+    }
+    // 起播成功时顺手收掉上一条「还没解锁」提示：否则会出现「提示说没解锁、歌却在放」
+    const tst = $('toast');
+    if(tst && !tst.hidden) tst.hidden = true;
+    renderMusic();
+    return true;
+  }
+  function stopMusicTrack(){
+    const was = engine.state.music.playing;
+    if(!was) return false;
+    engine.stopMusic();
+    // playTrack(null)：把当前曲目清空（传 wav 之外的 id 会误起播，这里必须传 null）
+    if(window.AudioSys && typeof AudioSys.playTrack === 'function') AudioSys.playTrack(null);
+    renderMusic();
+    return true;
+  }
+  function toggleMusicPlayback(){
+    if(engine.state.music.playing) return stopMusicTrack();
+    const list = musicUnlockedList();
+    if(!list.length){ toast(window.t('还没有可播放的曲子')); return false; }
+    return playMusicTrack(list[0]);
+  }
+  function stepMusicPlayback(delta){
+    const list = musicUnlockedList();
+    if(!list.length){ toast(window.t('还没有可播放的曲子')); return false; }
+    const id = engine.nextMusic(delta);
+    if(!id) return false;
+    if(window.AudioSys && typeof AudioSys.playingTrack === 'function' && AudioSys.playingTrack() !== id) AudioSys.playTrack(id);
+    renderMusic();
+    return true;
+  }
+  // 点击列表条目：点正在播放的那首=停止；点锁定的=提示；其余=切换
+  function onMusicItemClick(id){
+    if(!id) return;
+    if(engine.state.music.playing === id) return void stopMusicTrack();
+    playMusicTrack(id);
+  }
+  function initMusicControls(){
+    const prev = $('mc-prev'), play = $('mc-play'), next = $('mc-next');
+    if(play && !play.dataset.bound){
+      play.dataset.bound = '1';
+      play.addEventListener('click', ()=> toggleMusicPlayback());
+    }
+    if(prev && !prev.dataset.bound){
+      prev.dataset.bound = '1';
+      prev.addEventListener('click', ()=> stepMusicPlayback(-1));
+    }
+    if(next && !next.dataset.bound){
+      next.dataset.bound = '1';
+      next.addEventListener('click', ()=> stepMusicPlayback(1));
+    }
+  }
+  if(document.readyState === 'loading'){
+    document.addEventListener('DOMContentLoaded', initMusicControls, { once: true });
+  } else {
+    initMusicControls();
   }

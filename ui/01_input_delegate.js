@@ -14,7 +14,9 @@
     const photoBtn = e.target.closest('[data-photo]');
     if(photoBtn){ viewPhoto(photoBtn.dataset.photo); return; }
     const musicBtn = e.target.closest('[data-music]');
-    if(musicBtn){ engine.playMusic(musicBtn.dataset.music); AudioSys.playTrack(musicBtn.dataset.music); return; }  // v0.4.10（E2）：点播真实出声
+    // v0.9.213：改走 onMusicItemClick——锁定的歌给提示且不起播、界面同步刷新、同一首再点=停止。
+    // 修复前这里直接 engine.playMusic + AudioSys.playTrack：引擎拒绝时声音照样响，界面却不动。
+    if(musicBtn){ onMusicItemClick(musicBtn.dataset.music); return; }
     // v0.1.7: 音乐 App 内的音效/环境音开关
     if(e.target.closest('#ss-sound')){ toggleSoundSetting(); return; }
     if(e.target.closest('#ss-bgm')){ toggleBgmSetting(); return; }

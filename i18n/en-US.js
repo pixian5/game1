@@ -116,6 +116,13 @@
     '赴约或拍照后会出现': 'Photos appear after dates or story events',
     '今日暂无日程': 'No events today',
     '未播放': 'Not playing',
+    // 音乐播放控制（v0.9.213：⏮ / ▶ / ⏭ 此前是死按钮）
+    '播放': 'Play',
+    '暂停': 'Pause',
+    '上一首': 'Previous track',
+    '下一首': 'Next track',
+    '这首歌还没解锁': 'This track is still locked',
+    '还没有可播放的曲子': 'No track available yet',
     '环境音': 'Ambient',
     '入职第一天': 'First Day',
     '沈砚之': 'Shen Yanzhi',

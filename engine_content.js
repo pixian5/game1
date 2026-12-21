@@ -30,6 +30,35 @@ Object.assign(PhoneEngine.prototype, {
     return true;
   },
 
+  // v0.9.213：音乐 App 的 ⏮ / ▶ / ⏭ 三个按钮此前根本没有处理器（点了完全没反应）。
+  // 这里补齐引擎侧的「停」与「上一首/下一首」，UI 只负责调用与渲染。
+  stopMusic(){
+    if(!this.state.music.playing) return false;
+    this.state.music.playing = null;
+    this.emit('musicChange', null);
+    return true;
+  },
+
+  // 已解锁曲目，按剧情表原始顺序（与音乐 App 列表顺序一致）
+  musicPlaylist(){
+    const unlocked = this.state.music.unlocked || [];
+    return Object.keys(this.story.music || {}).filter(id => unlocked.includes(id));
+  },
+
+  // delta=+1 下一首 / -1 上一首；未在播放时 +1 从第一首开始、-1 从最后一首开始；首尾循环
+  nextMusic(delta = 1){
+    const list = this.musicPlaylist();
+    if(!list.length) return null;
+    const cur = this.state.music.playing;
+    const idx = list.indexOf(cur);
+    const step = delta < 0 ? -1 : 1;
+    const target = idx < 0
+      ? (step > 0 ? list[0] : list[list.length - 1])
+      : list[(idx + step + list.length) % list.length];
+    if(!target) return null;
+    return this.playMusic(target) ? target : null;
+  },
+
   addNote(note){
     this.state.notes.unshift({...note, time:this.getDateLabel().full});
     this.emit('stateChange', this.state);

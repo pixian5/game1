@@ -1556,4 +1556,33 @@ test('v0.9.209: 投递的会话消息与群消息都带 day，且等于投递当
   assert.equal(gm.day, 6, '群消息要带投递当天，实际 ' + gm.day);
 });
 
+// v0.9.213：音乐 App 播放控制（⏮ / ▶ / ⏭ 曾是死按钮，锁定曲还会起播音频）。
+// 这一层只钉引擎契约：停、上下首、只在已解锁曲目里循环、未播放时的首尾语义。
+test('v0.9.213: 音乐播放控制——stopMusic / nextMusic 只在已解锁曲目里循环', ()=>{
+  const e = engine();
+  e.newGame();
+  const ids = Object.keys(e.story.music);
+  assert.ok(ids.length >= 3, '剧情表至少三首曲子');
+  // 只解锁第 1、3 首：第 2 首必须被跳过
+  e.state.music.unlocked = [ids[0], ids[2]];
+  assert.deepEqual(e.musicPlaylist(), [ids[0], ids[2]], '播放列表 = 已解锁曲目，按剧情表顺序');
+
+  // 未解锁：拒绝，且不改状态
+  assert.equal(e.playMusic(ids[1]), false, '未解锁曲目必须拒绝');
+  assert.equal(e.state.music.playing, null, '被拒绝后不能有正在播放曲目');
+
+  // 未播放时：下一首=第一首，上一首=最后一首
+  assert.equal(e.nextMusic(1), ids[0], '空态下一首从第一首开始');
+  assert.equal(e.nextMusic(-1), ids[2], '空态上一首从最后一首开始');
+
+  // 循环：ids[2] 的下一首回到 ids[0]（跳过未解锁的 ids[1]）
+  assert.equal(e.nextMusic(1), ids[0], '末尾下一首回到开头');
+  assert.equal(e.nextMusic(-1), ids[2], '开头上一首回到末尾');
+
+  // 停
+  assert.equal(e.stopMusic(), true, '正在播放时 stopMusic 要生效');
+  assert.equal(e.state.music.playing, null, '停止后 playing 为 null');
+  assert.equal(e.stopMusic(), false, '本来没播放时 stopMusic 返回 false（幂等）');
+});
+
 console.log('全部回归测试通过');
