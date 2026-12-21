@@ -1,7 +1,7 @@
 {
   "name": "neon-heart-game",
   "private": true,
-  "version": "0.9.207",
+  "version": "0.9.208",
   "scripts": {
     "test:regressions": "node test_regressions.js",
     "test:story": "node test_story.js",
@@ -95,6 +95,7 @@
     "release:drift": "node tools/release-drift.mjs",
     "release:gate": "node tools/release-ready.mjs --phase gate",
     "release:accept": "node tools/release-ready.mjs --phase accept",
+    "release:local": "node tools/release-local.mjs",
     "release:deploy": "node tools/release-chain.mjs",
     "release:auto-rollback:test": "node tools/release-auto-rollback-negative-test.mjs",
     "release:retry:test": "node tools/release-retry-test.mjs",
