@@ -6,8 +6,10 @@
  * 只有「点一下看有没有变化」才能发现。
  *
  * 做法：逐个应用首层枚举可见的 `button:not([disabled])` 与 `[data-action]:not([disabled])`，
- *       每次只点一个（点前重新进入该应用），比对点击前后的「屏 ID / innerText / toast」，
- *       三者都没变即记为候选。
+ *       每次只点一个（点前重新进入该应用），比对点击前后的「屏 ID / innerText / toast」；
+ *       v0.9.217 起再叠一层逐帧采样（点后 900ms 内每个动画帧比一次），因为有的控件只会「闪一下就回去」——
+ *       设置页「重新连接」先渲染「正在连接账号服务…」，本机 abort 太快（实测 2ms 出现 / 18ms 回到原卡），
+ *       前后快照完全看不见，被误判成死按钮。只认「内容真的不同」，单纯重绘同样内容（空列表筛选）不算有反应。
  *
  * 用法：
  *   node test_server.js &                       # 先起本地服务（默认 4187）
@@ -16,12 +18,14 @@
  *   node tools/noop-control-scan.mjs --strict   # 出现「未登记」的候选时退出码 1
  *   node tools/noop-control-scan.mjs --selftest # 自检：注入一个真·死按钮，必须被抓到（抓不到退出码 1）
  *   node tools/noop-control-scan.mjs --deep    # 顺带扫第二层：聊天会话、相册照片查看器
+ *   node tools/noop-control-scan.mjs --base http://127.0.0.1:4199  # 扫 dist 生产形态 bundle（需 ?debug=1 暴露测试钩子）
  *
  * 判定口径：
  *   - 只枚举「真的看得见」的控件（display:none / 零尺寸跳过），隐藏按钮不算死按钮；
  *   - 已激活的 tab（点击后仍 active）不算缺陷；
  *   - 打开文件选择框 / 触发下载 / 弹系统确认框被自动取消的，登记在 ALLOW 里并写明原因；
- *   - 其余一律算「未登记候选」，需要人工确认是真缺陷还是新登记的合理无变化。
+ *   - 其余一律算「未登记候选」，需要人工确认是真缺陷还是新登记的合理无变化；
+ *   - 静态服务器没有账号接口时 /api/health 会 404：资源级 4xx/5xx 只记在 httpErrors，不算 pageErrors（错误 ≠ 死按钮）。
  * 退出码：0 正常（含发现候选但不 strict）；1 --strict 下出现未登记候选 / 参数或环境错误。
  */
 'use strict';
@@ -83,7 +87,17 @@ async function main() {
   const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT } });
   const pageErrors = [];
   page.on('pageerror', (e) => pageErrors.push(String(e.message || e)));
-  page.on('console', (m) => { if (m.type() === 'error') pageErrors.push('console: ' + m.text()); });
+  // 资源加载失败（404 等）单独记 httpErrors：纯静态部署没有账号 API，/api/health 必然 404，
+  // 那是环境噪音而不是脚本错误；页面脚本异常才进 pageErrors。
+  const httpErrors = [];
+  page.on('response', (r) => { if (r.status() >= 400) httpErrors.push(`${r.status()} ${r.url()}`); });
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const text = m.text();
+    // 浏览器对资源错误只给一句「Failed to load resource」，URL 由 httpErrors 记，别当脚本异常
+    if (/Failed to load resource|\[NeonDebug\].*resource \d{3}/.test(text)) return;
+    pageErrors.push('console: ' + text);
+  });
 
   // 可见性口径：`display:none` / `visibility:hidden` / 零尺寸的控件玩家根本看不见，
   // 不能算进「点了没反应」的候选。教训：`.card-toggle`（查看详情）按设计只在 ≤360px 显示，
@@ -159,6 +173,17 @@ async function main() {
       } catch (_) {
         await page.waitForTimeout(300); // 数量本就不稳（例如列表随状态变化）时退回短等
       }
+      // 再等「连续两次数量一致」：账号卡这类要等健康探测回来才长出按钮，
+      // 只等数量到齐会踩到探测中的中间态，把按钮漏掉（0.9.216 扫 dist 时漏过「重新连接」）。
+      try {
+        await page.waitForFunction(() => {
+          const n = window.clickables().length;
+          if (window.__noopLast === n) return true;
+          window.__noopLast = n;
+          return false;
+        }, null, { timeout: 700, polling: 120 });
+      } catch (_) { /* 数量一直变（列表轮播等）就按当前状态扫 */ }
+      await page.evaluate(() => { window.__noopLast = -1; });
       const label = await page.evaluate((idx) => {
         const list = window.clickables();
         const el = list[idx];
@@ -181,6 +206,22 @@ async function main() {
         const s = document.querySelector('.screen.active');
         const toast = document.getElementById('toast');
         if (toast) toast.hidden = true;
+        // v0.9.217：「闪一下就回去」的变化（账号卡那次只有 16ms 的「正在连接…」）靠前后快照抓不到，
+        // 会被误判成死按钮。点后逐帧采样屏 ID / 文案 / toast，抓住瞬时变化。
+        // 只认「真的不一样」：单纯重绘出同样内容（如空列表筛选）不算有反应。
+        window.__noopFlash = false;
+        const baseId = s && s.id;
+        const baseText = s ? s.innerText : '';
+        const started = window.performance.now();
+        (function tick() {
+          const cur = document.querySelector('.screen.active');
+          const tst = document.getElementById('toast');
+          if (!cur || cur.id !== baseId || cur.innerText !== baseText || (tst && !tst.hidden && tst.textContent)) {
+            window.__noopFlash = true;
+            return;
+          }
+          if (window.performance.now() - started < 900) window.requestAnimationFrame(tick);
+        })();
         return { screen: s && s.id, text: s ? s.innerText : '', toast: '' };
       });
       const okClick = await page.evaluate((idx) => {
@@ -202,6 +243,7 @@ async function main() {
       });
       try {
         await page.waitForFunction((b) => {
+          if (window.__noopFlash) return true;
           const s = document.querySelector('.screen.active');
           const toast = document.getElementById('toast');
           if (!s || s.id !== b.screen) return true;
@@ -211,7 +253,9 @@ async function main() {
       } catch (_) { /* 等满仍无变化：按「无反应」记候选 */ }
       const after = await snap();
       // 判定：换屏 / 文案变化 / 出现任意 toast，任一条成立即算「有反馈」
-      const changed = before.screen !== after.screen || before.text !== after.text || !!after.toast;
+      // 逐帧采样抓到过差异也算有反应（捕捉「闪一下就回去」的瞬时反馈）
+      const flashed = await page.evaluate(() => !!window.__noopFlash);
+      const changed = flashed || before.screen !== after.screen || before.text !== after.text || !!after.toast;
       if (!changed) {
         const text = label.text || label.action;
         hits.push({ app, label: text, cls: label.cls, action: label.action, screen: before.screen, allowed: isAllowed(app, text) });
@@ -289,6 +333,7 @@ async function main() {
         clickedTotal += 1;
         try {
           await page.waitForFunction((b) => {
+            if (window.__noopFlash) return true;
             const s = document.querySelector('.screen.active');
             const toast = document.getElementById('toast');
             if (!s || s.id !== b.screen) return true;
@@ -301,7 +346,8 @@ async function main() {
           const toast = document.getElementById('toast');
           return { screen: s && s.id, text: s ? s.innerText : '', toast: toast && toast.hidden === false ? toast.textContent : '' };
         });
-        const changed = beforeDeep.screen !== afterDeep.screen || beforeDeep.text !== afterDeep.text || !!afterDeep.toast;
+        const deepFlashed = await page.evaluate(() => !!window.__noopFlash);
+        const changed = deepFlashed || beforeDeep.screen !== afterDeep.screen || beforeDeep.text !== afterDeep.text || !!afterDeep.toast;
         if (!changed) {
           const text = label.text || label.action;
           hits.push({ app: `${app}>${deepScreenId}`, label: text, cls: label.cls, action: label.action, screen: beforeDeep.screen, allowed: isAllowed(app, text) });
@@ -328,6 +374,10 @@ async function main() {
     candidates: hits.length,
     unexpected: unexpected.length,
     pageErrors: pageErrors.length,
+    // 只留前 10 条原文：数量够判断红不红，原文够定位是什么错
+    pageErrorSamples: pageErrors.slice(0, 10),
+    httpErrors: httpErrors.length,
+    httpErrorsSample: httpErrors.slice(0, 8),
     deep: DEEP ? DEEP_ENTRIES.map(([a, sel]) => ({ app: a, entry: sel })) : [],
     deepSkipped,
     hits,
