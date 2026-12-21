@@ -19,12 +19,18 @@ const TIMEOUT_MIN = Number(argMinutes || process.argv[2] || (argUntilEnding ? 45
 // 选线链只挂在天台遭遇链尾部，这个开关用来长效验证 v0.9.205 的选线兜底：
 // 不去天台也必须能在 finaleGate 拿到选线、并最终落到一个结局。
 const argNoRooftop = process.argv.includes('--no-rooftop');
+// v0.9.207：--sleep-only 表示「从不跨地点出行，每晚直接点『等到明天』」。
+// 这是一类真实玩家（懒得出门、只推进时间）的路径，用来抓“只推进时间就卡死”这类软锁。
+const argSleepOnly = process.argv.includes('--sleep-only');
 const ROOFTOP_RE = /天台|rooftop/i;
 const browser = await launchBrowser({ headless: true });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
 if (argNoRooftop) {
   // 注入到页面上下文：出行时过滤掉天台
   await page.addInitScript(() => { window.__noRooftop = true; });
+}
+if (argSleepOnly) {
+  await page.addInitScript(() => { window.__sleepOnly = true; });
 }
 const errs = [];
 page.on('pageerror', e => errs.push('pageerror: ' + String(e).slice(0, 150)));
@@ -53,6 +59,10 @@ const clickNotifications = () => page.evaluate(() => {
 });
 const travel = () => page.evaluate(() => {
   try { openApp('map'); } catch(_) {}
+  if (window.__sleepOnly) {
+    const skipOnly = document.querySelector('#map-list .map-skip-day');
+    if (skipOnly) { skipOnly.click(); return 1; }
+  }
   const all = [...document.querySelectorAll('#map-list .map-item:not(.locked):not(.current)')];
   const items = window.__noRooftop ? all.filter(el => !/天台|rooftop/i.test(el.textContent || '')) : all;
   if (items.length) { items[Math.floor(Math.random() * items.length)].click(); return items.length; }

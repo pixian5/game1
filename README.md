@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.206**（本地源码，**未发布**；线上 **0.9.203** 已于本轮经 CI 上线，冒烟 `ver 0.9.203 | steps 5/5 | fail 0`，postcheck `smoke pass | fail 0 | verdict pass`，回滚干跑 `--target 0.9.202` 命中 `site-backup-before-v0.9.203-20261221102455.tgz`）。本轮三件事：①修**结局后时间不冻**——`advanceTime`/`advanceToNextDay` 从 v0.9.21 起注释写着「ended=true → 不能推进」却没有闸门，实测 `shenyan_hidden` 在 day13 结算后一路涨到 **day28**、消息数冻在 165；现结局后（且不在第 14/15 天尾声）拒绝推进，地图「出发」改为提示去结局图鉴；②`tools/full_play.mjs` 支持 `--until-ending`/`--minutes=N`、空窗期打印卡点、每轮点开所有未读会话；③`tools/release-postcheck.mjs` 冒烟前冷却 5s、重试间隔 3s→10s。验证：`test_regressions` 全过、`playwright/after-ending-freeze.spec.js` 三内核 3 passed（反证 failed）、定向 35 passed、gate 12 步全过、三内核全量 **0.9.203：374 passed / 0 failed / 21 skipped / 32.6 分钟**。详见 [结局后时间冻结](docs/20261221-1035-结局后时间冻结-豆包.md)、[发布自检去假红](docs/20261221-1035-发布自检去假红-豆包.md)）
+- 当前版本：**v0.9.207**（本地源码，**未发布**；线上 **0.9.203** 已于本轮经 CI 上线，冒烟 `ver 0.9.203 | steps 5/5 | fail 0`，postcheck `smoke pass | fail 0 | verdict pass`，回滚干跑 `--target 0.9.202` 命中 `site-backup-before-v0.9.203-20261221102455.tgz`）。本轮三件事：①修**结局后时间不冻**——`advanceTime`/`advanceToNextDay` 从 v0.9.21 起注释写着「ended=true → 不能推进」却没有闸门，实测 `shenyan_hidden` 在 day13 结算后一路涨到 **day28**、消息数冻在 165；现结局后（且不在第 14/15 天尾声）拒绝推进，地图「出发」改为提示去结局图鉴；②`tools/full_play.mjs` 支持 `--until-ending`/`--minutes=N`、空窗期打印卡点、每轮点开所有未读会话；③`tools/release-postcheck.mjs` 冒烟前冷却 5s、重试间隔 3s→10s。验证：`test_regressions` 全过、`playwright/after-ending-freeze.spec.js` 三内核 3 passed（反证 failed）、定向 35 passed、gate 12 步全过、三内核全量 **0.9.203：374 passed / 0 failed / 21 skipped / 32.6 分钟**。详见 [结局后时间冻结](docs/20261221-1035-结局后时间冻结-豆包.md)、[发布自检去假红](docs/20261221-1035-发布自检去假红-豆包.md)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2026-12-21 14:10 真实玩家策略矩阵实跑（v0.9.207）**：给 `tools/full_play.mjs` 加 `--sleep-only`（从不跨地点出行、每晚只点地图顶部「⏩ 等到明天」），连同 0.9.206 的 `--no-rooftop` 把三类玩家各实跑一遍：**常规 240 轮 day15 / 不去天台 155 轮 day13 / 只睡 89 轮 day18，三条都落 `shenyan_hidden`，调试异常 0、浏览器错误 0**。未复现新的软锁；只睡比常规晚 3 天属内容节奏而非死锁。`npm run gate` 12 步全过。详见 [真实玩家策略矩阵实跑](docs/20261221-1410-真实玩家策略矩阵实跑-豆包.md)、[当前开发进度](docs/20261221-1410-当前开发进度-豆包.md)、[下一步待实现](docs/20261221-1410-下一步待实现-豆包.md)。
 
 **2026-12-21 12:40 不去天台能否到结局：端到端验证 + 全自动游玩夜间卡死（v0.9.206）**：给 `tools/full_play.mjs` 加 `--no-rooftop`（出行过滤天台），`--minutes=25 --no-rooftop` 实测 **第 155 轮 day13 经兜底选线落 `shenyan_hidden`，0 调试异常 / 0 浏览器错误**（0.9.205 前同场景是 day21、`endings []`）。顺带抓到工具缺陷：夜间地图没有可去的新地点时，`travel()` 退回点「当前地点」引擎不认、时间一分不走，常规路径实测停在 **day1 22:30** 空窗 100+ 轮；真实玩家点的是地图顶部「⏩ 等到明天」，修后常规路径 **第 240 轮 day15 到结局**、5 次空窗期全自愈。另在 `test_regressions.js` 加 `v0.9.206`：一路不选线到 day13（压后 31 条事件，沈线 9 条）→ 兜底选线 → 事件全部补发；反证用 0.9.204 的 `engine.js` 必失败。`npm run gate` 12 步全过。详见 [不去天台跑到结局与夜间卡死](docs/20261221-1240-不去天台跑到结局与全自动游玩夜间卡死-豆包.md)、[当前开发进度](docs/20261221-1240-当前开发进度-豆包.md)、[下一步待实现](docs/20261221-1240-下一步待实现-豆包.md)。
 
