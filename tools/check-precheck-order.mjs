@@ -19,6 +19,11 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WORKFLOW = path.join(ROOT, '.github', 'workflows', 'precheck.yml');
+// 2026-12-21：总输g 决定删除托管 CI，仅在云电脑本地测试；工作流已不存在时跳过这条契约检查。
+if (!fs.existsSync(WORKFLOW)) {
+  console.log('SKIP check-precheck-order: .github/workflows/precheck.yml 已删除（仅在云电脑本地测试）');
+  process.exit(0);
+}
 const text = fs.readFileSync(WORKFLOW, 'utf8');
 
 let checks = 0;
