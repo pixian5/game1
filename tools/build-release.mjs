@@ -9,8 +9,12 @@
  *   3) 生成 manifest.json（版本、git commit、文件数、总字节、构建时间、归档校验值）；
  *   4) 生成 SHA256SUMS，可用 `cd release/<版本> && sha256sum -c SHA256SUMS` 核对。
  *
- * 约束：本工具不自动 build；它打包的是当前 dist。dist/VERSION 与 package.json
- * 不一致时由 deploy:precheck 拦截，避免把错误版本封进发布包。
+ * v0.9.218：打包前先重建 dist（npm run build）。此前本工具「不自动 build」，直接封存现成 dist，
+ *   于是 dist 只要落后一次构建，发布包里就是旧代码、health.json 的 git_commit 还停在旧提交
+ *   （2026-12-21 实测：dist 建于 23:13 的 114ad99，而源码已提交到 fd9a886，线上 health 因此记错提交）。
+ *   现在顺序是：重建 dist → deploy:precheck（校验的是刚构建出的 dist）→ 打包。
+ *   --skip-build 可沿用现成 dist（仅供离线排查，不用于发布）。
+ * 约束：dist/VERSION 与 package.json 不一致时仍由 deploy:precheck 拦截，避免把错误版本封进发布包。
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -22,6 +26,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
 const RELEASE_ROOT = path.join(ROOT, 'release');
 const DRY_RUN = process.argv.includes('--dry-run');
+const SKIP_BUILD = process.argv.includes('--skip-build');
 
 let tempDir = null;
 
@@ -63,6 +68,21 @@ function gitOutput(args) {
   return result.stdout.trim();
 }
 
+// 重建 dist，保证发布包与当前源码 / 当前提交一一对应
+function runBuild() {
+  if (SKIP_BUILD) {
+    console.log('▶ 按 --skip-build 沿用现成 dist（仅限离线排查，不要用于发布）');
+    return;
+  }
+  console.log('▶ 重建 dist（npm run build）');
+  const result = spawnSync('npm', ['run', 'build'], { cwd: ROOT, stdio: 'inherit' });
+  if (result.status !== 0) {
+    const reason = result.status === null ? `signal ${result.signal || 'unknown'}` : `退出码 ${result.status}`;
+    fail(`dist 重建失败（${reason}）`);
+  }
+  console.log('✓ dist 已按当前源码重建');
+}
+
 function runPrecheck() {
   console.log('▶ 部署前总检（强制；失败不生成发布包）');
   const result = spawnSync('npm', ['run', 'deploy:precheck'], { cwd: ROOT, stdio: 'inherit' });
@@ -99,6 +119,7 @@ function main() {
     return;
   }
   // 必须在创建 release/ 之前执行总检；dry 模式不跑，避免 CI 重复 precheck。
+  runBuild();
   runPrecheck();
 
   const commit = gitOutput(['rev-parse', 'HEAD']) || 'unknown';
