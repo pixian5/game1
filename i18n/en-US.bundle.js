@@ -1,4 +1,4 @@
-/* neon-heart 英文译包 v0.9.202 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
+/* neon-heart 英文译包 v0.9.203 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
 
 /* ===== i18n/en-US.js ===== */
 /* ===== 霓虹心事 · English pack (en-US, v0.4.7 全量补完) =====
@@ -739,6 +739,7 @@
   // （清单由 tools/i18n-literal-coverage.mjs 扫源码得出；带 {占位符} 的键供显示层按形状自动套用）
     "霓虹心事 · 林夏的手机": "Neon Heart · Lin Xia's Phone",
     "二周目开始——收集与图鉴已继承": "New Game+ started — collections and gallery carried over",
+    "故事已经走到结局了——去「结局图鉴」看看你走出的路，想换一条就重开一局": "The story has reached its ending — open Ending Gallery to see the path you took, or start over to walk another one.",
     "到了{loc}，没什么特别的": "Arrived at {loc}. Nothing special here.",
     "观赏自动选：{opt}": "Auto-picked: {opt}",
     "时间流逝…": "Time passes…",
