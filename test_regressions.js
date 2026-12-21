@@ -1095,6 +1095,33 @@ test('v0.9.205: 到 finaleGate 还没选线时，选线会被重新递到玩家�
   assert.equal(fill(e2.state), undefined, '已选线不再出现选线');
 });
 
+// v0.9.206：兜底选线之后，选线前被压后的整条线事件必须补发（不能只弹个窗、内容全丢）
+// 背景：玩家从 day1 一路不选线到 day13，路线事件全被 _queuePendingRouteEvent 压进
+// state.pendingRouteEvents（实测 31 条，其中沈线 9 条）；chooseRoute 后必须全部补发，
+// 否则玩家拿到结局却整条线一条消息都没有。
+test('v0.9.206: 兜底选线后，选线前压后的该线事件全部补发，未来窗口不补', ()=>{
+  const e = engine();
+  e.newGame();
+  for(let d = 1; d < 13; d++){ e.advanceToNextDay(9); e.checkTimeEvents(); }
+  assert.equal(e.state.route, null, '造数：一路没选线');
+  const queued = (e.state.pendingRouteEvents || []).length;
+  assert.ok(queued > 0, '造数：选线前应有被压后的路线事件，实际 ' + queued);
+  const mine = (e.state.pendingRouteEvents || [])
+    .filter(x => STORY.events[x.id] && STORY.events[x.id].trigger && STORY.events[x.id].trigger.route === 'shenyan').length;
+  assert.ok(mine > 0, '造数：压后事件里应含沈线，实际 ' + mine);
+  e.checkTimeEvents();
+  assert.ok((e.state.pendingInteractions || []).some(it => it && it.type === 'route_choice'), '兜底选线已递出');
+  // 让补发用的 setTimeout 同步执行，便于同步断言
+  e._setTimeout = (fn) => { try { fn(); } catch (_) {} return 0; };
+  e._clearTimeout = () => {};
+  e.chooseRoute('shenyan');
+  assert.equal(e.state.route, 'shenyan', '选线生效');
+  assert.equal((e.state.pendingRouteEvents || []).length, 0, '补发后队列清空');
+  const fired = Object.keys(e.state.firedEvents)
+    .filter(id => STORY.events[id] && STORY.events[id].trigger && STORY.events[id].trigger.route === 'shenyan');
+  assert.ok(fired.length >= mine, `沈线事件应齐数补发：压后 ${mine} 条，实际触发 ${fired.length} 条`);
+});
+
 // ===== v0.7.1：三条线二周目变体均衡 =====
 
 test('v0.7.1: 三条线各有≥2个中段二周目变体且改道正确', ()=>{

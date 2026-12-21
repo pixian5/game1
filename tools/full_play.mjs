@@ -15,8 +15,17 @@ const BASE = process.env.TEST_BASE || 'http://127.0.0.1:4187';
 const argUntilEnding = process.argv.includes('--until-ending');
 const argMinutes = (process.argv.find(a => /^--minutes=\d+$/.test(a)) || '').split('=')[1];
 const TIMEOUT_MIN = Number(argMinutes || process.argv[2] || (argUntilEnding ? 45 : 15));
+// v0.9.206：--no-rooftop 表示「整局都不去天台」。
+// 选线链只挂在天台遭遇链尾部，这个开关用来长效验证 v0.9.205 的选线兜底：
+// 不去天台也必须能在 finaleGate 拿到选线、并最终落到一个结局。
+const argNoRooftop = process.argv.includes('--no-rooftop');
+const ROOFTOP_RE = /天台|rooftop/i;
 const browser = await launchBrowser({ headless: true });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+if (argNoRooftop) {
+  // 注入到页面上下文：出行时过滤掉天台
+  await page.addInitScript(() => { window.__noRooftop = true; });
+}
 const errs = [];
 page.on('pageerror', e => errs.push('pageerror: ' + String(e).slice(0, 150)));
 page.on('console', m => { if (m.type() === 'error' && !/favicon|net::|Failed|quota/.test(m.text())) errs.push('console: ' + m.text().slice(0, 120)); });
@@ -44,8 +53,14 @@ const clickNotifications = () => page.evaluate(() => {
 });
 const travel = () => page.evaluate(() => {
   try { openApp('map'); } catch(_) {}
-  const items = [...document.querySelectorAll('#map-list .map-item:not(.locked):not(.current)')];
+  const all = [...document.querySelectorAll('#map-list .map-item:not(.locked):not(.current)')];
+  const items = window.__noRooftop ? all.filter(el => !/天台|rooftop/i.test(el.textContent || '')) : all;
   if (items.length) { items[Math.floor(Math.random() * items.length)].click(); return items.length; }
+  // v0.9.206：夜间/未解锁时地图上没有任何「可去的新地点」，旧实现退回点「当前地点」——
+  // 引擎不接受，时间一分钟都不走，于是整局永远停在第 1 天 22:30（实测空窗期 100+ 轮）。
+  // 真实玩家这时点的是地图顶部的「⏩ 等到明天」，工具也必须走这条路。
+  const skip = document.querySelector('#map-list .map-skip-day');
+  if (skip) { skip.click(); return 1; }
   const home = document.querySelector('#map-list .map-item');
   if (home) { home.click(); return 1; }
   return 0;
