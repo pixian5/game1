@@ -684,6 +684,7 @@ class PhoneEngine {
     } else if(evt.type === 'route_choice'){
       // 路线选择：发出提示消息后等待玩家选择
       this._addInteraction({id:`route:${eventId}`, type:'route_choice', eventId});
+      this.state.flags.route_choice_offered = 1;   // v0.9.205：用于选线兜底只递一次
       this.emit('routeChoiceReady', this.story.routeChoice);
       this.emit('stateChange', this.state);
       return;
@@ -722,8 +723,31 @@ class PhoneEngine {
     if(evt.then) this._queueEventDispatch(evt.then, 400);
   }
 
+  // v0.9.205：到了 finaleGate 还没选线 → 重新把选线递给玩家（不自动选择）
+  _ensureRouteChoiceOffered(){
+    if(this.state.route || this.state.ended) return false;
+    if(this.state.flags && this.state.flags.route_choice_offered) return false;
+    const gate = Number(this.story.finaleGate || 13);
+    if(!Number.isFinite(gate) || this.state.day < gate) return false;
+    if(this._findInteraction(it => it && it.type === 'route_choice')) return false;
+    this.state.flags.route_choice_offered = 1;
+    this._addInteraction({id:'route:fallback', type:'route_choice', eventId:'route_choice_trigger'});
+    this.queueMessage({from:'narrator', text:'（夜又深了。有些事总得先做个决定——回谁的消息？）'});
+    this.emit('routeChoiceReady', this.story.routeChoice);
+    this.emit('stateChange', this.state);
+    return true;
+  }
+
   checkTimeEvents(){
     this._releasePendingFinale();   // v0.9.7（D2-A′）：到日子了再放行最终抉择
+    // v0.9.205：选线兜底。
+    // 旧实现里「路线选择」只挂在「天台 → photo_rooftop → route_choice_night」这条遭遇链尾部：
+    // 玩家只要没去天台，state.route 就永远是 null，而主线/日常/最终抉择全都按路线过滤，
+    // 于是 day13（finaleGate）之后既没有新事件、也没有最终抉择、更不会有结局——天数照涨、界面死掉。
+    // 实测证据（tools/full_play.mjs --minutes=11）：day13、route=(未选线)、firedEvents=116、
+    // 无待答选择、无 pendingFinale、endings=[]，之后 20+ 游戏日零消息。
+    // 修法：到了 finaleGate 还没选线，就把选线重新递到玩家面前（只递一次，绝不替他选）。
+    this._ensureRouteChoiceOffered();
     // 检查基于时间触发的事件
     const t = this.getTime();
     const d = this.state.day;

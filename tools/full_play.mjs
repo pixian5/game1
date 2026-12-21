@@ -62,9 +62,17 @@ const handleCall = (action) => page.evaluate((act) => {
   if (btn && btn.offsetParent) { btn.click(); return true; }
   return false;
 }, action);
+// v0.9.205：不能只盯 `#ending-screen.active`。
+// 实测 0.9.203 那轮：结局在 day13 就结算了（state.endingSeen 有值），但结局屏早被主循环的后续操作顶掉，
+// 于是「已经到结局」被判成「没到结局」，一路空转到 day28。
+// 所以先看屏幕，再看引擎状态：state.ended && lastEndingId 也算到达结局。
 const checkEnding = () => page.evaluate(() => {
-  if (document.querySelector('.screen.active')?.id !== 'ending-screen') return null;
-  return document.getElementById('ending-title')?.textContent || '(结局)';
+  if (document.querySelector('.screen.active')?.id === 'ending-screen') {
+    return document.getElementById('ending-title')?.textContent || '(结局)';
+  }
+  const e = window.__neonTest?.engine;
+  if (e && e.state.ended && !e.state.afterEnding && e.state.lastEndingId) return '（state）' + e.state.lastEndingId;
+  return null;
 });
 // 去消息 App 并打开第一个会话
 const goToMessages = () => page.evaluate(() => {
@@ -245,7 +253,16 @@ const gameState = await page.evaluate(() => {
     affection: JSON.stringify(e.state.affection),
     endings: Object.keys(e.state.endingSeen || {}),
     achievements: Object.keys(e.state.achievements || {}).length,
-    collected: e.state.collected.length
+    collected: e.state.collected.length,
+    // v0.9.205：把“为什么没到结局”需要看的字段一并打出来
+    route: e.state.route || '(未选线)',
+    ended: !!e.state.ended,
+    afterEnding: !!e.state.afterEnding,
+    pendingFinale: e.state.pendingFinale ? (e.state.pendingFinale.eventId + '@day' + e.state.pendingFinale.day) : '(无)',
+    firedEvents: Object.keys(e.state.firedEvents || {}).length,
+    pendingChoiceConvs: Object.entries(e.state.conversations || {}).filter(([,c]) => c && c.pendingChoice)
+      .map(([k]) => k).join(',') || '(无)',
+    pendingQueue: Object.entries(e.state.conversations || {}).reduce((a, [,c]) => a + ((c && c.choiceQueue && c.choiceQueue.length) || 0), 0)
   } : {};
 });
 

@@ -1037,6 +1037,63 @@ test('v0.9.203: 结局后时间与天数不再推进，第14/15天尾声仍可�
   assert.equal(e2.state.minute, before + 30, '正常游玩推进 30 分钟');
 });
 
+// v0.9.205：第 15 天过完之后时间必须停在第 15 天（旧逻辑 day15Done 之后 ended=true，
+// 但当时 advanceTime 没有闸门，天数还能继续涨）
+test('v0.9.205: 过完第 15 天后时间与天数都不再推进', ()=>{
+  const e = engine();
+  e.newGame();
+  e.state.ended = true;
+  e.state.afterEnding = true;
+  e.state.afterEndingDay = 15;
+  e.state.day = 15;
+  e.state.minute = 20 * 60;
+  e.state.route = 'shenyan';
+  e.state.lastEndingId = 'shenyan_hidden';
+  e.state.day14Done = true;
+  assert.equal(e.finishDay15(), true, 'finishDay15 应当收尾成功');
+  assert.equal(e.state.ended, true, '收尾后回到结局态');
+  assert.equal(e.state.afterEnding, false, '收尾后 afterEnding 清零');
+  const day = e.state.day;
+  const minute = e.state.minute;
+  assert.equal(e.advanceTime(30), false, '第 15 天过完后 advanceTime 必须拒绝');
+  assert.equal(e.state.day, day, '天数停在收尾那天');
+  assert.equal(e.state.minute, minute, '时间停在收尾那刻');
+  assert.equal(e.advanceToNextDay(9), false, '第 15 天过完后 advanceToNextDay 必须拒绝');
+  assert.equal(e.state.day, day, '跳日也被拒');
+});
+
+
+// v0.9.205：没去过天台也能选线（选线兜底）
+// 旧实现里路线选择只挂在天台遭遇链尾部，玩家没去天台就永远 route=null，
+// day13 之后没有主线、没有最终抉择、也没有结局（实测 day21 仍然 endings=[]）。
+test('v0.9.205: 到 finaleGate 还没选线时，选线会被重新递到玩家面前（且只递一次）', ()=>{
+  const e = engine();
+  e.newGame();
+  e.state.day = Number(STORY.finaleGate || 13);
+  e.state.minute = 9 * 60;
+  e.state.route = null;
+  e.state.ended = false;
+  assert.equal(e.checkTimeEvents() === undefined || true, true);
+  const fill = (st) => (st.pendingInteractions || []).find(it => it && it.type === 'route_choice');
+  const pending = fill(e.state);
+  assert.ok(pending, 'day>=finaleGate 且无路线时必须出现待处理的选线');
+  assert.equal(e.state.flags.route_choice_offered, 1, '标记已递过选线');
+  // 只递一次：再次检查不会重复塞
+  const before = e.state.pendingInteractions.length;
+  e.checkTimeEvents();
+  assert.equal(e.state.pendingInteractions.length, before, '重复检查不再新增选线交互');
+  // 玩家选线后 resolve 生效
+  e.chooseRoute('luci');
+  assert.equal(e.state.route, 'luci', '选线后 route 生效');
+  // 已选线的人不会被兜底打扰
+  const e2 = engine();
+  e2.newGame();
+  e2.state.day = 20;
+  e2.state.route = 'shenyan';
+  e2.state.flags.route_choice_offered = 1;
+  e2.checkTimeEvents();
+  assert.equal(fill(e2.state), undefined, '已选线不再出现选线');
+});
 
 // ===== v0.7.1：三条线二周目变体均衡 =====
 
