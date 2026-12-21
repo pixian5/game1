@@ -122,3 +122,52 @@ test('⏮ / ▶ / ⏭ 三个控制键都有反应（v0.9.213）', async ({ page 
   expect(s.audio).toBe(null);
   expect(s.icon).toBe('▶');
 });
+
+/* ===== 音频模块懒加载窗口（v0.9.214）=====
+ * audio.js 是首帧后才异步加载的，在它到位前 window.AudioSys 是空实现桩（__stub=true）。
+ * 修复前：这 2 秒内点歌 → 引擎与界面显示在播，但完全没有声音，补载完成后也不会自动补起播。
+ * 线上实测：加载后 2.5s 内点「夏」playingTrack 仍为 null；等补载完成再点就正常。
+ */
+test('音频模块还在懒加载时点歌：不误判为已播，等模块到位后自动补起播（v0.9.214）', async ({ page }) => {
+  const ids = await openMusic(page);
+
+  // 造一个「桩 + 稍后才就绪」的现场：记录谁收到了 playTrack
+  const stubResult = await page.evaluate(async (id) => {
+    const log = [];
+    window.AudioSys = {
+      __stub: true,
+      play(){}, startVoicemail(){}, stopVoicemail(){},
+      playTrack(t){ log.push('stub:' + t); },
+      playingTrack(){ return null; },
+      isEnabled(){ return true; }, setVolume(){}, getVolumes(){ return {}; },
+      isBgmEnabled(){ return false; }, setSound(){}, setBgm(){}, applyTheme(){}, applyAmbience(){},
+    };
+    window.__neonLoadLazy = (key) => new Promise(resolve => {
+      setTimeout(() => {
+        window.AudioSys = {
+          playTrack(t){ log.push('real:' + t); window.__realTrack = t; },
+          playingTrack(){ return window.__realTrack || null; },
+          __stub: false,
+        };
+        resolve({ key });
+      }, 300);
+    });
+    const e = window.__neonTest.engine;
+    e.state.music.unlocked = [id];
+    e.emit('stateChange', e.state);
+    window.openApp('music');
+    await new Promise(r => setTimeout(r, 200));
+    document.querySelector(`[data-music="${id}"]`).click();
+    const immediate = { playing: e.state.music.playing, np: document.getElementById('np-title').textContent };
+    await new Promise(r => setTimeout(r, 900));
+    return { log, immediate, realTrack: window.__realTrack || null };
+  }, ids[0]);
+
+  // 引擎与界面立刻响应（不是「点了没反应」）
+  expect(stubResult.immediate.playing).toBe(ids[0]);
+  expect(stubResult.immediate.np).not.toBe('未播放');
+  // 桩期间不能假报已起播；补载完成后必须真的把这首交给音频模块
+  expect(stubResult.log).toContain('real:' + ids[0]);
+  expect(stubResult.log.filter(x => x.startsWith('stub:'))).toEqual([]);
+  expect(stubResult.realTrack).toBe(ids[0]);
+});

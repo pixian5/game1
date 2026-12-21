@@ -212,14 +212,37 @@
     return (engine.musicPlaylist ? engine.musicPlaylist() : [])
       .filter(id => !!STORY.music[id]);
   }
+  // v0.9.214：audio.js 是「首帧后再懒加载」的，在它到位之前 window.AudioSys 是一个空实现桩。
+  // 桩在线时点歌 → 引擎与界面都显示在播，但一点声音都没有，而且补载完成后也不会自动补起播
+  //（线上实测：加载后 2.5 秒内点「夏」，playingTrack 仍为 null；等到补载完成再点就正常）。
+  // 这里统一等真实音频模块到位再起播；补载期间玩家若已切歌/暂停则不补播。
+  function audioModuleReady(){
+    // 显式走 window.AudioSys：audio.js 里是 `const AudioSys = ...`（词法绑定），
+    // 直接写 AudioSys 会绕过 window 上的桩/覆盖，测试与懒加载替换都观察不到。
+    return !!(window.AudioSys && !window.AudioSys.__stub);
+  }
+  function startAudioTrack(id){
+    if(!id) return;
+    const fire = () => {
+      if(!audioModuleReady()) return;
+      const a = window.AudioSys;
+      if(!a || typeof a.playTrack !== 'function') return;
+      if(typeof a.playingTrack === 'function' && a.playingTrack() === id) return;
+      a.playTrack(id);
+    };
+    if(audioModuleReady()){ fire(); return; }
+    if(typeof window.__neonLoadLazy === 'function'){
+      Promise.resolve(window.__neonLoadLazy('audio')).then(()=>{
+        if(engine.state.music.playing === id) fire();
+      }).catch(()=>{});
+    }
+  }
   function playMusicTrack(id){
     if(!id) return false;
     const ok = engine.playMusic(id);
     if(!ok){ toast(window.t('这首歌还没解锁')); return false; }
-    // 同一首在 AudioSys 里再调一次会切换成「停」，所以先比对再起播
-    if(window.AudioSys && typeof AudioSys.playingTrack === 'function' && AudioSys.playingTrack() !== id){
-      AudioSys.playTrack(id);
-    }
+    // 同一首在 AudioSys 里再调一次会切换成「停」，所以先比对再起播；音频未就绪时等它到位
+    startAudioTrack(id);
     // 起播成功时顺手收掉上一条「还没解锁」提示：否则会出现「提示说没解锁、歌却在放」
     const tst = $('toast');
     if(tst && !tst.hidden) tst.hidden = true;
@@ -230,8 +253,8 @@
     const was = engine.state.music.playing;
     if(!was) return false;
     engine.stopMusic();
-    // playTrack(null)：把当前曲目清空（传 wav 之外的 id 会误起播，这里必须传 null）
-    if(window.AudioSys && typeof AudioSys.playTrack === 'function') AudioSys.playTrack(null);
+    // playTrack(null)：把当前曲目清空（传曲目 id 会误起播，这里必须传 null）
+    if(audioModuleReady() && typeof window.AudioSys.playTrack === 'function') window.AudioSys.playTrack(null);
     renderMusic();
     return true;
   }
@@ -246,7 +269,7 @@
     if(!list.length){ toast(window.t('还没有可播放的曲子')); return false; }
     const id = engine.nextMusic(delta);
     if(!id) return false;
-    if(window.AudioSys && typeof AudioSys.playingTrack === 'function' && AudioSys.playingTrack() !== id) AudioSys.playTrack(id);
+    startAudioTrack(id);
     renderMusic();
     return true;
   }
