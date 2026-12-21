@@ -1,0 +1,203 @@
+#!/usr/bin/env node
+/* ===== 点击命中巡检（hit-test-scan）=====
+ * 目的：把「控件看得见、但点下去落在别人身上」这类层级遮挡缺陷变成可重复执行的巡检。
+ * 缘起（v0.9.219）：照片大图开着时来一条消息通知，`.notif-stack`(z-index 180) 盖在 `.overlay-screen`(150) 之上，
+ * 右上角「关闭」点不动——功能测试抓不到（探针脚本与产品代码单看都没错），全靠 `elementFromPoint` 才现形。
+ *
+ * 做法：逐个应用首层，对每个「真的看得见」的控件做命中测试：
+ *   取控件中心点 → document.elementFromPoint → 最上层元素必须是控件自身或其子/祖先节点；
+ *   落在别的元素上即记为候选，候选要连同「挡住它的元素」一起报出来，便于直接定位层级矛盾。
+ *
+ * 不算缺陷（登记在 ALLOW 里，或按规则直接忽略）：
+ *   - 通知横幅 / toast / 里程碑通知盖在普通界面之上：这是设计（横幅本身可点、几秒后淡出）；
+ *   - 控件自身就在通知横幅里（横幅被模态盖住时点不到是应有行为，由 0.9.219 的用例单测覆盖）；
+ *   - 控件不可见（`display:none` / 零尺寸 / `visibility:hidden`）。
+ *
+ * 用法：
+ *   node test_server.js &                        # 先起本地服务（默认 4187）
+ *   node tools/hit-test-scan.mjs                 # 中文、默认 390×844
+ *   node tools/hit-test-scan.mjs --lang en-US
+ *   node tools/hit-test-scan.mjs --strict        # 出现未登记候选时退出码 1（总闸用这个）
+ *   node tools/hit-test-scan.mjs --base http://127.0.0.1:4199   # 扫 dist 生产形态
+ *   node tools/hit-test-scan.mjs --selftest      # 自检：给首屏首个按钮盖一层遮挡，必须被抓到
+ * 退出码：0 正常；1 --strict 下有未登记候选 / 参数或环境错误。
+ */
+'use strict';
+import pw from 'playwright';
+
+const { chromium } = pw;
+
+const argv = process.argv.slice(2);
+const has = (f) => argv.includes(f);
+const val = (f, d) => {
+  const i = argv.indexOf(f);
+  return i >= 0 && argv[i + 1] ? argv[i + 1] : d;
+};
+
+const BASE = val('--base', process.env.HIT_SCAN_BASE || 'http://127.0.0.1:4187');
+const LANG = val('--lang', 'zh-CN');
+const STRICT = has('--strict');
+const SELFTEST = has('--selftest');
+
+// 设计上就该浮在最上层的容器：它们盖住普通界面不算遮挡缺陷
+const OVERLAY_SELECTORS = ['#notif-stack', '#toast', '#milestone-notif-stack', '.ach-notif', '.egg-notif'];
+
+// 人工确认过「点了确实有反应 / 遮挡属设计」的候选：前缀匹配，[应用, 控件文案, 原因]
+const ALLOW = [
+  // 目前没有已知项；出现新候选请先人工确认再登记，别默默加白名单
+];
+
+function log(line) {
+  process.stdout.write(`${line}\n`);
+}
+
+async function boot(page) {
+  await page.goto(`${BASE}/?debug=1&lang=${LANG}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 30000 });
+  await page.evaluate(() => { try { localStorage.clear(); } catch (_) {} });
+  await page.click('#lock-screen');
+  await page.evaluate(async () => {
+    const e = window.__neonTest.engine;
+    e.state.day = 12;
+    e.state.minute = 20 * 60;
+    e.emit('stateChange', e.state);
+    await new Promise((r) => setTimeout(r, 600));
+    e.state.appsUnlocked = Object.fromEntries(
+      [...document.querySelectorAll('[data-app]')].map((el) => [el.dataset.app, true])
+    );
+  });
+}
+
+// 在页面里做命中测试（一次 evaluate 扫完当前首层，避免逐控件往返）
+const probe = (page, scope) => page.evaluate((args) => {
+  const { scopeName, overlaySelectors } = args;
+  const isOverlay = (el) => overlaySelectors.some((sel) => {
+    const node = document.querySelector(sel);
+    return node && (node === el || node.contains(el) || el.contains(node));
+  });
+  const list = [...document.querySelectorAll('button:not([disabled]), [data-action]:not([disabled]), [data-back]')];
+  const out = [];
+  for (const el of list) {
+    const st = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+    if (st.display === 'none' || st.visibility === 'hidden' || el.offsetParent === null) continue;
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue; // 滚出屏幕的先不算
+    const hit = document.elementFromPoint(x, y);
+    if (!hit) continue;
+    if (hit === el || el.contains(hit) || hit.contains(el)) continue;
+    if (isOverlay(el)) continue; // 控件自己在横幅/toast 里：它被模态盖住是应有行为
+    // 横幅/toast 盖住**普通界面**属设计；盖住**模态浮层**（.overlay-screen / role=dialog）不属设计，
+    // 正是 v0.9.219 的事故形态，必须报出来。
+    const inModal = !!el.closest('.overlay-screen, [role="dialog"]');
+    if (isOverlay(hit) && !inModal) continue;
+    out.push({
+      scope: scopeName,
+      label: (el.textContent || el.getAttribute('aria-label') || el.dataset.action || el.id || '?').trim().replace(/\s+/g, ' ').slice(0, 28),
+      covering: (String(hit.className || '') || hit.tagName).slice(0, 60),
+      coveringText: (hit.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 28),
+    });
+  }
+  return out;
+}, { scopeName: scope, overlaySelectors: OVERLAY_SELECTORS });
+
+const allowed = (item) => ALLOW.some(([scope, label]) => item.scope === scope && item.label.startsWith(label));
+
+async function main() {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const pageErrors = [];
+  page.on('pageerror', (e) => pageErrors.push(String(e)));
+
+  await boot(page);
+
+  if (SELFTEST) {
+    // 自检：给首屏第一个可见按钮盖一层同尺寸的透明遮挡，命中测试必须报出来
+    const covered = await page.evaluate(() => {
+      const btn = [...document.querySelectorAll('#home-screen button, .home-dock button')]
+        .find((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+      if (!btn) return null;
+      const r = btn.getBoundingClientRect();
+      const mask = document.createElement('div');
+      mask.id = 'hit-selftest-mask';
+      mask.className = 'hit-selftest-mask'; // 让探针回报里能一眼看出是自己注入的遮挡
+      mask.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;background:transparent;z-index:9999;`;
+      document.body.appendChild(mask);
+      return (btn.textContent || '?').trim().slice(0, 28);
+    });
+    if (!covered) {
+      log('HIT SCAN SELFTEST | FAIL | 首屏没有可用按钮，自检无法进行');
+      await browser.close();
+      process.exit(1);
+    }
+    const found = await probe(page, 'selftest');
+    if (has('--debug')) log(`  自检诊断：遮挡了「${covered}」，探针回报 ${found.length} 个候选：${JSON.stringify(found.slice(0, 3))}`);
+    const norm = (t) => String(t).replace(/\s+/g, ' ').trim();
+    const hit = found.find((f) => f.covering.includes('hit-selftest-mask') || norm(f.label) === norm(covered));
+    await browser.close();
+    if (hit) {
+      log('HIT SCAN SELFTEST | 注入的遮挡已被抓出，判定口径有效');
+      process.exit(0);
+    }
+    log('HIT SCAN SELFTEST | FAIL | 注入的遮挡没有被抓出，命中口径失效');
+    process.exit(1);
+  }
+
+  const apps = await page.evaluate(() => [...document.querySelectorAll('[data-app]')].map((el) => el.dataset.app));
+  const candidates = [];
+  for (const app of apps) {
+    await page.evaluate((id) => { window.openApp(id); }, app);
+    // 等控件数量稳定两拍：有的卡片要等一次异步渲染才长出按钮
+    await page.waitForFunction(() => {
+      const n = document.querySelectorAll('button:not([disabled]), [data-action]:not([disabled]), [data-back]').length;
+      if (window.__hitLast === n) return true;
+      window.__hitLast = n;
+      return false;
+    }, null, { timeout: 4000, polling: 120 }).catch(() => {});
+    candidates.push(...await probe(page, `app:${app}`));
+  }
+
+  // 照片大图（模态）单独测一遍：这正是 0.9.219 的事故场景
+  await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    e.state.photos = Object.keys(e.story.photos).map((id) => ({ id, ...e.story.photos[id], unlocked: true }));
+    renderAlbum();
+    window.openApp('album');
+  });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => {
+    const first = document.querySelector('#album-grid [data-photo]');
+    if (first) viewPhoto(first.dataset.photo);
+  });
+  await page.waitForTimeout(300);
+  candidates.push(...await probe(page, 'photoView'));
+  // 再叠一条通知横幅测一遍：v0.9.219 的事故正是「大图开着时来通知，关闭按钮被横幅吃掉点击」
+  await page.evaluate(() => showNotif('susu', '命中巡检用通知'));
+  await page.waitForTimeout(250);
+  candidates.push(...await probe(page, 'photoView+notif'));
+  await page.evaluate(() => { const s = document.getElementById('notif-stack'); if (s) s.innerHTML = ''; });
+
+  await browser.close();
+
+  const unregistered = candidates.filter((c) => !allowed(c));
+  log(`HIT SCAN | ${LANG} | 390x844 | apps ${apps.length} | candidates ${candidates.length} | 未登记 ${unregistered.length} | pageErrors ${pageErrors.length}`);
+  for (const c of candidates) log(`  · ${c.scope} | ${c.label} ← 被 ${c.covering}（${c.coveringText}）挡住${allowed(c) ? ' (已登记)' : ''}`);
+  for (const e of pageErrors.slice(0, 5)) log(`  pageError: ${e.slice(0, 160)}`);
+
+  if (pageErrors.length) {
+    log('HIT SCAN | FAIL | 页面报错，命中结果不可信');
+    process.exit(1);
+  }
+  if (STRICT && unregistered.length) {
+    log('HIT SCAN | FAIL | 存在未登记的遮挡候选');
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+main().catch((err) => {
+  log(`HIT SCAN | FAIL | ${err && err.message ? err.message : err}`);
+  process.exit(1);
+});
