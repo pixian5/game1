@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.219**（源码与线上一致；Instabox 箱 `8081-agqxoy6u363jxgfufg2onqxbm4`，`/health.json` = `version 0.9.218 / commit 327c450`）。本轮两件事：①死按钮巡检加**逐帧采样**，消除「闪一下就回去」的瞬时反馈误判——设置页「重新连接」点击后只渲染 2ms 就回到原卡（本机 abort 极快），前后快照抓不到而被记成死按钮，实测属误报、产品代码未改，改的是判定口径；②`build:release` 打包前**强制重建 dist**，修「封存旧 dist → health.json 提交号漂移」（0.9.217 曾记成 `114ad99` 而源码已是 `fd9a886`）。验证：gate 13 步全过、三内核绑定守门 3 passed、账号重连用例三内核 6 passed、线上冒烟 5/5 fail 0、postcheck verdict pass、回滚干跑 `--target 0.9.217` 命中。详见 [巡检瞬时反馈误判与三内核守门](docs/20261221-2320-巡检瞬时反馈误判与三内核守门-豆包.md)、[发布包预重建 dist](docs/20261221-2332-发布包预重建dist修提交号漂移-豆包.md)）
+- 当前版本：**v0.9.219**（源码与线上一致；Instabox 箱 `8081-agqxoy6u363jxgfufg2onqxbm4`，`/health.json` = `version 0.9.219 / commit 4b554db`）。本轮三件事：①**修真实缺陷**——通知横幅 z-index(180) 高于浮层屏(150)，照片大图开着时来消息通知，横幅压在右上角「关闭」上并吃掉点击（玩家表现为「关不掉、像卡住」，0.9.218 全量在 firefox 上真红一次），现把 `.overlay-screen`/`.vm-overlay` 抬到 185 并加**命中测试**守门；②巡检加逐帧采样，消除「闪一下就回去」的瞬时反馈误判；③`build:release` 打包前强制重建 dist，修 health.json 提交号漂移。验证：gate 13 步全过、三内核全量 403 passed / 1 failed（该红已修）/ 34.0 分钟、账号接口 125 通过 / 0 失败、端到端 1 passed、线上冒烟 5/5 fail 0、回滚干跑 `--target 0.9.218` 命中。详见 [通知横幅盖住照片大图关闭按钮](docs/20261222-0038-通知横幅盖住照片大图关闭按钮-豆包.md)、[巡检瞬时反馈误判与三内核守门](docs/20261221-2320-巡检瞬时反馈误判与三内核守门-豆包.md)、[发布包预重建 dist](docs/20261221-2332-发布包预重建dist修提交号漂移-豆包.md)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2026-12-22 00:38 v0.9.219**：修**真实缺陷**——通知横幅 `.notif-stack` z-index 180 高于浮层屏 `.overlay-screen` 的 150，照片大图开着时来一条消息通知，横幅正好压在右上角「关闭」上并吃掉点击（0.9.218 全量 firefox 真红：`locator.click` 等元素可点超时，日志明写 `notif-stack subtree intercepts pointer events`）。修法：`.overlay-screen` 与 `.vm-overlay` 抬到 185（高于通知 180，仍低于 toast/状态栏 200、维护提示 220、弹窗 1000、里程碑通知 2000）。新增命中测试用例（`elementFromPoint` 必须是关闭按钮自身 + 真点击能关 + 通知不被误删），**反证未改 CSS 三内核 3 failed、修后 3 passed**；定向三内核 52 passed / 8 skipped / 0 failed；gate 13 步全过；发布 `smoke 5/5 fail 0`、`postcheck verdict pass`、`health 0.9.219 / 4b554db`、回滚干跑 `--target 0.9.218` 命中。详见 [通知横幅盖住照片大图关闭按钮](docs/20261222-0038-通知横幅盖住照片大图关闭按钮-豆包.md)。
 
 **2026-12-21 23:40 v0.9.218**：`tools/build-release.mjs` 打包前强制 `npm run build`（新增 `--skip-build` 仅限离线排查），修「发布包封存旧 dist、`/health.json` 的 git_commit 停在旧提交」——0.9.217 线上曾记成 `114ad99`、源码已是 `fd9a886`；修后 `dist/health.json` 与线上 health 均为 `0.9.218 / 327c450`。发布链：冒烟首试 `ERR_TIMED_OUT` → 退避 30s 重试 5/5 fail 0、postcheck pass、rollback not-needed，回滚干跑 `--target 0.9.217` → `newest-and-version-match`。gate 13 步全过。详见 [发布包预重建 dist](docs/20261221-2332-发布包预重建dist修提交号漂移-豆包.md)、[当前开发进度](docs/20261221-2340-当前开发进度-豆包.md)、[下一步待实现](docs/20261221-2340-下一步待实现-豆包.md)。
 
