@@ -185,6 +185,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 
 ## 当前开发进度
 
+**2026-12-21 14:35 本机一键发布 release:local（v0.9.208 已上线）**：新增 `tools/release-local.mjs` + `npm run release:local`，把 CI 删除后要手抄的四步串起来：预检三端版本 → `build:release`（含强制 `deploy:precheck`）并校验 `dist/VERSION` → 推 gh-pages 预览并轮询到目标版本 → `release:deploy --go` → 发布后复核线上 `VERSION`；默认 dry-run，`--go` 真发，`--skip-preview` 跳过预览。**真发 0.9.208 一次成功**：七步链全过、`/health.json` commit `07d2e09`、`bundle.b7771217.js?v=0.9.208`、`POSTCHECK verdict pass`、`ROLLBACK not-needed`。详见 [本机一键发布脚本](docs/20261221-1435-本机一键发布脚本release-local-豆包.md)、[当前开发进度](docs/20261221-1415-当前开发进度-豆包.md)。
+
 **2026-12-21 14:15 托管 CI 删除后的本机发布（v0.9.207 已上线）**：CI 工作流按决定删除后 push 不再自动上线，总闸的「发布顺序契约」改为工作流不存在时跳过（`SKIP check-precheck-order`）。本机发布四步实测跑通：`npm run build:release`（`site.tar.gz` 3343625 字节 / 77 文件 / `bundle.774cc5c9.js`）→ 推 gh-pages 预览（1 分 2 秒后 `VERSION` 变 0.9.207）→ `ALLOW_INSTABOX_DEPLOY=1 npm run release:deploy -- --go` **7 步全过**（`ONLINE SMOKE 5/5 fail 0`、`POSTCHECK verdict pass`、`ROLLBACK not-needed`）。容器重置后 WebKit 缺系统库，补 `install-deps webkit` 后 `kernel-identity` 三内核 **3 passed**。详见 [托管CI删除后的本机发布流程](docs/20261221-1415-托管CI删除后的本机发布流程-豆包.md)、[当前开发进度](docs/20261221-1415-当前开发进度-豆包.md)、[下一步待实现](docs/20261221-1415-下一步待实现-豆包.md)。
 
 **2026-12-21 14:10 真实玩家策略矩阵实跑（v0.9.207）**：给 `tools/full_play.mjs` 加 `--sleep-only`（从不跨地点出行、每晚只点地图顶部「⏩ 等到明天」），连同 0.9.206 的 `--no-rooftop` 把三类玩家各实跑一遍：**常规 240 轮 day15 / 不去天台 155 轮 day13 / 只睡 89 轮 day18，三条都落 `shenyan_hidden`，调试异常 0、浏览器错误 0**。未复现新的软锁；只睡比常规晚 3 天属内容节奏而非死锁。`npm run gate` 12 步全过。详见 [真实玩家策略矩阵实跑](docs/20261221-1410-真实玩家策略矩阵实跑-豆包.md)、[当前开发进度](docs/20261221-1410-当前开发进度-豆包.md)、[下一步待实现](docs/20261221-1410-下一步待实现-豆包.md)。
