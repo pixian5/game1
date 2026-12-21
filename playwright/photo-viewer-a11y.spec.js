@@ -76,6 +76,34 @@ test('鼠标关闭照片大图后焦点同样归还对应缩略图（v0.9.170）
   expect(focusedPhoto).toBe(pid);
 });
 
+test('通知横幅不会盖住照片大图、也不吃关闭按钮的点击（v0.9.219）', async ({ page }) => {
+  await boot(page);
+  await openAlbumWithAllPhotos(page);
+  const second = page.locator('#album-grid .album-item').nth(1);
+  await second.click();
+  await expect(page.locator('#photo-view')).toHaveClass(/active/);
+  // 大图还开着时来了条消息通知（横幅固定在顶部，和关闭按钮同一个区域）
+  await page.evaluate(() => showNotif('susu', '新消息：通知不该挡住大图'));
+  await expect(page.locator('#notif-stack .notif')).toHaveCount(1);
+
+  // 命中测试：关闭按钮中心点最上层元素必须还是关闭按钮本身
+  const hit = await page.evaluate(() => {
+    const b = document.querySelector('#photo-view .photo-close');
+    const r = b.getBoundingClientRect();
+    const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (!el) return 'null';
+    return el.closest('.photo-close') ? 'self' : (el.className || el.tagName);
+  });
+  expect(hit, `关闭按钮位置被 ${hit} 挡住`).toBe('self');
+
+  // 真的点下去能关（Playwright 会等元素可点，被遮挡会超时）
+  await page.locator('#photo-view .photo-close').click();
+  await expect(page.locator('#album-app')).toHaveClass(/active/);
+  await expect(page.locator('#photo-view')).not.toHaveClass(/active/);
+  // 通知本身没有被误删/误杀
+  await expect(page.locator('#notif-stack .notif')).toHaveCount(1);
+});
+
 test('Chromium 可访问性树：照片查看器为 dialog，名称为照片标题，焦点在关闭按钮（v0.9.170）', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'CDP Accessibility 仅 Chromium 可用');
   await boot(page);
