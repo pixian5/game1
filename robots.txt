@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /api/collect-error
 
-Sitemap: https://neon.sbbz.tech/sitemap.xml
+Sitemap: https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/sitemap.xml
