@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.208**（本地源码，**未发布**；线上 **0.9.203** 已于本轮经 CI 上线，冒烟 `ver 0.9.203 | steps 5/5 | fail 0`，postcheck `smoke pass | fail 0 | verdict pass`，回滚干跑 `--target 0.9.202` 命中 `site-backup-before-v0.9.203-20261221102455.tgz`）。本轮三件事：①修**结局后时间不冻**——`advanceTime`/`advanceToNextDay` 从 v0.9.21 起注释写着「ended=true → 不能推进」却没有闸门，实测 `shenyan_hidden` 在 day13 结算后一路涨到 **day28**、消息数冻在 165；现结局后（且不在第 14/15 天尾声）拒绝推进，地图「出发」改为提示去结局图鉴；②`tools/full_play.mjs` 支持 `--until-ending`/`--minutes=N`、空窗期打印卡点、每轮点开所有未读会话；③`tools/release-postcheck.mjs` 冒烟前冷却 5s、重试间隔 3s→10s。验证：`test_regressions` 全过、`playwright/after-ending-freeze.spec.js` 三内核 3 passed（反证 failed）、定向 35 passed、gate 12 步全过、三内核全量 **0.9.203：374 passed / 0 failed / 21 skipped / 32.6 分钟**。详见 [结局后时间冻结](docs/20261221-1035-结局后时间冻结-豆包.md)、[发布自检去假红](docs/20261221-1035-发布自检去假红-豆包.md)）
+- 当前版本：**v0.9.209**（本地源码，**未发布**；线上 **0.9.203** 已于本轮经 CI 上线，冒烟 `ver 0.9.203 | steps 5/5 | fail 0`，postcheck `smoke pass | fail 0 | verdict pass`，回滚干跑 `--target 0.9.202` 命中 `site-backup-before-v0.9.203-20261221102455.tgz`）。本轮三件事：①修**结局后时间不冻**——`advanceTime`/`advanceToNextDay` 从 v0.9.21 起注释写着「ended=true → 不能推进」却没有闸门，实测 `shenyan_hidden` 在 day13 结算后一路涨到 **day28**、消息数冻在 165；现结局后（且不在第 14/15 天尾声）拒绝推进，地图「出发」改为提示去结局图鉴；②`tools/full_play.mjs` 支持 `--until-ending`/`--minutes=N`、空窗期打印卡点、每轮点开所有未读会话；③`tools/release-postcheck.mjs` 冒烟前冷却 5s、重试间隔 3s→10s。验证：`test_regressions` 全过、`playwright/after-ending-freeze.spec.js` 三内核 3 passed（反证 failed）、定向 35 passed、gate 12 步全过、三内核全量 **0.9.203：374 passed / 0 failed / 21 skipped / 32.6 分钟**。详见 [结局后时间冻结](docs/20261221-1035-结局后时间冻结-豆包.md)、[发布自检去假红](docs/20261221-1035-发布自检去假红-豆包.md)）
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2026-12-21 16:15 v0.9.209 跨天会话日期分隔**：聊天气泡原先只有 `HH:MM`，跨 15 天时出现「13:30 后接 08:00」的时间倒流；本轮给所有投递消息补 `day`，聊天页与群聊按天插 `.msg-day-sep`（`第 N 天`/`Day N`），旧档缺 `day` 不画「第 0 天」、日期回退不插分隔。新增 `playwright/chat-day-sep.spec.js`（三内核 6 passed）与回归 `v0.9.209`。顺带记录两条负向结论：`--ignore-choices` 停在序章是**设计**（有未读角标与「暂时不回」选项），存档回环正常。详见 [跨天会话时间倒流的日期分隔](docs/20261221-1615-跨天会话时间倒流的日期分隔-豆包.md)。
 
 **2026-12-21 15:30 0.9.208 发布后证据补齐**：三内核全量 **377 passed / 0 failed / 21 skipped / 33.6 分钟**（chromium 162 / firefox 118 / webkit 118，新基线 0.9.208）；Instabox 账号接口 **125 通过 / 0 失败** + 云存档端到端 **1 passed**（4.9s）；回滚干跑命中 `site-backup-before-v0.9.208-20261221143500.tgz`（311 entries）、线上未被触碰。踩坑：`test:db:instabox` 需先 `export PATH=/home/user/instabox-cli/node_modules/.bin:$PATH` 并设 `INSTABOX_API_KEY`，否则直接 `FAIL | 找不到 instabox 命令`。详见 [0.9.208 发布后证据补齐](docs/20261221-1530-0.9.208发布后证据补齐-豆包.md)。
 

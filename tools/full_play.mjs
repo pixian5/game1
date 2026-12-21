@@ -22,6 +22,10 @@ const argNoRooftop = process.argv.includes('--no-rooftop');
 // v0.9.207：--sleep-only 表示「从不跨地点出行，每晚直接点『等到明天』」。
 // 这是一类真实玩家（懒得出门、只推进时间）的路径，用来抓“只推进时间就卡死”这类软锁。
 const argSleepOnly = process.argv.includes('--sleep-only');
+// v0.9.209：--ignore-choices 表示「只点通知、从不回消息选项」。
+// 真实玩家会搁着消息不回；引擎对 pendingChoice 有 15 秒 overdue 放行（_retryDeferredEvents），
+// 这个策略用来验证「一直不回」不会把主线彻底卡死。
+const argIgnoreChoices = process.argv.includes('--ignore-choices');
 const ROOFTOP_RE = /天台|rooftop/i;
 const browser = await launchBrowser({ headless: true });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -31,6 +35,9 @@ if (argNoRooftop) {
 }
 if (argSleepOnly) {
   await page.addInitScript(() => { window.__sleepOnly = true; });
+}
+if (argIgnoreChoices) {
+  await page.addInitScript(() => { window.__ignoreChoices = true; });
 }
 const errs = [];
 page.on('pageerror', e => errs.push('pageerror: ' + String(e).slice(0, 150)));
@@ -43,6 +50,7 @@ const shot = async n => { try { await page.screenshot({ path: `/tmp/play/g-${n}.
 
 // --- 纯 UI 操作函数 ---
 const clickAllChoices = () => page.evaluate(() => {
+  if (window.__ignoreChoices) return 0;   // v0.9.209：只点通知、不答题
   let n = 0;
   const sels = ['.chat-opt', '#narrator-choice-modal button:not([data-back])', '#dream-screen .dream-opt', '#encounter-screen .dream-opt', '#call-script button'];
   for (const sel of sels) {

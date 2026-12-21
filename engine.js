@@ -864,7 +864,7 @@ class PhoneEngine {
       const group = this.state.groups[msg.groupId];
       if(!group) return;
       group.typing = false;
-      group.messages.push({from:msg.from, text:msg.text, time:this.getTime().time, ts:Date.now()});
+      group.messages.push({from:msg.from, text:msg.text, time:this.getTime().time, day:this.state.day, ts:Date.now()});
       group.unread++;
       this.emit('groupUpdate', {id:msg.groupId, group});
       this.emit('groupMessageReceived', {groupId:msg.groupId, from:msg.from, text:msg.text, group});
@@ -891,7 +891,8 @@ class PhoneEngine {
     const conv = this.state.conversations[msg.from];
     if(!conv || conv.finished) return;
     conv.typing = false;
-    const msgObj = {id:this._newPendingId('received'), from:msg.from, text:msg.text, time:this.getTime().time, ts:Date.now(), replied:false};
+    // v0.9.209：带上发生日，聊天页据此画日期分隔，避免跨天时时间戳看起来倒流
+    const msgObj = {id:this._newPendingId('received'), from:msg.from, text:msg.text, time:this.getTime().time, day:this.state.day, ts:Date.now(), replied:false};
     conv.messages.push(msgObj);
     conv.unread++;
     this.emit('conversationUpdate', {id:msg.from, conv});
@@ -1010,7 +1011,7 @@ class PhoneEngine {
       const conv = this.state.conversations[pending.convId];
       const message = conv?.messages.find(m=>m.id === pending.messageId);
       if(conv && message && !message.replied && conv.messages[conv.messages.length-1] === message){
-        conv.messages.push({from:pending.convId, text:pending.text, time:this.getTime().time, ts:Date.now(), isFollowup:true});
+        conv.messages.push({from:pending.convId, text:pending.text, time:this.getTime().time, day:this.state.day, ts:Date.now(), isFollowup:true});
         conv.unread++;
         if(pending.affection) this._applyEffects({affection:pending.affection});
         this.emit('conversationUpdate', {id:pending.convId, conv});

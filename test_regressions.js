@@ -1527,4 +1527,33 @@ test('v0.9.12: 主角姓名长度上限按语言区分（中文 6 个字，其�
   assert.equal(wrappedZh.state.player.name, '王小美美美美', '中文仍然截到 6 个字');
 });
 
+
+// v0.9.209：会话/群聊消息必须带发生日（day），聊天页据此画日期分隔。
+// 背景：剧情消息原先只有 time（HH:MM）没有 day，一局跨 15 天，同一会话里
+// 昨天 13:30 后接今天 08:00，玩家看到的是「时间倒流」。
+test('v0.9.209: 投递的会话消息与群消息都带 day，且等于投递当天', ()=>{
+  const e = engine();
+  e.newGame();
+  e._setTimeout = (fn) => { try { fn(); } catch (_) {} return 0; };
+  e._clearTimeout = () => {};
+  // 会话消息：day4 投递
+  e.state.day = 4;
+  e.state.minute = 10 * 60;
+  e.queueMessage({ from: 'susu', text: 'v0.9.209 探针' }, 0);
+  const conv = e.state.conversations.susu;
+  const last = conv.messages[conv.messages.length - 1];
+  assert.equal(last.text, 'v0.9.209 探针', '消息已投递');
+  assert.equal(last.day, 4, '会话消息要带投递当天，实际 ' + last.day);
+
+  // 群消息：day6 投递（新档没有群，先造一个最小群）
+  const gid = 'g_v209_probe';
+  e.state.groups[gid] = { name: '探针群', members: ['me', 'susu'], messages: [], unread: 0, typing: false };
+  e.state.day = 6;
+  e.queueGroupMessage(gid, { from: 'susu', text: 'v0.9.209 群探针' }, 0);
+  const g = e.state.groups[gid];
+  const gm = g.messages[g.messages.length - 1];
+  assert.equal(gm && gm.text, 'v0.9.209 群探针', '群消息已投递');
+  assert.equal(gm.day, 6, '群消息要带投递当天，实际 ' + gm.day);
+});
+
 console.log('全部回归测试通过');

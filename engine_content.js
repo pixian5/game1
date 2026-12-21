@@ -323,6 +323,7 @@ Object.assign(PhoneEngine.prototype, {
             from: enc.char,
             text: opt.reply,
             time: this.getTime().time,
+            day: this.state.day,
             ts: Date.now()
           });
           conv.unread++;
@@ -793,6 +794,7 @@ Object.assign(PhoneEngine.prototype, {
           from: toCharId,
           text: reactionText,
           time: this.getTime().time,
+          day: this.state.day,
           ts: Date.now(),
           isGiftReaction: true,
           giftItem: itemId,

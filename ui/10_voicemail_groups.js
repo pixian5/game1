@@ -630,7 +630,16 @@
     const g = engine.state.groups[groupId];
     const body = $('group-chat-body');
     body.innerHTML = '';
+    let prevDay = 0;   // v0.9.209：群聊同样按天插分隔
     g.messages.forEach(m=>{
+      const mDay = (typeof m.day === 'number' && m.day >= 1) ? m.day : prevDay;
+      if(prevDay >= 1 && mDay > prevDay){   // 只在日期前进时插，补发来的更早日期不画
+        const sep = document.createElement('div');
+        sep.className = 'msg-day-sep';
+        sep.textContent = window.t('第 {day} 天', {day: mDay});
+        body.appendChild(sep);
+      }
+      prevDay = mDay;
       const div = document.createElement('div');
       if(m.from === 'me'){
         div.className = 'msg send';

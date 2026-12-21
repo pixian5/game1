@@ -262,7 +262,7 @@ Object.assign(PhoneEngine.prototype, {
   sendGroupMessage(groupId, text, effects){
     const g = this.state.groups[groupId];
     if(!g) return;
-    g.messages.push({from:'me', text, time:this.getTime().time, ts:Date.now()});
+    g.messages.push({from:'me', text, time:this.getTime().time, day:this.state.day, ts:Date.now()});
     // 清理群挂起选项
     if(g.pendingChoice){ delete g.pendingChoice; }
     this.emit('groupUpdate', {id:groupId, group:g});

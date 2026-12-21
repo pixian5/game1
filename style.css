@@ -327,6 +327,10 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .msg.recv{align-self:flex-start;background:var(--bubble-recv);border-bottom-left-radius:4px;color:var(--ink);}
 .msg.send{align-self:flex-end;background:var(--bubble-send);border-bottom-right-radius:4px;color:#fff;}
 .msg.sys{align-self:center;background:transparent;color:var(--ink-mute);font-size:12px;max-width:90%;text-align:center;padding:6px;}
+.msg-day-sep{        /* v0.9.209：会话内日期分隔 */
+  align-self:center;flex:0 0 auto;width:100%;text-align:center;
+  font-size:11px;color:var(--ink-mute);margin:10px 0 2px;letter-spacing:.02em;
+}
 .msg .time{display:block;font-size:10px;color:var(--ink-mute);margin-top:3px;text-align:right;}
 .msg.recv .time{text-align:left;}
 /* v0.9.166：发送气泡底 #5a3a8a 偏亮，--ink-mute（即便提亮到 #a092c8）在上面对比度只有 3.0:1；

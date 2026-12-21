@@ -184,7 +184,9 @@
     const conv = engine.state.conversations[convId];
     const body = $('chat-body');
     body.innerHTML = '';
-    conv.messages.forEach(m=> appendMessage(m));
+    // v0.9.209：跨天插日期分隔，避免多天会话里时间戳看起来倒退（13:30 后面接 08:00）
+    let prevDay = 0;
+    conv.messages.forEach(m=>{ appendMessage(m, prevDay); prevDay = dayOfMsg(m, prevDay); });
     if(conv.typing){
       const t = document.createElement('div');
       t.className = 'typing-indicator';
@@ -194,7 +196,22 @@
     body.scrollTop = body.scrollHeight;
   }
 
-  function appendMessage(m){
+  // v0.9.209：消息发生日。旧存档里的剧情消息没有 day 字段（按 0 处理），
+  // 这时沿用上一条的日期，绝不画“第 0 天”。
+  function dayOfMsg(m, fallback){
+    const d = m && m.day;
+    return (typeof d === 'number' && d >= 1) ? d : fallback;
+  }
+  function appendMessage(m, prevDay){
+    const day = dayOfMsg(m, prevDay);
+    // 只在「日期前进」时插分隔：补发/回填带来的更早日期不画分隔，
+    // 否则会出现「第 3 天 → 第 1 天」这种更迷惑的倒退标签
+    if(prevDay >= 1 && day > prevDay){
+      const sep = document.createElement('div');
+      sep.className = 'msg-day-sep';
+      sep.textContent = window.t('第 {day} 天', {day});
+      $('chat-body').appendChild(sep);
+    }
     const body = $('chat-body');
     const div = document.createElement('div');
     const _t = window.t;  // v0.5.3（E4）：剧情文本英译出口
