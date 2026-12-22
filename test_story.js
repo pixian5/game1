@@ -793,6 +793,55 @@ async function run(){
   // 每个任务必须有 check 函数和 reward
   const allTasksHaveCheck = STORY.dailyTasks.pool.every(t => typeof t.check === 'function' && t.reward);
   check('每个任务有check函数和reward', allTasksHaveCheck);
+  /* v0.9.238（真实缺陷回归）：每日任务不能抽到「当天做不完」的。
+   * 旧实现第 1 天就会抽到塔罗/解谜/出行（对应 App 还锁着），玩家当天必然做不到 → 连胜必断。
+   * 这里用固定随机（Math.random 打桩）扫 60 轮 × 第 1..14 天，逐条核对 minDay 与库存/金币条件。 */
+  {
+    const poolById = Object.fromEntries(STORY.dailyTasks.pool.map(t => [t.id, t]));
+    const cheapest = Math.min(...Object.values(STORY.shop.items).map(i => i.price));
+    const realRandom = Math.random;
+    let infeasible = [];
+    let day1Locked = [];
+    for(let round = 0; round < 60; round++){
+      let seed = round + 1;
+      Math.random = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+      const e = new PhoneEngine(STORY);
+      e.newGame();
+      for(let day = 1; day <= 14; day++){
+        e.state.day = day;
+        e.generateDailyTasks();
+        e.state.dailyTasks.forEach(t => {
+          const tpl = poolById[t.id] || {};
+          const minDay = Number.isFinite(tpl.minDay) ? tpl.minDay : 1;
+          if(minDay > day) infeasible.push(`d${day}:${t.id}`);
+          if(t.id === 'task_gift' && !(e.state.inventory || []).length && (e.state.coins || 0) < cheapest){
+            infeasible.push(`d${day}:task_gift(没钱)`);
+          }
+          if(tpl.needsCall && !(e.state.pendingCalls || []).length){
+            infeasible.push(`d${day}:task_call(无来电)`);
+          }
+          if(day === 1 && minDay > 1) day1Locked.push(t.id);
+        });
+      }
+    }
+    Math.random = realRandom;
+    check('每日任务不会抽到当天锁着的 App（60 轮 × 14 天）', infeasible.length === 0,
+      `不可完成 ${infeasible.length} 例：${infeasible.slice(0, 5).join(',')}`);
+    check('第 1 天不再出现塔罗/情绪/商城/地图/谜题任务（60 轮）', day1Locked.length === 0,
+      `出现：${[...new Set(day1Locked)].join(',')}`);
+    const giftTpl = poolById.task_gift;
+    check('送礼任务奖励不低于最便宜礼物价（做任务不亏钱）', giftTpl.reward.coins >= cheapest,
+      `奖励 ${giftTpl.reward.coins} / 最便宜 ${cheapest}`);
+    // 跨天结算必须只有一个入口：任务页先打开（getDailyTasks）也要结算连胜
+    const e2 = new PhoneEngine(STORY);
+    e2.newGame();
+    e2.state.dailyTasks.forEach(t => { t.completed = true; });
+    const streakBefore = e2.state.taskStreak || 0;
+    e2.state.day += 1;
+    e2.getDailyTasks();
+    check('getDailyTasks 跨天也结算连胜（不再静默跳过）', (e2.state.taskStreak || 0) === streakBefore + 1,
+      `连胜 ${e2.state.taskStreak}`);
+  }
   // newGame 后初始任务已生成
   const engine2 = new PhoneEngine(STORY);
   engine2.newGame();

@@ -129,17 +129,25 @@ STORY.criticalEvents = {
 
 // ===== v0.0.13 每日任务+连胜奖励 =====
 STORY.dailyTasks = {
-  // 任务模板池：每日随机抽 3 个
+  /* 任务模板池：每日随机抽 3 个
+   * v0.9.238（真实缺陷修复）：每个任务都必须「当天真的做得完」，否则玩家做什么都断连胜。
+   *   - `minDay` 与 ui/24_app_unlock.js 的 APP_UNLOCK_RULES 对齐（塔罗/商城/心情 day3、地图 day2、谜题 day5）；
+   *     旧实现不设下限，第 1 天就会抽到「抽一次塔罗」「尝试解开一个谜题」——对应 App 还锁着，玩家点了只弹 toast，
+   *     当天任务永远完不成，连胜在第 1 天必断，3/7/14 日连胜奖励被系统性拖后。
+   *   - `task_gift` 奖励 50 → 70：最便宜的礼物 60 金币，旧奖励做完反而净亏 10（连胜奖励要连续多天才给）。
+   *   - `task_call` 标 `needsCall`：游戏里没有主动拨号入口，只能等来电；当天没有待接来电时抽到它就等于做不完，
+   *     所以生成时只在「有来电待接 / 今天已经通过话」时把它放进候选。
+   */
   pool: [
-    { id:'task_reply',    name:'今日回复',     desc:'回复任意一位男主的消息',     check: s => Object.values(s.conversations||{}).some(c=>c.messages.some(m=>m.from==='me' && m.day===s.lastTaskDay)), reward:{coins:30} },
-    { id:'task_tarot',    name:'今日占卜',     desc:'抽一次塔罗',                 check: s => s.lastTarotDay === s.lastTaskDay, reward:{coins:20} },
-    { id:'task_gift',     name:'今日送礼',     desc:'给任意一位男主送一份礼物',   check: s => (s.gifts||[]).some(g=>g.day === s.lastTaskDay), reward:{coins:50} },
-    { id:'task_mood',     name:'今日心情',     desc:'切换一次心情',               check: s => (s.moodHistory||[]).some(m=>m.day === s.lastTaskDay), reward:{coins:15} },
-    { id:'task_diary',    name:'今日独白',     desc:'写一段内心独白',             check: s => (s.diary||[]).some(d=>d.day === s.lastTaskDay), reward:{coins:25} },
-    { id:'task_moment',   name:'今日动态',     desc:'发一条朋友圈',               check: s => (s.moments||[]).some(m=>m.author==='me' && m.day===s.lastTaskDay), reward:{coins:35} },
-    { id:'task_explore',  name:'今日出行',     desc:'前往一个新地点',             check: s => (s.locationVisits||[]).some(v=>v.day===s.lastTaskDay), reward:{coins:40} },
-    { id:'task_call',     name:'今日通话',     desc:'接听或拨出一次电话',         check: s => (s.callLog||[]).some(c=>c.day === s.lastTaskDay), reward:{coins:30} },
-    { id:'task_puzzle',   name:'今日解谜',     desc:'尝试解开一个谜题',           check: s => Object.values(s.puzzleProgress||{}).some(p=>p.lastAttemptDay === s.lastTaskDay), reward:{coins:45} }
+    { id:'task_reply',    minDay:1, name:'今日回复',     desc:'回复任意一位男主的消息',     check: s => Object.values(s.conversations||{}).some(c=>c.messages.some(m=>m.from==='me' && m.day===s.lastTaskDay)), reward:{coins:30} },
+    { id:'task_tarot',    minDay:3, name:'今日占卜',     desc:'抽一次塔罗',                 check: s => s.lastTarotDay === s.lastTaskDay, reward:{coins:20} },
+    { id:'task_gift',     minDay:3, name:'今日送礼',     desc:'把一份礼物送出去（背包里的也算）', check: s => (s.gifts||[]).some(g=>g.day === s.lastTaskDay), reward:{coins:70} },
+    { id:'task_mood',     minDay:3, name:'今日心情',     desc:'切换一次心情',               check: s => (s.moodHistory||[]).some(m=>m.day === s.lastTaskDay), reward:{coins:15} },
+    { id:'task_diary',    minDay:1, name:'今日独白',     desc:'写一段内心独白',             check: s => (s.diary||[]).some(d=>d.day === s.lastTaskDay), reward:{coins:25} },
+    { id:'task_moment',   minDay:1, name:'今日动态',     desc:'发一条朋友圈',               check: s => (s.moments||[]).some(m=>m.author==='me' && m.day===s.lastTaskDay), reward:{coins:35} },
+    { id:'task_explore',  minDay:2, name:'今日出行',     desc:'前往一个新地点',             check: s => (s.locationVisits||[]).some(v=>v.day===s.lastTaskDay), reward:{coins:40} },
+    { id:'task_call',     minDay:1, needsCall:true, name:'今日通话', desc:'接起今天的那通来电', check: s => (s.callLog||[]).some(c=>c.day === s.lastTaskDay), reward:{coins:30} },
+    { id:'task_puzzle',   minDay:5, name:'今日解谜',     desc:'尝试解开一个谜题',           check: s => Object.values(s.puzzleProgress||{}).some(p=>p.lastAttemptDay === s.lastTaskDay), reward:{coins:45} }
   ],
   // 连胜奖励：连续 N 天完成所有任务
   // v0.1.7: 连胜奖励改为金币——收集品由剧情节点唯一发放（postcard_neon/stamp_first/ticket_bar 去重）

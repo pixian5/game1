@@ -389,9 +389,43 @@ Object.assign(PhoneEngine.prototype, {
     }));
   },
 
+  /* v0.9.238：任务可行性判定——只抽「当天真的做得到」的任务。
+   * 起因（真实玩家可见缺陷）：任务池不区分解锁天数，第 1 天就可能抽到「今日占卜 / 今日解谜 / 今日出行」，
+   * 而这些 App 当时还锁着（tarot/shop/mood day3、map day2、puzzles day5），玩家点了只弹 toast；
+   * 当天三件任务做不完 → 连胜清零，3/7/14 日连胜奖励被系统性拖到后面甚至拿不到。
+   * 判定规则：
+   *   ① minDay（与 APP_UNLOCK_RULES 对齐）> 当前天数 → 不可抽；
+   *   ② 送礼任务：既没存货又买不起最便宜的礼物 → 不可抽（避免「抽到就等于充钱」）；
+   *   ③ 通话任务：游戏没有主动拨号入口，只在「有来电待接」或「今天已经通过话」时才可抽。
+   */
+  _cheapestGiftPrice(){
+    const items = Object.values(this.story?.shop?.items || {});
+    const prices = items.map(i => Number(i.price)).filter(n => Number.isFinite(n) && n > 0);
+    return prices.length ? Math.min(...prices) : 0;
+  },
+  _taskFeasible(t){
+    if(!t) return false;
+    const day = this.state.day || 1;
+    const minDay = Number.isFinite(t.minDay) ? t.minDay : 1;
+    if(day < minDay) return false;
+    try {
+      if(t.id === 'task_gift'){
+        const hasStock = (this.state.inventory || []).length > 0;
+        const price = this._cheapestGiftPrice();
+        if(!hasStock && (this.state.coins || 0) < price) return false;
+      }
+      if(t.needsCall){
+        const pending = (this.state.pendingCalls || []).length > 0;
+        const calledToday = (this.state.callLog || []).some(c => c.day === this.state.lastTaskDay);
+        if(!pending && !calledToday) return false;
+      }
+    } catch(_) { return false; }
+    return true;
+  },
+
   generateDailyTasks(){
-    const pool = (this.story.dailyTasks?.pool || []).slice();
-    // 随机抽 3 个
+    // 只从「当天可完成」的任务里抽；池子不够 3 个就按实际数量发（宁可少一件，也不发做不到的）
+    const pool = (this.story.dailyTasks?.pool || []).filter(t => this._taskFeasible(t));
     const tasks = [];
     for(let i=0; i<3 && pool.length>0; i++){
       const idx = Math.floor(Math.random() * pool.length);
@@ -407,17 +441,24 @@ Object.assign(PhoneEngine.prototype, {
     return tasks;
   },
 
-  checkDailyTasks(){
-    if(this.state.lastTaskDay !== this.state.day){
-      // 跨天：检查昨日是否全部完成，更新连胜
-      const allDone = this.state.dailyTasks.length > 0 && this.state.dailyTasks.every(t=>t.completed);
-      if(allDone){
-        this.state.taskStreak = (this.state.taskStreak || 0) + 1;
-      } else {
-        this.state.taskStreak = 0;
-      }
-      this.generateDailyTasks();
+  /* v0.9.238：跨天结算只有这一个入口。
+   * 旧实现有两份：checkDailyTasks 里带连胜结算，getDailyTasks 里只调用 generateDailyTasks；
+   * 任务页先于时间推进打开时，跨天会走后者——昨天的胜负没结算、连胜既不加也不清，状态悄悄错位。
+   */
+  _rolloverDailyTasks(){
+    if(this.state.lastTaskDay === this.state.day) return false;
+    const allDone = this.state.dailyTasks.length > 0 && this.state.dailyTasks.every(t=>t.completed);
+    if(allDone){
+      this.state.taskStreak = (this.state.taskStreak || 0) + 1;
+    } else {
+      this.state.taskStreak = 0;
     }
+    this.generateDailyTasks();
+    return true;
+  },
+
+  checkDailyTasks(){
+    this._rolloverDailyTasks();
     // 检查当前任务完成情况
     let newlyCompleted = [];
     this.state.dailyTasks.forEach(t => {
@@ -472,9 +513,8 @@ Object.assign(PhoneEngine.prototype, {
   },
 
   getDailyTasks(){
-    if(this.state.lastTaskDay !== this.state.day){
-      this.generateDailyTasks();
-    }
+    // v0.9.238：走统一跨天结算，避免任务页抢在时间推进前打开时跳过连胜判定
+    this._rolloverDailyTasks();
     return this.state.dailyTasks;
   },
 
