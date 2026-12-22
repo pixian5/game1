@@ -141,6 +141,9 @@ test('档案编辑颜色/称谓/性格问答为按钮：Enter 切换、aria-pres
 
 test('顶部通知横幅为原生按钮：Enter 可打开会话并移除横幅（v0.9.174）', async ({ page }) => {
   await bootZh(page);
+  // v0.9.230：剧情推送的定时通知会在这 5 秒里冒出来占栈（webkit 单跑偶发 toHaveCount(1) 失败），
+  // 先静音剧情通知并清空栈，只留本用例自己造的那一条
+  await page.evaluate(() => { muteNotifs(0); document.getElementById('notif-stack').innerHTML = ''; });
   await page.evaluate(() => {
     window.__notifEnter = 0;
     showNotif('susu', '键盘通知测试', () => { window.__notifEnter++; });
@@ -158,6 +161,7 @@ test('顶部通知横幅为原生按钮：Enter 可打开会话并移除横幅�
 
   // Space 同样触发原生按钮 click
   await page.evaluate(() => {
+    document.getElementById('notif-stack').innerHTML = '';
     window.__notifSpace = 0;
     showNotif('susu', '空格通知测试', () => { window.__notifSpace++; });
   });
