@@ -142,7 +142,7 @@ const allowed = (item) => ALLOW.some(([scope, label]) => item.scope === scope &&
 // 覆盖自检：某个浮层一个控件都没扫到，说明入口失效/弹层没打开，不能当作「没问题」静默通过
 // 注意 endings-expanded 只在窄屏存在：`.card-toggle`（「查看详情」）在宽屏是 `display:none`，
 // 宽屏卡片直接铺开正文、不需要展开按钮（v0.9.226 实测 390×844 扫到 0 个，属设计）。下面按视口加这一项。
-const MIN_EXPECT = { photoView: 1, 'photoView+notif': 1, 'modal:gift-send': 3, 'modal:narrator': 3, 'modal:narrator+notif': 3, 'vm-sheet': 2, 'vm-sheet+notif': 2 };
+const MIN_EXPECT = { apps: 25, photoView: 1, 'photoView+notif': 1, 'modal:gift-send': 3, 'modal:narrator': 3, 'modal:narrator+notif': 3, 'vm-sheet': 2, 'vm-sheet+notif': 2 };
 
 // 一档视口跑完整套扫描，返回该档的候选、覆盖计数与页面错误
 async function scanViewport(browser, vp) {
@@ -154,7 +154,20 @@ async function scanViewport(browser, vp) {
 
   await boot(page);
 
+  // v0.9.235：先把全部应用解锁再扫。
+  // 旧实现在新档（day1）直接 openApp 遍历，而 APP_UNLOCK_RULES 里 map/profile/contacts/shop/tarot/mood/… 二十多个
+  // 应用当天是锁着的——openApp 被拦住只弹 toast、不换屏，探针扫的还是上一屏，
+  // 于是这些应用的按钮**从未被命中测试覆盖**，却因为「没报错」看着像全绿。
+  await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    const ids = [...document.querySelectorAll('[data-app]')].map((el) => el.dataset.app);
+    e.state.day = Math.max(e.state.day || 1, 6);   // 让 day 条件（map>=2 / shop>=3 / dates>=6）全部满足
+    e.state.appsUnlocked = Object.fromEntries(ids.map((id) => [id, true]));
+    if (typeof applyAppUnlocks === 'function') applyAppUnlocks();
+  });
   const apps = await page.evaluate(() => [...document.querySelectorAll('[data-app]')].map((el) => el.dataset.app));
+  // 逐应用核对「真的换屏了」：没换屏说明入口被拦（解锁规则/渲染失败），不能静默算通过。
+  const scannedScreens = new Set();
   for (const app of apps) {
     await page.evaluate((id) => { window.openApp(id); }, app);
     // 等控件数量稳定两拍：有的卡片要等一次异步渲染才长出按钮
@@ -167,8 +180,12 @@ async function scanViewport(browser, vp) {
     {
       const r = await probe(page, `app:${app}`);
       candidates.push(...r.items);
+      const active = await page.evaluate(() => document.querySelector('.screen.active')?.id || '');
+      if (active) scannedScreens.add(active);
     }
   }
+  // 覆盖自检：解锁了 N 个应用，至少扫到 N-2 个不同屏幕（个别应用共用屏幕/纯 toast 入口，留 2 个余量）
+  counts.set('apps', scannedScreens.size);
 
   // 照片大图（模态）单独测一遍：这正是 0.9.219 的事故场景
   await page.evaluate(() => {
