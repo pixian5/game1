@@ -39,6 +39,35 @@ class PhoneEngine {
       this._storageListener = () => { this._savesCache = null; };
       window.addEventListener('storage', this._storageListener);
     }
+    this._startDay1NightGuard();
+  }
+  // v0.9.233：第一天夜间兜底定时器（每 10 秒自检一次，见 _ensureDay1NightFallback）
+  _startDay1NightGuard(){
+    if(this._day1GuardTimer || typeof setInterval !== 'function') return;
+    this._day1GuardTimer = setInterval(()=>{ try { this._ensureDay1NightFallback(); } catch(_){} }, 10000);
+    // Node 测试环境里不让这个定时器把进程吊住（浏览器侧没有 unref，忽略即可）
+    if(this._day1GuardTimer && typeof this._day1GuardTimer.unref === 'function') this._day1GuardTimer.unref();
+  }
+  // v0.9.233：第一天夜里「卡死」兜底。
+  // 现象：序章回复链（intro_reply_* → dream_day1_evt → day2_morning）只要丢一环，
+  // 玩家就会永久停在 day1 22:30——地图（map）解锁要求 day>=2，而时间推进只能靠出行，
+  // 于是既走不掉也等不到明天，整局作废。tools/full_play.mjs 实测复现过 60+ 轮空窗期卡死。
+  // 兜底：第一天入夜（>=22:30）且主线链完全空闲、不在梦境里时补派一次，保证一定能进第二天。
+  // 用 flags.day1_night_fallback 记一次性，避免反复补派。
+  _ensureDay1NightFallback(){
+    const st = this.state;
+    if(!st || st.ended) return false;
+    if(st.day !== 1 || st.minute < 22 * 60 + 30) return false;
+    if(st.activeDream) return false;
+    st.flags = st.flags || {};
+    if(st.flags.day1_night_fallback) return false;
+    // 主线还有 then 链/待处理消息/待处理选择时不插手，避免把正常剧情顶掉
+    if(this._mainChainBusy()) return false;
+    st.flags.day1_night_fallback = 1;
+    if(!(st.resolvedDreams || {}).dream_day1) this.scheduleEvent('dream_day1_evt');
+    else this.scheduleEvent('day2_morning');
+    this.emit('stateChange', this.state);
+    return true;
   }
   // v0.5.8（F2.3）：转发 EventScheduler（实现见 engine_domains.js）
   _setTimeout(fn, delay){ return this.scheduler.setTimeout(fn, delay); }

@@ -19,6 +19,9 @@ const TIMEOUT_MIN = Number(argMinutes || process.argv[2] || (argUntilEnding ? 45
 // 选线链只挂在天台遭遇链尾部，这个开关用来长效验证 v0.9.205 的选线兜底：
 // 不去天台也必须能在 finaleGate 拿到选线、并最终落到一个结局。
 const argNoRooftop = process.argv.includes('--no-rooftop');
+// v0.9.233：--route=<shenyan|luci|jiangyu|solo> 指定路线。
+// 旧版路线弹窗里三个选项都是 .chat-opt，机器人永远点第一个 → 只能覆盖「沈砚之」一条线。
+const argRoute = (process.argv.find(a => /^--route=[a-z]+$/.test(a)) || '').split('=')[1] || '';
 // v0.9.207：--sleep-only 表示「从不跨地点出行，每晚直接点『等到明天』」。
 // 这是一类真实玩家（懒得出门、只推进时间）的路径，用来抓“只推进时间就卡死”这类软锁。
 const argSleepOnly = process.argv.includes('--sleep-only');
@@ -49,15 +52,25 @@ try { fs.mkdirSync('/tmp/play', { recursive: true }); } catch (_) {}
 const shot = async n => { try { await page.screenshot({ path: `/tmp/play/g-${n}.png` }); } catch (_) {} };
 
 // --- 纯 UI 操作函数 ---
-const clickAllChoices = () => page.evaluate(() => {
+const clickAllChoices = () => page.evaluate((wantRoute) => {
   if (window.__ignoreChoices) return 0;   // v0.9.209：只点通知、不答题
   let n = 0;
+  // 路线弹窗先按 --route 点对应项；找不到就落回第一个（保持旧行为）
+  const routeModal = document.getElementById('route-choice-modal');
+  if (routeModal && routeModal.offsetParent) {
+    const opts = [...routeModal.querySelectorAll('[data-route]')].filter(b => b.offsetParent);
+    if (opts.length) {
+      const pick = (wantRoute && opts.find(b => b.dataset.route === wantRoute)) || opts[0];
+      pick.click();
+      return 1;
+    }
+  }
   const sels = ['.chat-opt', '#narrator-choice-modal button:not([data-back])', '#dream-screen .dream-opt', '#encounter-screen .dream-opt', '#call-script button'];
   for (const sel of sels) {
-    [...document.querySelectorAll(sel)].forEach(b => { if (b.offsetParent) { b.click(); n++; } });
+    [...document.querySelectorAll(sel)].forEach(b => { if (b.offsetParent && !(wantRoute && b.dataset.route)) { b.click(); n++; } });
   }
   return n;
-});
+}, argRoute);
 const clickNotifications = () => page.evaluate(() => {
   const stack = document.getElementById('notif-stack');
   if (!stack) return 0;

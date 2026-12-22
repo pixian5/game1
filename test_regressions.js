@@ -1585,4 +1585,47 @@ test('v0.9.213: 音乐播放控制——stopMusic / nextMusic 只在已解锁曲
   assert.equal(e.stopMusic(), false, '本来没播放时 stopMusic 返回 false（幂等）');
 });
 
+// v0.9.233：第一天夜间兜底——序章链丢环后不能把玩家永久锁死在 day1 22:30
+// （地图 day>=2 才解锁，时间只能靠出行推进，没有兜底就是死局）。
+test('v0.9.233: 第一天入夜且主线空闲时补派梦境，保证能进第二天', ()=>{
+  const e = engine();
+  e.newGame();
+  e.state.day = 1;
+  e.state.minute = 22 * 60 + 30;
+  e.state.pendingEventDispatches = [];
+  e.state.pendingMessages = [];
+  e.state.pendingInteractions = [];
+  Object.values(e.state.conversations || {}).forEach(c => { if(c) c.pendingChoice = null; });
+  Object.values(e.state.groups || {}).forEach(g => { if(g) g.pendingChoice = null; });
+  e.state.resolvedDreams = {};
+  assert.equal(e._ensureDay1NightFallback(), true, '第一天入夜空闲时必须补派');
+  assert.equal(e.state.flags.day1_night_fallback, 1, '补派标记要落下，避免反复派');
+  assert.equal(e._ensureDay1NightFallback(), false, '同一天只补派一次');
+
+  // 白天不插手
+  const e2 = engine();
+  e2.newGame();
+  e2.state.day = 1; e2.state.minute = 12 * 60;
+  assert.equal(e2._ensureDay1NightFallback(), false, '白天不补派');
+
+  // 主线还在跑时不插手（有待派发事件）
+  const e3 = engine();
+  e3.newGame();
+  e3.state.day = 1; e3.state.minute = 22 * 60 + 40;
+  e3.state.pendingEventDispatches = [{id:'x', eventId:'intro_susu', dueAt:Date.now()+9999}];
+  assert.equal(e3._ensureDay1NightFallback(), false, '主线链没空闲时不能顶掉正常剧情');
+
+  // 梦已经做完但没进第二天：直接补「第二天早上」
+  const e4 = engine();
+  e4.newGame();
+  e4.state.day = 1; e4.state.minute = 23 * 60;
+  e4.state.pendingEventDispatches = [];
+  e4.state.pendingMessages = [];
+  e4.state.pendingInteractions = [];
+  Object.values(e4.state.conversations || {}).forEach(c => { if(c) c.pendingChoice = null; });
+  Object.values(e4.state.groups || {}).forEach(g => { if(g) g.pendingChoice = null; });
+  e4.state.resolvedDreams = { dream_day1: true };
+  assert.equal(e4._ensureDay1NightFallback(), true, '梦已做完时也要能补进第二天');
+});
+
 console.log('全部回归测试通过');
