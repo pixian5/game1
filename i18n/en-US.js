@@ -12,6 +12,7 @@
     '没有未读消息': 'No unread messages',
     '在线': 'Online',
     '正在输入…': 'Typing…',
+    '有一个选择还没回答': 'A choice is still waiting for your answer',
     // 商城/心情
     '请选择赠送对象': 'Choose someone to send a gift to',
     '先写点什么吧': 'Write something first',

@@ -39,7 +39,12 @@
       // v0.9.172：会话项改用原生按钮（外层保留 listitem），键盘 Enter/Space 与读屏都能进入会话
       const item = document.createElement('button');
       item.type = 'button';
-      item.className = 'conv-item' + (conv.unread>0?' unread':'');
+      // v0.9.236：挂着待答选择的会话要有可见提示。
+      // 旧实现只看 unread：玩家打开会话、看到选项条后返回（没答），unread 已清零，
+      // 列表与 Dock 都没任何标记 —— 接着就会一直在地图/其它应用里晃，主线永远停在那个选择上
+      // （工具实测：江屿线 day17-18 仍挂着 luci/jiangyu 两个 pendingChoice，整局到不了结局）。
+      const wantChoice = !!(conv.pendingChoice || (Array.isArray(conv.choiceQueue) && conv.choiceQueue.length));
+      item.className = 'conv-item' + (conv.unread>0?' unread':'') + (wantChoice?' has-pending-choice':'');
       item.dataset.conv = id;
       const preview = last ? (last.from==='me'? window.t('你') + ': ' : '') + window.t(last.text) : window.t('暂无消息');
       item.innerHTML = `
@@ -52,6 +57,7 @@
           <span class="conv-preview">${conv.typing?`<span style="color:var(--accent)">${window.t('正在输入…')}</span>`:escapeHtml(preview)}</span>
         </span>
         ${conv.unread>0?`<span class="conv-unread">${conv.unread}</span>`:''}
+        ${wantChoice && !(conv.unread>0)?`<span class="conv-pending" title="${escapeHtml(window.t('有一个选择还没回答'))}" aria-label="${escapeHtml(window.t('有一个选择还没回答'))}">?</span>`:''}
       `;
       const row = document.createElement('div');
       row.className = 'conv-list-item';
@@ -74,7 +80,11 @@
 
   function updateBadges(){
     let totalMsg = 0;
-    Object.values(engine.state.conversations).forEach(c=> totalMsg += c.unread);
+    Object.values(engine.state.conversations).forEach(c=>{
+      // v0.9.236：待答选择本身也算「需要你处理」，即使消息都已读
+      const waiting = c.pendingChoice || (Array.isArray(c.choiceQueue) && c.choiceQueue.length);
+      totalMsg += Math.max(c.unread, waiting ? 1 : 0);
+    });
     const badge = $('badge-messages');
     if(totalMsg > 0){
       badge.textContent = totalMsg;

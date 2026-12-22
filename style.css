@@ -307,6 +307,14 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
   color:#fff;border-radius:9px;font-size:11px;font-weight:600;
   display:flex;align-items:center;justify-content:center;flex-shrink:0;
 }
+/* v0.9.236：已读但还挂着「待答选择」的会话角标（问号），和未读数区分开 */
+.conv-pending{
+  min-width:18px;height:18px;padding:0 5px;background:transparent;
+  border:1.5px solid var(--accent);color:var(--accent);
+  border-radius:9px;font-size:11px;font-weight:700;
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;
+}
+.conv-item.has-pending-choice .conv-preview{color:var(--accent);}
 
 /* 聊天界面 */
 .chat-header{padding-top:36px;padding-bottom:10px;}

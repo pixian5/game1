@@ -22,6 +22,27 @@
   engine.on('dreamStart', ({dreamId, dream})=>{
     openDreamScreen(dreamId, dream);
   });
+  /* v0.9.236：梦境兜底——activeDream 挂着、界面却没弹出来时，把它补弹出来。
+   * 实测（江屿线 8 分钟跑测）：状态里 `activeDream=dream_day3` 一直挂着，但 `#dream-screen` 从未 active，
+   * 玩家在别处怎么点都没有任何反应：`待交互` 涨到 8、路线到 day10 还是「未选线」，
+   * 整局再也推进不了。原因是梦境只由 `dreamStart` 一次性事件驱动——那次事件若在界面还没就绪、
+   * 或被别的弹层挡着时被吞掉，就再没有第二次机会。
+   * 兜底每秒对一次账：有 activeDream 但梦境界面没开，就重新渲染一次（来电、照片大图等真阻塞层优先）。
+   */
+  function ensureDreamVisible(){
+    const id = engine.state && engine.state.activeDream;
+    if(!id) return;
+    if(screens.dream && screens.dream.classList.contains('active')) return;
+    if(document.querySelector('#incoming-call.active')) return;            // 来电优先
+    if(document.querySelector('.overlay-screen.open')) return;             // 照片大图 / 语音信箱抽屉优先
+    const bar = document.getElementById('chat-input-bar');
+    if(bar && !bar.hidden) return;                                         // 正在答会话里的选择，先答完
+    if(document.querySelector('#narrator-choice-modal, #route-choice-modal, .gift-send-modal, #gift-send-modal')) return;
+    const dream = engine.story && engine.story.dreams && engine.story.dreams[id];
+    if(dream) openDreamScreen(id, dream);
+  }
+  if(typeof setInterval === 'function') setInterval(ensureDreamVisible, 1000);
+
   engine.on('dreamResolved', ({choice})=>{
     setUiTimeout(()=>{
       if(choice.shard) toast('✦ ' + t('获得记忆碎片：{shard}', {shard: choice.shard}));

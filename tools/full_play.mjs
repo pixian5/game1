@@ -147,13 +147,22 @@ const goToMessages = () => page.evaluate(() => {
 // → 永远选到 0 行，「打开所有未读会话」这步形同虚设。表现：玩家（机器人）停在消息列表空转，
 // 带选项的消息永远没被打开，日志只能看到「空窗期 屏=messages-app 可见选项=0」。
 // 现在按 data-conv 逐条进入，进去就尝试回选项。
+// v0.9.236：除了「有未读」，还要打开「挂着待答选择但已读」的会话。
+// 实测（江屿线 14 分钟）：机器人进过会话、但选项条要 400ms 后才出现，它当场没点到；
+// 会话随即变成已读，之后再也不会被打开 —— 整局停在 day17-18，
+// 状态里一直挂着 pendingChoiceConvs="luci,jiangyu"，到不了结局。
+// 现在按引擎状态挑：unread>0 或 pendingChoice/choiceQueue 非空都算「要处理」。
 const listUnreadConvIds = () => page.evaluate(() => {
   try { openApp('messages'); } catch(_) {}
   const rows = [...document.querySelectorAll('#conv-list [data-conv]')];
-  return {
-    total: rows.length,
-    ids: rows.filter(el => el.querySelector('.conv-unread') || el.classList.contains('unread')).map(el => el.dataset.conv),
-  };
+  const st = (window.__neonEngine && window.__neonEngine.state) || {};
+  const convs = st.conversations || {};
+  const ids = rows.filter((el) => {
+    const c = convs[el.dataset.conv] || {};
+    const waiting = c.pendingChoice || (Array.isArray(c.choiceQueue) && c.choiceQueue.length);
+    return waiting || el.querySelector('.conv-unread') || el.classList.contains('unread');
+  }).map(el => el.dataset.conv);
+  return { total: rows.length, ids };
 });
 const openUnreadChats = async () => {
   const { total, ids } = await listUnreadConvIds();
@@ -162,7 +171,10 @@ const openUnreadChats = async () => {
     await page.evaluate((id) => {
       try { openApp('messages'); openConversation(id); } catch (_) {}
     }, cid);
-    await page.waitForTimeout(250);
+    // 选项条是打开会话后 400ms 才插进来的，等够再点，否则这一次等于白进
+    await page.waitForTimeout(700);
+    picked += await clickAllChoices();
+    await page.waitForTimeout(200);
     picked += await clickAllChoices();
   }
   if (ids.length) await goHome();
@@ -296,9 +308,23 @@ while ((Date.now() - t0) < TIMEOUT_MIN * 60 * 1000) {
       const scr = document.querySelector('.screen.active')?.id || '(none)';
       const modal = [...document.querySelectorAll('#narrator-choice-modal,#route-choice-modal,#call-script')].find(m => m && m.offsetParent);
       const opts = [...document.querySelectorAll('.chat-opt')].filter(b => b.offsetParent).length;
-      return { scr, modal: modal ? modal.id : '', opts, day: e ? e.state.day : 0, min: e ? e.state.minute : 0 };
+      // v0.9.236：还要打出主线链的「阻塞项」，否则只能看到屏和弹窗、看不到为什么推进不了
+      const st = e ? e.state : {};
+      const convPending = Object.entries(st.conversations || {})
+        .filter(([, c]) => c && (c.pendingChoice || (Array.isArray(c.choiceQueue) && c.choiceQueue.length)))
+        .map(([id, c]) => `${id}${c.choiceQueue && c.choiceQueue.length ? '+' + c.choiceQueue.length : ''}`);
+      const groupPending = Object.entries(st.groups || {})
+        .filter(([, g]) => g && g.pendingChoice).map(([id]) => id);
+      return {
+        scr, modal: modal ? modal.id : '', opts, day: e ? e.state.day : 0, min: e ? e.state.minute : 0,
+        q: (st.pendingEventDispatches || []).length,
+        msgs: (st.pendingMessages || []).length,
+        inter: (st.pendingInteractions || []).length,
+        convPending, groupPending,
+        dream: st.activeDream || '', fallback: !!(st.flags && st.flags.day1_night_fallback),
+      };
     });
-    note(`[${cycle}] ⏰ 空窗期（${stallRounds} 轮无新事件）卡点：屏=${where.scr} 弹窗=${where.modal || '无'} 可见选项=${where.opts} day${where.day} ${String(Math.floor(where.min / 60)).padStart(2, '0')}:${String(where.min % 60).padStart(2, '0')}`);
+    note(`[${cycle}] ⏰ 空窗期（${stallRounds} 轮无新事件）卡点：屏=${where.scr} 弹窗=${where.modal || '无'} 可见选项=${where.opts} day${where.day} ${String(Math.floor(where.min / 60)).padStart(2, '0')}:${String(where.min % 60).padStart(2, '0')} | 待派发=${where.q} 待消息=${where.msgs} 待交互=${where.inter} 会话挂起=[${where.convPending.join(',')}] 群挂起=[${where.groupPending.join(',')}] 梦境=${where.dream || '无'} 夜间兜底=${where.fallback ? 'y' : 'n'}`);
     // 空窗期先回头把未读会话挨个打开（带选项的消息常常躺在没人点过的会话里）
     const retry = await openUnreadChats();
     if (retry.unread > 0) {
