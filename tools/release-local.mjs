@@ -11,6 +11,10 @@
  *   node tools/release-local.mjs            # dry-run：只打印计划与当前各端版本
  *   node tools/release-local.mjs --go       # 真发（含预览推送与正式站发布）
  *   node tools/release-local.mjs --go --skip-preview   # 预览已是目标版本时跳过第 2/3 步
+ *   node tools/release-local.mjs --go --force          # 线上已是同版本也重发（v0.9.229）
+ *
+ * --force 的用途：忘了先 commit 就发版时，dist/health.json 里记的是上一个提交号，
+ * 事后补提交再重发一次就能让线上 commit 与源码一致（否则只能靠升版本号掩盖）。
  *
  * 退出码：0 成功；1 失败；2 参数/环境错误。
  */
@@ -25,6 +29,7 @@ const VERSION = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();
 const DIST = path.join(ROOT, 'dist');
 const GO = process.argv.includes('--go');
 const SKIP_PREVIEW = process.argv.includes('--skip-preview');
+const FORCE = process.argv.includes('--force');
 const PREVIEW_BASE = process.env.PREVIEW_BASE || 'https://pixian5.github.io/game1/';
 const PREVIEW_REPO = process.env.PREVIEW_REPO || 'git@github.com:pixian5/game1.git';
 const PROD_BASE = process.env.PROD_BASE || 'https://8081-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/';
@@ -61,8 +66,11 @@ if (!GO) {
   process.exit(0);
 }
 if (online === VERSION) {
-  log(`线上已经是 ${VERSION}，无需发布`);
-  process.exit(0);
+  if (!FORCE) {
+    log(`线上已经是 ${VERSION}，无需发布（要按同版本重发加 --force）`);
+    process.exit(0);
+  }
+  log(`线上已是 ${VERSION}，按 --force 重发（常用于对齐 health.json 里的 commit 号）`);
 }
 
 // ---- 1. 构建 ----
