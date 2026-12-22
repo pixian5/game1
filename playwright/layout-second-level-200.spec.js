@@ -54,12 +54,12 @@ async function settle(page){
   await page.waitForTimeout(50);
 }
 
-async function boot(page){
+async function boot(page, lang = 'en-US'){
   await page.goto('/?debug=1');
   await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
   await page.evaluate(() => { try { localStorage.clear(); } catch (_) {} });
   await page.click('#lock-screen');
-  await page.evaluate(async () => {
+  await page.evaluate(async (lang) => {
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const e = window.__neonTest.engine, S = window.STORY;
     window.confirm = () => false; window.alert = () => {}; window.prompt = () => null;
@@ -71,11 +71,11 @@ async function boot(page){
     e.state.moments = Object.keys(S.moments || {}).slice(0, 4).map(id => ({ id, ...S.moments[id], likes: [], comments: [] }));
     e.state.flags = { ...(e.state.flags || {}), group_created_group_neon: true };
     e.state.endingSeen = { shenyan_normal: { day: 12 } };
-    await window.I18N.setLang('en-US');   // 英文更长，放大后最容易先坏
+    await window.I18N.setLang(lang);
     e.emit('stateChange', e.state);
     await sleep(400);
     e.state.appsUnlocked = Object.fromEntries([...document.querySelectorAll('[data-app]')].map(el => [el.dataset.app, true]));
-  });
+  }, lang);
   return enableTextZoom200(page);
 }
 
@@ -195,16 +195,70 @@ const SCENES = [
       e.emit('ending', window.STORY.endings.shenyan_good);
     });
   }],
+  ['语音信箱抽屉（长留言正文 + 标为已听栏）', async (page) => {
+    // v0.9.241：这里抓到真缺陷——.vm-filter-bar 单行不换行，320 宽 + 200% 字号时
+    // 「全部标为已听 / Mark all as heard」被挤出屏幕右侧 65px（right=385 / vw=320），父面板裁掉后点不到。
+    await page.evaluate(() => {
+      const e = window.__neonTest.engine;
+      e.state.voicemails = [
+        { id: 'vm_probe_a', from: 'shenyan', text: '关于那幅画的事我一直想跟你说清楚，但我又怕说清楚之后我们连现在这样都回不去了。你还记得那天下午我在画室门口站了多久吗？如果你还记得，明天同一时间我还在那里。', heard: false, day: 12, time: '20:10' },
+        { id: 'vm_probe_b', from: 'luci', text: '明天见。', heard: true, day: 11, time: '19:00' },
+      ];
+      window.openApp('phone');
+    });
+    await settle(page);
+    await page.evaluate(() => { const t = document.querySelector('[data-phone-tab="voicemail"]'); if(t) t.click(); });
+    await settle(page);
+    await page.evaluate(() => { const b = document.querySelector('#voicemail-list [data-vm-open]'); if(b) b.click(); });
+  }],
+  ['送礼弹窗（最长商品名，未选人）', async (page) => {
+    await page.evaluate(() => window.openApp('shop'));
+    await settle(page);
+    await page.evaluate(() => {
+      const items = window.STORY.shop.items;
+      const id = Object.keys(items).sort((a, b) => (items[b].name || '').length - (items[a].name || '').length)[0];
+      window.openGiftSendModal(id);
+    });
+  }],
+  ['送礼弹窗（选中角色后出现喜好提示）', async (page) => {
+    await page.evaluate(() => window.openGiftSendModal(Object.keys(window.STORY.shop.items)[0]));
+    await settle(page);
+    await page.evaluate(() => { const b = document.querySelector('.gift-send-char-btn'); if(b) b.click(); });
+  }],
+  ['谜题作答面板', async (page) => {
+    await page.evaluate(() => window.openApp('puzzles'));
+    await settle(page);
+    await page.evaluate(() => {
+      const b = document.querySelector('#puzzles-content [data-puzzle]');
+      if(b){ if(typeof window.openPuzzleDetail === 'function') window.openPuzzleDetail(b.dataset.puzzle); else b.click(); }
+    });
+  }],
+  ['塔罗抽牌结果', async (page) => {
+    await page.evaluate(() => window.openApp('tarot'));
+    await settle(page);
+    await page.evaluate(() => {
+      if(typeof window.drawTarot === 'function') window.drawTarot();
+      else if(typeof window.drawTarotCard === 'function') window.drawTarotCard();
+    });
+    await page.waitForTimeout(600);
+  }],
+  ['商城购买（toast + 背包刷新）', async (page) => {
+    await page.evaluate(() => window.openApp('shop'));
+    await settle(page);
+    await page.evaluate(() => {
+      const b = [...document.querySelectorAll('#shop-content button')].find(x => /buy|购买|Buy/i.test(x.textContent || ''));
+      if(b) b.click();
+    });
+  }],
 ];
 
-test('320×568 + 200% 字号：二级界面与浮层无溢出（英文，v0.9.240）', async ({ page }) => {
-  test.setTimeout(180000);   // 23 个场景、每个都要等一次进场动画，机器负载高时按 120 秒会撞超时
-  const zoomMode = await boot(page);
+async function scanAll(page, lang){
+  const zoomMode = await boot(page, lang);
   expect(zoomMode === 'text-size-adjust' || zoomMode === 'inline-font-doubling').toBe(true);
   const issues = [];
   for(const [name, open] of SCENES){
     await page.evaluate(() => {
-      document.querySelectorAll('.overlay-screen.open, #narrator-choice-modal, #route-choice-modal, .gift-send-modal').forEach(el => el.remove());
+      document.querySelectorAll('.overlay-screen.open, #narrator-choice-modal, #route-choice-modal, .gift-send-modal, #gift-send-modal').forEach(el => el.remove());
       window.showScreen('home');
     });
     await settle(page);
@@ -212,5 +266,19 @@ test('320×568 + 200% 字号：二级界面与浮层无溢出（英文，v0.9.24
     await settle(page);
     for(const item of await scan(page)) issues.push(`${name}｜${item}`);
   }
-  expect(issues, `二级界面布局问题（${zoomMode}）：\n${issues.join('\n')}`).toEqual([]);
+  return { issues, zoomMode };
+}
+
+test('320×568 + 200% 字号：二级界面与浮层无溢出（英文，v0.9.240）', async ({ page }) => {
+  test.setTimeout(240000);   // 29 个场景、每个都要等一次进场动画，机器负载高时按 120 秒会撞超时
+  const { issues, zoomMode } = await scanAll(page, 'en-US');
+  expect(issues, `二级界面布局问题（en-US，${zoomMode}）：\n${issues.join('\n')}`).toEqual([]);
+});
+
+// v0.9.241：中文再跑一遍。中文字更短，但按钮内换行行为不同（中文可逐字断行），且 i18n 切换后
+// 有显式重排的文案（如语音信箱「共 N 条 · 未听 M」）只有中文分支会走到。
+test('320×568 + 200% 字号：二级界面与浮层无溢出（中文，v0.9.241）', async ({ page }) => {
+  test.setTimeout(240000);
+  const { issues, zoomMode } = await scanAll(page, 'zh-CN');
+  expect(issues, `二级界面布局问题（zh-CN，${zoomMode}）：\n${issues.join('\n')}`).toEqual([]);
 });

@@ -1602,11 +1602,14 @@ html[lang="en-US"] .dream-opt, html[lang="en-US"] .chat-choice-btn{ overflow-wra
 .phone-tab{position:relative;}
 .tab-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 6px var(--accent);margin-left:5px;vertical-align:middle;position:relative;top:-1px;}
 /* 筛选栏：全部 / 未听 / 批量已听 */
-.vm-filter-bar{display:flex;align-items:center;gap:8px;padding:9px 14px;border-bottom:0.5px solid rgba(255,255,255,0.06);}
+/* v0.9.241：原来单行不换行，320 宽 + 200% 字号时「全部标为已听」被挤出屏幕右侧 65px
+ * （实测 right=385 / vw=320，父面板 overflow 裁掉 → 点不到、也看不出还有这个功能）。
+ * 现在允许换行，「共 N 条 · 未听 M」可被压缩，动作按钮换行后靠右，正常字号下仍是一行。 */
+.vm-filter-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 14px;border-bottom:0.5px solid rgba(255,255,255,0.06);}
 .vm-filter{padding:5px 13px;border-radius:12px;border:0.5px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.05);color:var(--ink-mute);font-size:12px;font-family:var(--sans);cursor:pointer;}
 .vm-filter.active{background:var(--accent);color:#fff;border-color:var(--accent);}
-.vm-filter-hint{flex:1;font-size:11px;color:var(--ink-mute);}
-.vm-filter-action{padding:5px 10px;border-radius:12px;border:0.5px solid rgba(255,255,255,0.12);background:transparent;color:var(--accent2-ink);font-size:11px;font-family:var(--sans);cursor:pointer;}
+.vm-filter-hint{flex:1 1 40px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--ink-mute);}
+.vm-filter-action{margin-left:auto;white-space:nowrap;padding:5px 10px;border-radius:12px;border:0.5px solid rgba(255,255,255,0.12);background:transparent;color:var(--accent2-ink);font-size:11px;font-family:var(--sans);cursor:pointer;}
 .vm-filter-action:disabled{opacity:.4;cursor:default;}
 /* 列表项：时长、未听点、行内播放键 */
 .vm-top{display:flex;align-items:center;gap:6px;}
