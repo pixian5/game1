@@ -450,9 +450,14 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .album-item.locked{background:rgba(255,255,255,0.03);color:var(--ink-mute);font-size:24px;}
 .album-item.locked::after{content:"🔒";position:absolute;top:4px;right:4px;font-size:10px;}
 
-#photo-view{justify-content:center;align-items:center;}
+/* v0.9.242：320 宽 + 200% 字号时照片大图整体 903px 高塞进 566px 屏：原来 justify-content:center 且不可滚，
+ * 溢出部分上下都被裁 → 说明文字（caption）读不到。改成可纵向滚动 + 内容 margin:auto 保持居中。 */
+/* v0.9.242：320 宽 + 200% 字号时照片大图整体 1240px 高塞进 566px 屏：原来 justify-content:center 且整屏不可滚，
+ * 溢出部分上下都被裁 → 说明文字读不到。改成「内容自己滚」而不是整屏滚：这样右上角关闭按钮不会跟着滚出屏幕
+ * （实测整屏滚到底时关闭按钮 top=-633，等于关不掉）。 */
+#photo-view{justify-content:flex-start;align-items:center;overflow:hidden;}
 .photo-bg{position:absolute;inset:0;background:#000;opacity:.9;}
-.photo-content{position:relative;z-index:2;text-align:center;padding:32px;max-width:90%;}
+.photo-content{position:relative;z-index:2;text-align:center;padding:32px;max-width:90%;margin:auto;max-height:100%;overflow-y:auto;}
 .photo-art{
   /* v0.9.240：原来固定 280×280，而 .photo-content 左右各 32px 内边距 → 320 宽小屏需要 344px，
    * 实测 320×568 下图片右边缘跑到 329（被 #photo-view 的 overflow 裁掉约 9px，右侧照片边缺一条）。
@@ -508,7 +513,12 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 }
 .mc-btn:active{background:var(--accent);}
 .mc-btn.play{width:64px;height:64px;background:var(--accent);font-size:22px;}
-.music-playlist{flex:1;overflow-y:auto;padding:0 16px 16px;}
+/* v0.9.242：200% 字号下封面/控制区把列表压到 16px 高（实测 clientHeight=16 / scrollHeight=392），
+ * 玩家只能在一个指甲盖高的区域里滚歌单。给列表最小高度，整屏可滚动，空间不够就让页面滚。 */
+/* v0.9.242：音乐页整屏可滚（200% 字号下固定区已占满 566px），但顶栏要 sticky，否则滚动后返回键跟着滚走。 */
+#music-app{overflow-y:auto;}
+#music-app .app-header{position:sticky;top:0;z-index:5;background:linear-gradient(180deg,#0a0712,#0a0712);}
+.music-playlist{flex:1;min-height:160px;overflow-y:auto;padding:0 16px 16px;}
 .music-item{
   padding:10px 12px;display:flex;gap:12px;align-items:center;cursor:pointer;
   border-radius:8px;transition:background .15s;
@@ -675,7 +685,9 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 }
 
 /* ===== 梦境 ===== */
-#dream-screen{justify-content:center;align-items:center;text-align:center;}
+/* v0.9.242：同上——梦境屏 200% 字号下 873px 内容塞进 566px 屏，选项在屏幕外且滚不到（梦境必须选一个才能继续）。
+ * 可纵向滚动 + 内容 margin:auto 保持居中。 */
+#dream-screen{justify-content:flex-start;align-items:center;overflow-y:auto;text-align:center;}
 .dream-bg{
   position:absolute;inset:0;
   background:radial-gradient(ellipse at center,#1a0a2e 0%,#000 80%);
@@ -689,7 +701,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 }
 @keyframes dreamPulse{0%,100%{opacity:0.6}50%{opacity:1}}
 .dream-content{
-  position:relative;z-index:2;padding:32px;max-width:320px;
+  position:relative;z-index:2;padding:32px;max-width:320px;margin:auto;
   animation:dreamIn 0.6s ease;
 }
 @keyframes dreamIn{from{opacity:0;transform:scale(0.95)}to{opacity:1;transform:scale(1)}}
@@ -1551,7 +1563,9 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 }
 
 /* v0.4.8: 设置 App */
-.settings-body{padding:16px;}
+/* v0.9.242：设置页原来整屏不可滚，200% 字号下内容 1397px 塞进 566px，下方选项（含语言/音量/维护提示）永远看不到。
+ * 让正文区自己滚：flex:1 + min-height:0 才能在 flex column 里正常收缩并产生滚动条。 */
+.settings-body{flex:1;min-height:0;overflow-y:auto;padding:16px;}
 .set-group{background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:14px;margin-bottom:14px;}
 .set-title{font-size:13px;color:var(--accent,#ff5fa8);margin-bottom:10px;font-weight:600;}
 .set-row{display:flex;gap:14px;align-items:center;padding:6px 0;color:var(--text,#eee);font-size:14px;}
