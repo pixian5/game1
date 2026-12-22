@@ -302,6 +302,31 @@ async function scanViewport(browser, vp) {
     candidates.push(...r.items);
   }
 
+  // v0.9.228：统计页（stats）的「查看详情」展开态。
+  // 统计卡走的是同一套 setupCompactCards()：`.card-toggle` 只在窄屏显示，
+  // 且要等 renderStats() 跑过才插入 → 此前同样零覆盖。这里现造一次统计渲染再全部展开。
+  const statsReady = await page.evaluate(async () => {
+    if (typeof renderStats !== 'function' || typeof showScreen !== 'function') return 0;
+    const e = window.__neonTest.engine;
+    e.state.appsUnlocked = Object.assign({}, e.state.appsUnlocked, { stats: true });
+    renderStats();
+    showScreen('stats');
+    await new Promise((r) => setTimeout(r, 300));
+    [...document.querySelectorAll('#stats-content .card-toggle')].forEach((b) => b.click());
+    await new Promise((r) => setTimeout(r, 200));
+    const content = document.getElementById('stats-content');
+    if (content) content.scrollTop = 0;
+    const firstToggle = document.querySelector('#stats-content .card-toggle');
+    if (firstToggle && firstToggle.scrollIntoView) firstToggle.scrollIntoView({ block: 'center' });
+    await new Promise((r) => setTimeout(r, 200));
+    return document.querySelectorAll('#stats-content .card-toggle').length;
+  });
+  if (statsReady) {
+    const r = await probe(page, 'stats-expanded', '#stats-content');
+    counts.set('stats-expanded', r.count);
+    candidates.push(...r.items);
+  }
+
   await page.close();
   return { apps: apps.length, candidates, counts, pageErrors };
 }
@@ -350,7 +375,9 @@ async function main() {
     const { apps, candidates, counts, pageErrors } = await scanViewport(browser, vp);
 
     const minExpect = { ...MIN_EXPECT };
-    if (vp.width <= 380) minExpect['endings-expanded'] = 2; // 窄屏才有「查看详情」按钮
+    // 展开按钮只在 CSS 断点 ≤360px 才 display:inline-block（宽屏 .card-toggle{display:none}）
+  if (vp.width <= 360) minExpect['endings-expanded'] = 2;
+  if (vp.width <= 360) minExpect['stats-expanded'] = 2;
     const skipped = Object.entries(minExpect)
       .filter(([k, min]) => (counts.get(k) || 0) < min)
       .map(([k, min]) => `${k}(扫到 ${counts.get(k) || 0} < 期望 ${min})`);
