@@ -31,7 +31,9 @@ async function boot(page){
     await new Promise(r => setTimeout(r, 400));
     e.state.appsUnlocked = Object.fromEntries([...document.querySelectorAll('[data-app]')].map(el => [el.dataset.app, true]));
   });
-  await page.evaluate(() => {
+  // v0.9.242：WebKit 桌面不支持 text-size-adjust（实测 after==before，内容根本没放大 → 用例误判通过场景），
+  // 拿不到真放大时必须退回「逐元素 font-size×2」，否则这条用例在 webkit 上等于没测。
+  const zoomMode = await page.evaluate(() => {
     const probe = document.createElement('div');
     probe.style.cssText = 'position:absolute;left:-9999px;font-size:16px;';
     probe.textContent = 'x';
@@ -41,14 +43,27 @@ async function boot(page){
     document.documentElement.style.webkitTextSizeAdjust = '200%';
     const after = parseFloat(getComputedStyle(probe).fontSize);
     probe.remove();
-    return after >= before * 1.9;
+    if(after >= before * 1.9) return 'text-size-adjust';
+    document.documentElement.style.textSizeAdjust = '';
+    document.documentElement.style.webkitTextSizeAdjust = '';
+    const items = [];
+    for(const el of document.body.querySelectorAll('*')){
+      const st = getComputedStyle(el);
+      if(st.display === 'none' || st.visibility === 'hidden') continue;
+      const size = parseFloat(st.fontSize);
+      if(Number.isFinite(size) && size > 0) items.push([el, size]);
+    }
+    for(const [el, size] of items) el.style.fontSize = (size * 2) + 'px';
+    return 'inline-font-doubling';
   });
   await page.waitForTimeout(150);
+  return zoomMode;
 }
 
 test('设置页：200% 字号下正文可滚并能滚到底（v0.9.242）', async ({ page }) => {
   test.setTimeout(60000);
-  await boot(page);
+  const zoomMode = await boot(page);
+  expect(['text-size-adjust', 'inline-font-doubling']).toContain(zoomMode);
   await page.evaluate(() => window.openApp('settings'));
   await page.waitForTimeout(600);
   const m = await page.evaluate(() => {
@@ -66,7 +81,8 @@ test('设置页：200% 字号下正文可滚并能滚到底（v0.9.242）', asyn
 
 test('照片大图：200% 字号下说明可滚到底，关闭按钮始终可点（v0.9.242）', async ({ page }) => {
   test.setTimeout(60000);
-  await boot(page);
+  const zoomMode = await boot(page);
+  expect(['text-size-adjust', 'inline-font-doubling']).toContain(zoomMode);
   await page.evaluate(() => window.openApp('album'));
   await page.waitForTimeout(500);
   await page.evaluate(() => { const f = document.querySelector('#album-grid [data-photo]'); if(f) window.viewPhoto(f.dataset.photo); });
@@ -98,7 +114,8 @@ test('照片大图：200% 字号下说明可滚到底，关闭按钮始终可点
 
 test('梦境屏：200% 字号下可滚且所有选项都在视口内（v0.9.242）', async ({ page }) => {
   test.setTimeout(60000);
-  await boot(page);
+  const zoomMode = await boot(page);
+  expect(['text-size-adjust', 'inline-font-doubling']).toContain(zoomMode);
   await page.evaluate(() => {
     const e = window.__neonTest.engine;
     const id = Object.keys(window.STORY.dreams || {})[0];
@@ -127,7 +144,8 @@ test('梦境屏：200% 字号下可滚且所有选项都在视口内（v0.9.242�
 
 test('音乐页：200% 字号下歌单不被压扁、整屏可滚（v0.9.242）', async ({ page }) => {
   test.setTimeout(60000);
-  await boot(page);
+  const zoomMode = await boot(page);
+  expect(['text-size-adjust', 'inline-font-doubling']).toContain(zoomMode);
   await page.evaluate(() => window.openApp('music'));
   await page.waitForTimeout(600);
   const m = await page.evaluate(() => {
