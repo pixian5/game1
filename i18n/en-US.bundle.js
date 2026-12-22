@@ -1,4 +1,4 @@
-/* neon-heart 英文译包 v0.9.237 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
+/* neon-heart 英文译包 v0.9.238 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
 
 /* ===== i18n/en-US.js ===== */
 /* ===== 霓虹心事 · English pack (en-US, v0.4.7 全量补完) =====
@@ -2651,7 +2651,7 @@
     "今日占卜": "Tarot Today",
     "抽一次塔罗": "Draw a tarot card",
     "今日送礼": "Give a Gift Today",
-    "给任意一位男主送一份礼物": "Give a gift to any of the men",
+    "把一份礼物送出去（背包里的也算）": "Send out one gift (from your bag counts too)",
     "今日心情": "Mood Today",
     "切换一次心情": "Change your mood once",
     "今日独白": "Diary Today",
@@ -2661,7 +2661,7 @@
     "今日出行": "Go Out Today",
     "前往一个新地点": "Visit a new location",
     "今日通话": "Call Today",
-    "接听或拨出一次电话": "Answer or make a call",
+    "接起今天的那通来电": "Pick up today's incoming call",
     "今日解谜": "Solve Today",
     "尝试解开一个谜题": "Try to solve a puzzle",
     "三日连胜": "3-Day Streak",
