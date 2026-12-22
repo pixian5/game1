@@ -90,12 +90,15 @@
     const carryFocus = modal ? closeDecisionModal(modal, false) : null;
     modal = document.createElement('div');
     modal.id = 'narrator-choice-modal';
-    modal.style.cssText = 'position:absolute;inset:0;background:rgba(0,0,0,0.88);backdrop-filter:blur(8px);z-index:160;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:24px 16px;animation:fadeIn .18s ease;';
+    // v0.9.243：320 宽 + 200% 字号下「提示语 + 三个长选项」总高超过屏幕，原实现 justify-content:center 且不可滚，
+    // 实测第三条选项 top=672（vh=568）——阻塞决策，玩家看不到也点不到，游戏卡死。
+    // 改为可滚 + 用子元素的 auto 外边距居中：内容不满一屏仍然居中，超过一屏时从顶部开始排并且能滚到底。
+    modal.style.cssText = 'position:absolute;inset:0;background:rgba(0,0,0,0.88);backdrop-filter:blur(8px);z-index:160;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;padding:24px 16px;overflow-y:auto;animation:fadeIn .18s ease;';
     modal.innerHTML = `
-      <div id="narrator-choice-prompt" style="font-family:var(--serif);font-size:15px;color:var(--ink-dim);margin-bottom:20px;text-align:center;line-height:1.9;letter-spacing:0.05em;max-width:300px;">
+      <div id="narrator-choice-prompt" style="font-family:var(--serif);font-size:15px;color:var(--ink-dim);margin:auto 0 20px;text-align:center;line-height:1.9;letter-spacing:0.05em;max-width:300px;">
         ${escapeHtml(_t(choice.prompt))}
       </div>
-      <div style="display:flex;flex-direction:column;gap:10px;width:100%;max-width:280px;">
+      <div style="display:flex;flex-direction:column;gap:10px;width:100%;max-width:280px;margin-bottom:auto;">
         ${choice.options.map((opt, i)=>`
           <button type="button" class="chat-opt" data-narrator-choice="${i}" style="padding:14px;">
             ${escapeHtml(_t(opt.text))}

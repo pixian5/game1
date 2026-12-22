@@ -23,17 +23,29 @@ async function enableTextZoom200(page){
     document.documentElement.style.webkitTextSizeAdjust = '200%';
     const after = parseFloat(getComputedStyle(probe).fontSize);
     probe.remove();
-    if(after >= before * 1.9) return 'text-size-adjust';
+    if(after >= before * 1.9){
+      // v0.9.243：如果上一轮走了逐元素翻倍，这里必须把内联覆盖撤掉，否则 text-size-adjust 与
+      // 内联 2× 叠加成 4×（实测 Personality 标题宽 385、right=402）。
+      for(const el of document.querySelectorAll('[data-zoom-inline]')){
+        el.style.fontSize = '';
+        delete el.dataset.zoomInline;
+      }
+      return 'text-size-adjust';
+    }
     document.documentElement.style.textSizeAdjust = '';
     document.documentElement.style.webkitTextSizeAdjust = '';
+    // v0.9.243：可重复调用——先撤上一轮内联覆盖再按原生字号重新翻倍，
+    // 否则「场景里后建的弹窗/抽屉」不会被放大，纵向判定永远量不到溢出（假绿）。
+    for(const el of document.querySelectorAll('[data-zoom-inline]')){
+      el.style.fontSize = '';
+      delete el.dataset.zoomInline;
+    }
     const items = [];
     for(const el of document.body.querySelectorAll('*')){
-      const st = getComputedStyle(el);
-      if(st.display === 'none' || st.visibility === 'hidden') continue;
-      const size = parseFloat(st.fontSize);
+      const size = parseFloat(getComputedStyle(el).fontSize);
       if(Number.isFinite(size) && size > 0) items.push([el, size]);
     }
-    for(const [el, size] of items) el.style.fontSize = (size * 2) + 'px';
+    for(const [el, size] of items){ el.style.fontSize = (size * 2) + 'px'; el.dataset.zoomInline = '1'; }
     return 'inline-font-doubling';
   });
   return mode;
@@ -91,7 +103,16 @@ const scan = (page) => page.evaluate(() => {
     return false;
   };
   if(document.documentElement.scrollWidth > vw + 1) out.push(`页面横向溢出 ${document.documentElement.scrollWidth}/${vw}`);
+  // v0.9.243：只量当前最上层——被浮层盖住的屏会被滑出/位移（如档案编辑时底下的 profile 屏），
+  // 那不是玩家能看见的东西，量它会一直假红。
+  const topOverlay = [...document.querySelectorAll('.overlay-screen.open')].pop();
+  const inTopLayer = el => {
+    if(topOverlay) return topOverlay.contains(el);
+    const scr = el.closest('.screen');
+    return !scr || scr.classList.contains('active');
+  };
   for(const el of document.querySelectorAll('#phone-frame *')){
+    if(!inTopLayer(el)) continue;
     const st = getComputedStyle(el);
     if(el.offsetParent === null || st.visibility === 'hidden') continue;
     if(el.closest('#toast, .notif, #save-health-notice, [hidden], script, style')) continue;
@@ -107,6 +128,41 @@ const scan = (page) => page.evaluate(() => {
         if(c.width > 0 && (c.left < box.left - 1 || c.right > box.right + 1)) out.push(`${labelOf(el)} 内文字超出按钮 "${(child.textContent || '').trim().slice(0, 24)}"`);
       }
     }
+  }
+  return [...new Set(out)];
+});
+
+/* v0.9.243：纵向可达性并入同一轮扫描。
+ * 横向只看「有没有跑出左右边」，160 的字号放大后真正坑玩家的是「控件在屏外、又没有任何可滚容器」
+ * ——看得见摸不着、点不到，等于功能消失（0.9.242 在设置页/照片大图/梦境屏/音乐页各抓到一处）。
+ * 口径：可见交互控件（button / [data-app] / .opt / .dream-opt / [data-route] / input / a[href]）
+ * 完全落在视口上下之外，且它的所有祖先里没有「overflowY 可滚且确实溢出」的容器 → 判红。
+ * 有可滚容器就先放过（滚动可达性另有 text-zoom-vertical-reach.spec.js 逐屏断言滚到底）。
+ */
+const scanVertical = (page) => page.evaluate(() => {
+  const out = [];
+  const vh = window.innerHeight;
+  const labelOf = el => (el.id ? '#' + el.id : el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''));
+  const hasScrollableAncestor = el => {
+    for(let p = el.parentElement; p && p !== document.body; p = p.parentElement){
+      const st = getComputedStyle(p);
+      if(/(auto|scroll)/.test(st.overflowY) && p.scrollHeight > p.clientHeight + 1) return true;
+    }
+    return false;
+  };
+  const sel = '#phone-frame button, #phone-frame [data-app], #phone-frame [data-route], #phone-frame .opt, #phone-frame .dream-opt, #phone-frame input, #phone-frame a[href]';
+  const topOverlay = [...document.querySelectorAll('.overlay-screen.open')].pop();
+  for(const el of document.querySelectorAll(sel)){
+    if(topOverlay ? !topOverlay.contains(el) : (el.closest('.screen') && !el.closest('.screen').classList.contains('active'))) continue;
+    const st = getComputedStyle(el);
+    if(el.offsetParent === null || st.visibility === 'hidden') continue;
+    if(el.closest('#toast, .notif, [hidden], script, style')) continue;
+    const r = el.getBoundingClientRect();
+    if(r.width <= 0 || r.height <= 0) continue;
+    const inView = r.bottom > 1 && r.top < vh - 1;
+    if(inView) continue;
+    if(hasScrollableAncestor(el)) continue;
+    out.push(`${labelOf(el)} 在视口外且没有可滚容器 top=${r.top.toFixed(0)} bottom=${r.bottom.toFixed(0)} vh=${vh}`);
   }
   return [...new Set(out)];
 });
@@ -264,7 +320,10 @@ async function scanAll(page, lang){
     await settle(page);
     await open(page);
     await settle(page);
+    await enableTextZoom200(page);   // 场景是后建的 DOM，重新放大一次再量
+    await settle(page);
     for(const item of await scan(page)) issues.push(`${name}｜${item}`);
+    for(const item of await scanVertical(page)) issues.push(`${name}｜${item}`);
   }
   return { issues, zoomMode };
 }
