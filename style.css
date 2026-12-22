@@ -1101,7 +1101,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .puzzle-card-meta{display:block;font-size:10px;color:var(--ink-mute);margin-top:8px;}
 
 /* 谜题详情 */
-.puzzle-detail-content{flex:1;overflow-y:auto;padding:18px;}
+.puzzle-detail-content{flex:1;min-height:0;overflow-y:auto;padding:18px;}   /* v0.9.244：flex 子项默认 min-height:auto，内容一多就把容器撑满、overflow 形同虚设——200% 字号下提交按钮直接滚不到 */
 .pd-desc{font-family:var(--serif);font-size:14px;line-height:1.8;color:#e8d8b8;background:rgba(255,255,255,0.04);padding:14px;border-radius:12px;border-left:2px solid var(--accent2);margin-bottom:18px;}
 .pd-section-title{font-size:12px;color:var(--ink-mute);letter-spacing:0.1em;margin-bottom:10px;text-transform:uppercase;}
 .pd-clue{background:rgba(255,255,255,0.04);border-radius:10px;padding:10px 12px;margin-bottom:8px;border-left:2px solid var(--accent);}

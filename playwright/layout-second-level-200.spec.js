@@ -143,17 +143,66 @@ const scanVertical = (page) => page.evaluate(() => {
   const out = [];
   const vh = window.innerHeight;
   const labelOf = el => (el.id ? '#' + el.id : el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''));
-  const hasScrollableAncestor = el => {
-    for(let p = el.parentElement; p && p !== document.body; p = p.parentElement){
-      const st = getComputedStyle(p);
-      if(/(auto|scroll)/.test(st.overflowY) && p.scrollHeight > p.clientHeight + 1) return true;
-    }
-    return false;
-  };
+  // v0.9.244：不只看「有没有可滚祖先」，而是真的把元素滚进视口再量一次。
+  // 只拨动用户真能滚的祖先（overflow auto/scroll 且内容超出）；overflow:hidden 容器程序滚动也能动，
+  // 所以不能用 scrollIntoView，否则「玩家滚不到」的阻塞缺陷会被判成可达；滚不动即「看得见摸不着」。
+  const reachable = el => {
+      const chain = [];
+      for(let p = el.parentElement; p && p !== document.body; p = p.parentElement) chain.push(p);
+      const saved = chain.map(p => p.scrollTop);
+      const sy = window.scrollY;
+      // 只拨动「用户真能滚」的祖先：overflow auto/scroll 且内容确实超出。
+      // 关键：不能用 scrollIntoView——它连 overflow:hidden 的容器也能程序滚动，
+      // 会把「玩家根本滚不到」的阻塞缺陷判成可达（v0.9.244 自检两次踩这个坑）。
+      for(const p of chain){
+        const cs = getComputedStyle(p);
+        if(!/(auto|scroll)/.test(cs.overflowY)) continue;
+        if(p.scrollHeight <= p.clientHeight + 2) continue;
+        const pr = p.getBoundingClientRect();
+        const er = el.getBoundingClientRect();
+        const delta = er.top < pr.top ? er.top - pr.top : (er.bottom > pr.bottom ? er.bottom - pr.bottom : 0);
+        if(delta) p.scrollTop += delta;
+      }
+      const htmlCanScroll = document.documentElement.scrollHeight > window.innerHeight + 2;
+      if(htmlCanScroll && window.getComputedStyle(document.documentElement).overflowY !== 'hidden'){
+        const er = el.getBoundingClientRect();
+        if(er.top < 0 || er.bottom > vh) window.scrollBy(0, er.top < 0 ? er.top : er.bottom - vh);
+      }
+      const r = el.getBoundingClientRect();
+      let ok = r.bottom > 1 && r.top < vh - 1;
+      if(ok){
+        let cTop = 0, cBottom = vh, cLeft = 0, cRight = window.innerWidth;
+        for(const p of chain){
+          const cs = getComputedStyle(p);
+          if(!/(hidden|auto|scroll|clip)/.test(cs.overflowY + cs.overflowX)) continue;
+          const pr = p.getBoundingClientRect();
+          cTop = Math.max(cTop, pr.top); cBottom = Math.min(cBottom, pr.bottom);
+          cLeft = Math.max(cLeft, pr.left); cRight = Math.min(cRight, pr.right);
+        }
+        const visH = Math.min(r.bottom, cBottom) - Math.max(r.top, cTop);
+        const visW = Math.min(r.right, cRight) - Math.max(r.left, cLeft);
+        ok = visH >= Math.min(8, r.height * 0.5) && visW >= Math.min(8, r.width * 0.5);
+      }
+      chain.forEach((p, i) => { p.scrollTop = saved[i]; });
+      window.scrollTo(0, sy);
+      return ok;
+    };
   const sel = '#phone-frame button, #phone-frame [data-app], #phone-frame [data-route], #phone-frame .opt, #phone-frame .dream-opt, #phone-frame input, #phone-frame a[href]';
+  // 只量最上层：决策弹窗是内联 z-index:160 的绝对定位块（不是 .overlay-screen），
+  // 老写法找不到它，就会把背后主屏的图标也算进来——它们在视口外、又被弹窗盖住，纯属误报。
   const topOverlay = [...document.querySelectorAll('.overlay-screen.open')].pop();
+  const blocking = [...document.querySelectorAll('#phone-frame > *, #phone-frame *')].filter(el => {
+    if(el === topOverlay) return true;
+    const cs = getComputedStyle(el);
+    const z = parseInt(cs.zIndex, 10);
+    if(!(z >= 100)) return false;
+    if(cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+    const r = el.getBoundingClientRect();
+    return r.width > window.innerWidth * 0.6 && r.height > vh * 0.4;
+  }).sort((a, b) => (parseInt(getComputedStyle(a).zIndex, 10) || 0) - (parseInt(getComputedStyle(b).zIndex, 10) || 0));
+  const layer = blocking.length ? blocking[blocking.length - 1] : topOverlay;
   for(const el of document.querySelectorAll(sel)){
-    if(topOverlay ? !topOverlay.contains(el) : (el.closest('.screen') && !el.closest('.screen').classList.contains('active'))) continue;
+    if(layer ? !layer.contains(el) : (el.closest('.screen') && !el.closest('.screen').classList.contains('active'))) continue;
     const st = getComputedStyle(el);
     if(el.offsetParent === null || st.visibility === 'hidden') continue;
     if(el.closest('#toast, .notif, [hidden], script, style')) continue;
@@ -161,7 +210,20 @@ const scanVertical = (page) => page.evaluate(() => {
     if(r.width <= 0 || r.height <= 0) continue;
     const inView = r.bottom > 1 && r.top < vh - 1;
     if(inView) continue;
-    if(hasScrollableAncestor(el)) continue;
+    if(reachable(el)) continue;
+    // 被别的层盖住的别报：送礼弹窗是半屏浮层（盖不满视口），背后的主屏图标会被算成「屏外控件」。
+    // 用「中心点命中的元素是否属于另一个界面根」来判遮挡——吸顶栏同屏同根，不算遮挡。
+    const rootOf = n => (n.closest && (n.closest('.screen, .overlay-screen, .vm-overlay, #home-screen, [id$="-screen"]') || document.getElementById('phone')));
+    {
+      const rr = el.getBoundingClientRect();
+      const cx = Math.min(Math.max(rr.left + rr.width / 2, 0), window.innerWidth - 1);
+      const cy = Math.min(Math.max(rr.top + rr.height / 2, 0), vh - 1);
+      const hit = document.elementFromPoint(cx, cy);
+      if(hit && hit !== el && !el.contains(hit)){
+        const a = rootOf(el), b = rootOf(hit);
+        if(a && b && a !== b) continue;
+      }
+    }
     out.push(`${labelOf(el)} 在视口外且没有可滚容器 top=${r.top.toFixed(0)} bottom=${r.bottom.toFixed(0)} vh=${vh}`);
   }
   return [...new Set(out)];

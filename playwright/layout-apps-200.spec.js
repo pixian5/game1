@@ -18,16 +18,20 @@ test.use({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true
 
 const APPS_MIN = 25;
 
-// 把全页字号按当前计算值放大一倍（等价浏览器 200% 文字缩放），同一元素只放大一次
+/* 把全页字号按「原生计算值」放大一倍（等价浏览器 200% 文字缩放）。
+ * v0.9.244：改成幂等可重复调用——先撤上一轮的带标记覆盖，再统一按原生字号重量、整体翻倍。
+ * 旧实现只跑一次且用 window.__font200Applied 上锁，于是切到某个 App 后**新渲染出来的列表/卡片**
+ * 不带放大，纵向判定量到的都是原尺寸，等于没测（与 0.9.243 在二级屏踩的坑同源）。
+ */
 async function applyTextScale200(page){
   await page.evaluate(() => {
-    if(window.__font200Applied) return;
+    for(const el of document.querySelectorAll('[data-font200]')){
+      el.style.fontSize = '';
+      delete el.dataset.font200;
+    }
     const items = [];
     for(const el of document.body.querySelectorAll('*')){
-      if(el.dataset && el.dataset.font200 === '1') continue;
-      const st = getComputedStyle(el);
-      if(st.display === 'none' || st.visibility === 'hidden') continue;
-      const size = parseFloat(st.fontSize);
+      const size = parseFloat(getComputedStyle(el).fontSize);
       if(Number.isFinite(size) && size > 0) items.push([el, size]);
     }
     // 先全部取完再写，避免父元素先放大导致子元素被重复翻倍
@@ -111,6 +115,8 @@ async function scanLayout(page, lang){
   for(const id of apps){
     await page.evaluate(appId => window.openApp(appId), id);
     await settleScreen(page);   // 等 screenIn 动画（0.35 秒）结束，否则 scale(1.03) 会误判成整屏溢出
+    // v0.9.244：App 内容多是切屏后才渲染的，内联翻倍模式下必须重新放大一次再量
+    if(zoomMode === 'inline-font-doubling'){ await applyTextScale200(page); await settleScreen(page); }
     const found = await page.evaluate(() => {
       const out = [];
       const vw = window.innerWidth;
@@ -142,6 +148,64 @@ async function scanLayout(page, lang){
           }
         }
       }
+      /* v0.9.244：纵向可达性（此前只判横向）。口径同 layout-second-level-200：
+       * 可见交互控件完全落在视口上下之外、且没有任何「overflowY 可滚且确实溢出」的祖先 → 玩家点不到。
+       */
+      const vh = window.innerHeight;
+      // v0.9.244：不只看「有没有可滚祖先」，而是真的把元素滚进视口再量一次（scrollIntoView 会自动
+      // 选方向和最近的祖先）。滚不动（overflow:hidden / 无可滚容器）就仍然是「看得见摸不着」。
+      const reachable = el => {
+          const chain = [];
+          for(let p = el.parentElement; p && p !== document.body; p = p.parentElement) chain.push(p);
+          const saved = chain.map(p => p.scrollTop);
+          const sy = window.scrollY;
+          // 只拨动「用户真能滚」的祖先：overflow auto/scroll 且内容确实超出。
+          // 关键：不能用 scrollIntoView——它连 overflow:hidden 的容器也能程序滚动，
+          // 会把「玩家根本滚不到」的阻塞缺陷判成可达（v0.9.244 自检两次踩这个坑）。
+          for(const p of chain){
+            const cs = getComputedStyle(p);
+            if(!/(auto|scroll)/.test(cs.overflowY)) continue;
+            if(p.scrollHeight <= p.clientHeight + 2) continue;
+            const pr = p.getBoundingClientRect();
+            const er = el.getBoundingClientRect();
+            const delta = er.top < pr.top ? er.top - pr.top : (er.bottom > pr.bottom ? er.bottom - pr.bottom : 0);
+            if(delta) p.scrollTop += delta;
+          }
+          const htmlCanScroll = document.documentElement.scrollHeight > window.innerHeight + 2;
+          if(htmlCanScroll && window.getComputedStyle(document.documentElement).overflowY !== 'hidden'){
+            const er = el.getBoundingClientRect();
+            if(er.top < 0 || er.bottom > vh) window.scrollBy(0, er.top < 0 ? er.top : er.bottom - vh);
+          }
+          const r = el.getBoundingClientRect();
+          let ok = r.bottom > 1 && r.top < vh - 1;
+          if(ok){
+            let cTop = 0, cBottom = vh, cLeft = 0, cRight = window.innerWidth;
+            for(const p of chain){
+              const cs = getComputedStyle(p);
+              if(!/(hidden|auto|scroll|clip)/.test(cs.overflowY + cs.overflowX)) continue;
+              const pr = p.getBoundingClientRect();
+              cTop = Math.max(cTop, pr.top); cBottom = Math.min(cBottom, pr.bottom);
+              cLeft = Math.max(cLeft, pr.left); cRight = Math.min(cRight, pr.right);
+            }
+            const visH = Math.min(r.bottom, cBottom) - Math.max(r.top, cTop);
+            const visW = Math.min(r.right, cRight) - Math.max(r.left, cLeft);
+            ok = visH >= Math.min(8, r.height * 0.5) && visW >= Math.min(8, r.width * 0.5);
+          }
+          chain.forEach((p, i) => { p.scrollTop = saved[i]; });
+          window.scrollTo(0, sy);
+          return ok;
+        };
+      const interSel = '#phone-frame button, #phone-frame [data-app], #phone-frame [data-route], #phone-frame .opt, #phone-frame .dream-opt, #phone-frame input, #phone-frame a[href]';
+      for(const el of document.querySelectorAll(interSel)){
+        const st = getComputedStyle(el);
+        if(el.offsetParent === null || st.visibility === 'hidden') continue;
+        if(el.closest('#toast, .notif, [hidden], script, style')) continue;
+        const r = el.getBoundingClientRect();
+        if(r.width <= 0 || r.height <= 0) continue;
+        if(r.bottom > 1 && r.top < vh - 1) continue;
+        if(reachable(el)) continue;
+        out.push(`${labelOf(el)} 在视口外且没有可滚容器 top=${r.top.toFixed(0)} bottom=${r.bottom.toFixed(0)} vh=${vh}`);
+      }
       return { out: [...new Set(out)], visibleTexts };
     });
     expect(found.visibleTexts, `${id} 在 ${lang} 下几乎看不到文字，检查是否被解锁拦截`).toBeGreaterThan(0);
@@ -161,6 +225,114 @@ for(const lang of ['en-US', 'zh-CN']){
     expect(issues, `${lang}（${zoomMode}）布局问题：\n${issues.join('\n')}`).toEqual([]);
   });
 }
+/* ===== 自检：纵向判定必须真的抓得住「屏外且滚不到」的控件（v0.9.244）=====
+ * 纵向判定很容易写成空转（比如只判「有没有可滚祖先」就放过，或者量的是被浮层盖住的屏），
+ * 全绿但什么都没测。这条用例自己往屏里塞两个按钮：一个在不可滚的容器里越界（必须报红），
+ * 一个在真能滚的列表里越界（必须放过），以此证明判定既敏感又不误报。
+ */
+test('纵向可达判定自检：不可滚容器里的屏外控件会被抓到，可滚列表里的不会误报', async ({ page }) => {
+  test.setTimeout(60000);
+  await page.goto('/?debug=1');
+  await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+  await page.evaluate(() => { try { localStorage.clear(); } catch (_) {} });
+  await page.click('#lock-screen');
+  await page.evaluate(() => openApp('settings'));
+  await page.waitForTimeout(400);
+
+  const result = await page.evaluate(() => {
+    const vh = window.innerHeight;
+    const host = document.querySelector('.screen.active');
+    // ① 不可滚容器里的屏外按钮：容器本身 overflow 可见、没有滚动能力
+    const frozen = document.createElement('div');
+    frozen.id = 'probe-frozen';
+    // fixed 定位：任何祖先或窗口滚动都动不了它，模拟「嵌在固定容器里、又没有滚动条」的屏外控件
+    frozen.style.cssText = 'position:fixed;left:0;top:0;width:200px;height:100px;overflow:hidden;';
+    const offBtn = document.createElement('button');
+    offBtn.id = 'probe-off';
+    offBtn.textContent = 'offscreen';
+    offBtn.style.cssText = 'position:absolute;left:0;top:' + (vh + 300) + 'px;width:80px;height:40px;';
+    frozen.appendChild(offBtn);
+    host.appendChild(frozen);
+    // ② 可滚列表里的屏外按钮：祖先能滚，滚过去就能看见
+    const list = document.createElement('div');
+    list.id = 'probe-list';
+    list.style.cssText = 'position:absolute;left:0;top:0;width:200px;height:120px;overflow-y:auto;';
+    for(let i = 0; i < 30; i++){
+      const filler = document.createElement('div');
+      filler.style.height = '40px';
+      list.appendChild(filler);
+    }
+    const inListBtn = document.createElement('button');
+    inListBtn.id = 'probe-in-list';
+    inListBtn.textContent = 'in list';
+    inListBtn.style.cssText = 'display:block;width:80px;height:40px;';
+    list.appendChild(inListBtn);
+    host.appendChild(list);
+
+    // 与 scanLayout 里同一份判定（测试内自检必须和被测规则一模一样，否则自检没意义）
+    const reachable = el => {
+          const chain = [];
+          for(let p = el.parentElement; p && p !== document.body; p = p.parentElement) chain.push(p);
+          const saved = chain.map(p => p.scrollTop);
+          const sy = window.scrollY;
+          // 只拨动「用户真能滚」的祖先：overflow auto/scroll 且内容确实超出。
+          // 关键：不能用 scrollIntoView——它连 overflow:hidden 的容器也能程序滚动，
+          // 会把「玩家根本滚不到」的阻塞缺陷判成可达（v0.9.244 自检两次踩这个坑）。
+          for(const p of chain){
+            const cs = getComputedStyle(p);
+            if(!/(auto|scroll)/.test(cs.overflowY)) continue;
+            if(p.scrollHeight <= p.clientHeight + 2) continue;
+            const pr = p.getBoundingClientRect();
+            const er = el.getBoundingClientRect();
+            const delta = er.top < pr.top ? er.top - pr.top : (er.bottom > pr.bottom ? er.bottom - pr.bottom : 0);
+            if(delta) p.scrollTop += delta;
+          }
+          const htmlCanScroll = document.documentElement.scrollHeight > window.innerHeight + 2;
+          if(htmlCanScroll && window.getComputedStyle(document.documentElement).overflowY !== 'hidden'){
+            const er = el.getBoundingClientRect();
+            if(er.top < 0 || er.bottom > vh) window.scrollBy(0, er.top < 0 ? er.top : er.bottom - vh);
+          }
+          const r = el.getBoundingClientRect();
+          let ok = r.bottom > 1 && r.top < vh - 1;
+          if(ok){
+            let cTop = 0, cBottom = vh, cLeft = 0, cRight = window.innerWidth;
+            for(const p of chain){
+              const cs = getComputedStyle(p);
+              if(!/(hidden|auto|scroll|clip)/.test(cs.overflowY + cs.overflowX)) continue;
+              const pr = p.getBoundingClientRect();
+              cTop = Math.max(cTop, pr.top); cBottom = Math.min(cBottom, pr.bottom);
+              cLeft = Math.max(cLeft, pr.left); cRight = Math.min(cRight, pr.right);
+            }
+            const visH = Math.min(r.bottom, cBottom) - Math.max(r.top, cTop);
+            const visW = Math.min(r.right, cRight) - Math.max(r.left, cLeft);
+            ok = visH >= Math.min(8, r.height * 0.5) && visW >= Math.min(8, r.width * 0.5);
+          }
+          chain.forEach((p, i) => { p.scrollTop = saved[i]; });
+          window.scrollTo(0, sy);
+          return ok;
+        };
+    const flagged = el => {
+      const r = el.getBoundingClientRect();
+      if(r.bottom > 1 && r.top < vh - 1) return false;
+      return !reachable(el);
+    };
+    // 页面本身可滚时，scrollIntoView 会把「固定容器 + 深埋按钮」整体挪进裁剪带，探针就失效了。
+    // 这里临时锁死文档滚动，确保只有容器自身的裁剪能力在起作用。
+    const htmlOverflow = document.documentElement.style.overflow;
+    const bodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    const out = { off: flagged(offBtn), inList: flagged(inListBtn) };
+    document.documentElement.style.overflow = htmlOverflow;
+    document.body.style.overflow = bodyOverflow;
+    frozen.remove();
+    list.remove();
+    return out;
+  });
+  expect(result.off, '不可滚容器里的屏外按钮必须被抓到').toBe(true);
+  expect(result.inList, '可滚列表里的按钮不该误报').toBe(false);
+});
+
 /* ===== 聊天页选项栏：200% 字号下不能被顶出屏幕（v0.9.162）=====
  * 真问题：.chat-input-bar 是 position:absolute;bottom:0 的吸底浮层，没有高度上限也没有内部滚动。
  * 200% 字号 + 三条长英文选项时实测浮层 top=-154——提示语（玩家要看的问题）整段在屏幕外，
