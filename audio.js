@@ -43,15 +43,30 @@ const AudioSys = (() => {
     sfxBus.gain.value = vol.sfx;
   }
 
+  // v0.9.244：音频设备起不来（无声音设备 / 浏览器策略拒绝 / 容器里没有 pulse）时，
+  // WebKit 会让 `ctx.resume()` 的 Promise 以 InvalidStateError 拒绝。原实现不接这个拒绝，
+  // 直接冒成页面级 unhandledrejection，一次开屏能连抛十几条——一屏报错会盖住真正的错误，
+  // 也让「打开全部应用不报错」这类用例全红。这里改成：失败即标记、之后彻底静默，
+  // 游戏本身不依赖声音，静默比抛错安全。
+  let audioBroken = false;
   function ensure(){
+    if(audioBroken) return null;
     if(!soundOn && !bgmOn) return null;
     if(!ctx){
       const AC = window.AudioContext || window.webkitAudioContext;
       if(!AC) return null;
-      try { ctx = new AC(); } catch(_) { return null; }
+      try { ctx = new AC(); } catch(_) { audioBroken = true; return null; }
     }
-    if(ctx.state === 'suspended') ctx.resume();
-    ensureBus(ctx);
+    if(ctx.state === 'suspended'){
+      try {
+        const p = ctx.resume();
+        if(p && typeof p.catch === 'function') p.catch(() => { audioBroken = true; });
+      } catch(_) {
+        audioBroken = true;
+        return null;
+      }
+    }
+    try { ensureBus(ctx); } catch(_) { audioBroken = true; return null; }
     return ctx;
   }
 
