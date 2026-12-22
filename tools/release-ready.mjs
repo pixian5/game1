@@ -220,9 +220,50 @@ function runGate(options) {
   console.log(`\nRELEASE GATE OK | version ${VERSION} | files ${results.files} | precheck ${results.precheck} | verify ${results.verify} | diff ${results.diff}`);
 }
 
+// v0.9.234：accept 阶段补网络类重试。
+// 0.9.233 发布连挂两次，全部栽在预览/正式托管的瞬时抖动上：
+//   ① 首页 HTTP 503；② /health.json 读超时（The operation was aborted due to timeout）。
+// 验收只有一次机会，一次抖动就整轮中止、还得重跑 gate，代价过大。
+// 现在只对网络类失败（HTTP 5xx / 000 / 超时 / 连接类）退避重试 3 次，间隔 10 秒；
+// HTTP 4xx、冒烟断言不符这类真实问题第一次就失败，不用重试掩盖缺陷。
+function sleepSync(ms) {
+  try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch (_) {}
+}
+
+function smokeAcceptWithRetry(base) {
+  const MAX_TRIES = 3;
+  const GAP_MS = 10000;
+  let lastOutput = '';
+  for (let attempt = 1; attempt <= MAX_TRIES; attempt += 1) {
+    if (attempt > 1) {
+      console.log(`ACCEPT RETRY | 第 ${attempt}/${MAX_TRIES} 次（上一轮属网络类失败，等 ${GAP_MS / 1000}s 再试）`);
+      sleepSync(GAP_MS);
+    }
+    console.log(`\n▶ [1/1] 部署后冒烟（smoke）`);
+    const result = run(process.execPath, ['tools/smoke.mjs', '--base', base]);
+    printOutput(result);
+    lastOutput = `${result.stdout || ''}\n${result.stderr || ''}`;
+    const transient = /HTTP 5\d\d|HTTP 000|timeout|ETIMEDOUT|ECONN|ENOTFOUND|EAI_AGAIN|socket hang up|请求失败/i.test(lastOutput);
+    const isHttp4xx = /HTTP 4\d\d/.test(lastOutput);
+    if (result.status === 0 && !result.error) {
+      try {
+        return parseSmoke(lastOutput);
+      } catch (error) {
+        fail(`部署后冒烟（smoke） 结果无法解析：${error.message || error}`);
+      }
+    }
+    if (!transient || isHttp4xx || attempt === MAX_TRIES) {
+      if (result.error) fail(`部署后冒烟（smoke） 启动失败：${result.error.message}`);
+      fail(`部署后冒烟（smoke） 未通过（退出码 ${result.status}）`);
+    }
+  }
+  fail(`部署后冒烟（smoke） 连续 ${MAX_TRIES} 次网络类失败`);
+  return lastOutput;
+}
+
 function runAccept(options) {
-  const results = runSteps(acceptSteps(options));
-  console.log(`\nRELEASE ACCEPT OK | version ${VERSION} | smoke ${results.smoke} | base ${options.base}`);
+  const smokeResult = smokeAcceptWithRetry(options.base);
+  console.log(`\nRELEASE ACCEPT OK | version ${VERSION} | smoke ${smokeResult} | base ${options.base}`);
 }
 
 function main() {
