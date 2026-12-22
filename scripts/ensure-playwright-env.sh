@@ -41,6 +41,42 @@ FIX=0
 missing=()
 need_pkgs=()
 
+# ── 声音服务自检（v0.9.227）───────────────────────────────────────────
+# WebKit(WPE) 起 WebAudio 必须连上 PulseAudio；连不上就报
+# `InvalidStateError: Failed to start the audio device`，只有 i18n 两条会红，极像产品缺陷。
+# 包都装齐了 daemon 也可能没起（容器重启），所以这里额外探活，并在不需要 sudo 的情况下顺手拉起。
+# daemon 的 socket 在「启动时那个 XDG_RUNTIME_DIR」下：当前会话变量未必对得上，
+# 所以两个候选都探一次（会话默认 /run/user/<uid> 与固定 /tmp/pulse-run）
+PULSE_DIR="${PULSE_DIR:-/tmp/pulse-run}"
+pulse_ok() {
+  for d in "${XDG_RUNTIME_DIR:-}" "$PULSE_DIR"; do
+    [ -n "$d" ] || continue
+    if XDG_RUNTIME_DIR="$d" pactl info >/dev/null 2>&1; then PULSE_DIR="$d"; return 0; fi
+  done
+  return 1
+}
+pulse_ensure() {
+  if pulse_ok; then
+    echo "[env] ✓ 声音服务就绪（XDG_RUNTIME_DIR=$PULSE_DIR）"
+    return 0
+  fi
+  if command -v pulseaudio >/dev/null 2>&1; then
+    mkdir -p "$PULSE_DIR"
+    XDG_RUNTIME_DIR="$PULSE_DIR" pulseaudio -D >/dev/null 2>&1 || true
+    sleep 2
+    XDG_RUNTIME_DIR="$PULSE_DIR" pactl load-module module-null-sink sink_name=dummy >/dev/null 2>&1 || true
+    if pulse_ok; then
+      echo "[env] ✓ 声音服务已拉起（空 sink dummy，XDG_RUNTIME_DIR=$PULSE_DIR）"
+      return 0
+    fi
+  fi
+  echo "[env] ⚠ 声音服务没起来：跑 webkit 前需要"
+  echo "        export XDG_RUNTIME_DIR=$PULSE_DIR"
+  echo "        pulseaudio -D && pactl load-module module-null-sink sink_name=dummy"
+  echo "        否则 i18n 两条会报 InvalidStateError: Failed to start the audio device"
+  return 1
+}
+
 # 库可以在系统里，也可以放在 webkit 自带的 lib / sys/lib 里（两种都算齐）
 lib_present() {
   local lib="$1"
@@ -58,7 +94,9 @@ if [ ${#missing[@]} -gt 0 ]; then
 fi
 
 # GStreamer 音频插件：WebAudio 起不来会让 i18n 两条用例误报
-for pkg in gstreamer1.0-plugins-good gstreamer1.0-pulseaudio; do
+# 另需 pulseaudio 本体（pulseaudio / pulseaudio-utils 提供 pulseaudio、pactl 命令）：
+# 只装 gstreamer1.0-pulseaudio 时二进制仍缺失，WPE 照样报 InvalidStateError
+for pkg in gstreamer1.0-plugins-good gstreamer1.0-pulseaudio pulseaudio pulseaudio-utils; do
   dpkg -s "$pkg" >/dev/null 2>&1 || need_pkgs+=("$pkg")
 done
 
@@ -81,6 +119,8 @@ fi
 
 if [ ${#need_pkgs[@]} -eq 0 ]; then
   echo "[env] ✓ Playwright 三内核依赖齐备（BROWSERS_PATH=$BROWSERS_PATH）"
+  # 依赖齐了声音服务也可能没起（容器重启过），这里探活/拉起
+  pulse_ensure || exit 1
   exit 0
 fi
 
@@ -88,6 +128,16 @@ echo "[env] BROWSERS_PATH=$BROWSERS_PATH"
 [ ${#missing[@]} -gt 0 ] && echo "[env] 缺共享库：${missing[*]}"
 echo "[env] 待补：${need_pkgs[*]}"
 if [ "$FIX" = "1" ]; then
+  # 有 apt 包要装时先 update：容器重建后 apt 索引为空，直接 install 会报
+  # "Package ... has no installation candidate"（2026-12-22 实际踩到）
+  apt_needed=0
+  for item in "${need_pkgs[@]}"; do
+    case "$item" in __playwright_install_*) ;; *) apt_needed=1 ;; esac
+  done
+  if [ "$apt_needed" = "1" ]; then
+    echo "[env] apt-get update（索引过期会报 no installation candidate）"
+    sudo apt-get update -qq || exit 1
+  fi
   for item in "${need_pkgs[@]}"; do
     case "$item" in
       __playwright_install_*)
@@ -100,8 +150,11 @@ if [ "$FIX" = "1" ]; then
         ;;
     esac
   done
-  echo "[env] ✓ 已安装；再跑一次本脚本确认"
+  echo "[env] ✓ 已安装"
+  pulse_ensure || exit 1
+  echo "[env] 再跑一次本脚本可确认"
   exit 0
 fi
+pulse_ensure || true
 echo "[env] 加 --fix 可自动安装（需要 sudo）"
 exit 1

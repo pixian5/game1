@@ -32,6 +32,44 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/* 内核目录与代理兜底（v0.9.227）--------------------------------------------
+ * 镜像把 PLAYWRIGHT_BROWSERS_PATH 预设到 /opt/vm/preinstall/ms-playwright（只有 chromium-1169），
+ * 跟本地 playwright 期望的 revision 不符，命中巡检/死按钮巡检一启动就报
+ * `Executable doesn't exist at .../chromium_headless_shell-1228/...`（2026-12-22 实际踩到，白等一轮）。
+ * 这里在任何子步骤之前挑一个真的含期望 revision 的根写回环境变量；
+ * 另外给 127.0.0.1 补 NO_PROXY——本机代理会把 localhost 请求拦走。
+ */
+function pickBrowsersPath(){
+  let rev = '';
+  try{
+    const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'node_modules/playwright-core/browsers.json'), 'utf8'));
+    rev = (data.browsers.find(b => b.name === 'chromium') || {}).revision || '';
+  }catch(_){ /* 没装依赖就交给子步骤自己报错 */ }
+  const roots = [
+    process.env.PLAYWRIGHT_BROWSERS_PATH,
+    path.join(process.env.HOME || '/root', '.cache', 'ms-playwright'),
+    '/opt/vm/preinstall/ms-playwright',
+  ].filter(Boolean);
+  for(const root of roots){
+    if(fs.existsSync(path.join(root, `chromium-${rev}`)) && fs.existsSync(path.join(root, `chromium_headless_shell-${rev}`))) return root;
+  }
+  return '';
+}
+const chosenBrowsersPath = pickBrowsersPath();
+const prevBrowsersPath = process.env.PLAYWRIGHT_BROWSERS_PATH;
+if(chosenBrowsersPath && chosenBrowsersPath !== prevBrowsersPath){
+  process.env.PLAYWRIGHT_BROWSERS_PATH = chosenBrowsersPath;
+  console.log(`[总闸] 内核目录改用 ${chosenBrowsersPath}（原值 ${prevBrowsersPath || '未设'} 不含期望 revision）`);
+}
+// NO_PROXY 只影响本机回环，追加而不覆盖已有值
+const noProxy = (process.env.NO_PROXY || process.env.no_proxy || '');
+for(const host of ['127.0.0.1', 'localhost']){
+  if(!noProxy.split(',').map(v => v.trim()).includes(host)){
+    process.env.NO_PROXY = (process.env.NO_PROXY ? process.env.NO_PROXY + ',' : '') + host;
+    process.env.no_proxy = process.env.NO_PROXY;
+  }
+}
 const STAMP = path.join(ROOT, '.gate-stamp');
 const PORT = 4187;
 const argv = process.argv.slice(2);
