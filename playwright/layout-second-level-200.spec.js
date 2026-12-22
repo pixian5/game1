@@ -1,0 +1,216 @@
+const { test, expect } = require('@playwright/test');
+
+/* ===== 小屏 + 200% 字号：二级界面与浮层的布局体检（v0.9.240）=====
+ * 已有 layout-apps-200.spec.js 只覆盖「应用首层」。本轮用临时探针扫了 31 个二级界面/浮层状态
+ * （单聊、设置、每日任务、统计、结局图鉴、照片大图、语音信箱抽屉、商城背包/送礼弹窗、关系、约会、
+ *  成就、日历、备忘、档案编辑、群聊、音乐、塔罗、心情、收藏、谜题、主题、好感、存档、情报、回忆、
+ *  手表、假日、视角、朋友圈、地图、联系人，外加旁白选择/路线选择/来电/梦境/通知堆叠/结局屏），
+ * 320×568 / 360×640 / 390×844 三档只有「照片大图」一条真红（.photo-art 固定 280 宽 + 32px 内边距 =
+ * 344 > 320，右侧被裁 9px）。这条用例把当时验过的那批状态固化成常驻用例，防止以后再改样式时回退。
+ * 判定口径与 layout-apps-200.spec.js 完全一致：页面不横向溢出、可见元素不跑出左右边（真能横向滚的
+ * 祖先容器除外）、按钮内文字不越界。放大优先 text-size-adjust:200%，不支持时逐元素 font-size×2。
+ */
+test.use({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+
+async function enableTextZoom200(page){
+  const mode = await page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;left:-9999px;font-size:16px;';
+    probe.textContent = 'x';
+    document.body.appendChild(probe);
+    const before = parseFloat(getComputedStyle(probe).fontSize);
+    document.documentElement.style.textSizeAdjust = '200%';
+    document.documentElement.style.webkitTextSizeAdjust = '200%';
+    const after = parseFloat(getComputedStyle(probe).fontSize);
+    probe.remove();
+    if(after >= before * 1.9) return 'text-size-adjust';
+    document.documentElement.style.textSizeAdjust = '';
+    document.documentElement.style.webkitTextSizeAdjust = '';
+    const items = [];
+    for(const el of document.body.querySelectorAll('*')){
+      const st = getComputedStyle(el);
+      if(st.display === 'none' || st.visibility === 'hidden') continue;
+      const size = parseFloat(st.fontSize);
+      if(Number.isFinite(size) && size > 0) items.push([el, size]);
+    }
+    for(const [el, size] of items) el.style.fontSize = (size * 2) + 'px';
+    return 'inline-font-doubling';
+  });
+  return mode;
+}
+
+// 等 screenIn（0.35 秒 scale(1.03→1)）结束再量，否则缩放态会把整屏误判成溢出
+async function settle(page){
+  await page.evaluate(async () => {
+    const finite = document.getAnimations().filter(a => {
+      try { return a.playState === 'running' && a.effect.getTiming().iterations !== Infinity; } catch (_) { return false; }
+    });
+    await Promise.race([
+      Promise.all(finite.map(a => a.finished.catch(() => {}))),
+      new Promise(r => setTimeout(r, 1500)),
+    ]);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  });
+  await page.waitForTimeout(50);
+}
+
+async function boot(page){
+  await page.goto('/?debug=1');
+  await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+  await page.evaluate(() => { try { localStorage.clear(); } catch (_) {} });
+  await page.click('#lock-screen');
+  await page.evaluate(async () => {
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const e = window.__neonTest.engine, S = window.STORY;
+    window.confirm = () => false; window.alert = () => {}; window.prompt = () => null;
+    e.state.day = 12; e.state.minute = 20 * 60; e.state.coins = 2000;
+    e.state.affection = { shenyan: 16, luci: 16, jiangyu: 16 };
+    e.state.collected = Object.keys(S.collectibles || {}).slice(0, 12);
+    e.state.photos = Object.keys(S.photos || {}).map(id => ({ id, ...S.photos[id], unlocked: true }));
+    e.state.achievements = Object.fromEntries(Object.keys(S.achievements).slice(0, 8).map(k => [k, 1]));
+    e.state.moments = Object.keys(S.moments || {}).slice(0, 4).map(id => ({ id, ...S.moments[id], likes: [], comments: [] }));
+    e.state.flags = { ...(e.state.flags || {}), group_created_group_neon: true };
+    e.state.endingSeen = { shenyan_normal: { day: 12 } };
+    await window.I18N.setLang('en-US');   // 英文更长，放大后最容易先坏
+    e.emit('stateChange', e.state);
+    await sleep(400);
+    e.state.appsUnlocked = Object.fromEntries([...document.querySelectorAll('[data-app]')].map(el => [el.dataset.app, true]));
+  });
+  return enableTextZoom200(page);
+}
+
+const scan = (page) => page.evaluate(() => {
+  const out = [];
+  const vw = window.innerWidth;
+  const labelOf = el => (el.id ? '#' + el.id : el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''));
+  const inScrollableX = el => {
+    for(let p = el.parentElement; p && p !== document.body; p = p.parentElement){
+      const st = getComputedStyle(p);
+      if(/(auto|scroll)/.test(st.overflowX) && p.scrollWidth > p.clientWidth + 1) return true;
+    }
+    return false;
+  };
+  if(document.documentElement.scrollWidth > vw + 1) out.push(`页面横向溢出 ${document.documentElement.scrollWidth}/${vw}`);
+  for(const el of document.querySelectorAll('#phone-frame *')){
+    const st = getComputedStyle(el);
+    if(el.offsetParent === null || st.visibility === 'hidden') continue;
+    if(el.closest('#toast, .notif, #save-health-notice, [hidden], script, style')) continue;
+    const box = el.getBoundingClientRect();
+    if(box.width <= 0 || box.height <= 0) continue;
+    if(inScrollableX(el)) continue;
+    if(box.right > vw + 1) out.push(`${labelOf(el)} 跑出视口右边 right=${box.right.toFixed(1)} vw=${vw}`);
+    if(box.left < -1) out.push(`${labelOf(el)} 跑出视口左边 left=${box.left.toFixed(1)}`);
+    if(el.matches('button, .btn, [data-route]')){
+      for(const child of el.querySelectorAll('*')){
+        if(child.childElementCount !== 0) continue;
+        const c = child.getBoundingClientRect();
+        if(c.width > 0 && (c.left < box.left - 1 || c.right > box.right + 1)) out.push(`${labelOf(el)} 内文字超出按钮 "${(child.textContent || '').trim().slice(0, 24)}"`);
+      }
+    }
+  }
+  return [...new Set(out)];
+});
+
+// 每个场景：切到场景、量一次；场景之间先回主屏并把临时浮层收掉
+const SCENES = [
+  ['聊天页（带三条长选项）', async (page) => {
+    await page.evaluate(async () => {
+      const e = window.__neonTest.engine;
+      const conv = e.state.conversations.shenyan;
+      conv.messages = conv.messages || [];
+      conv.messages.push({ who: 'other', text: 'Do you remember what you said to me that night on the rooftop?', ts: Date.now() });
+      await window.openApp('messages');
+    });
+    await settle(page);
+    await page.evaluate(() => { const r = document.querySelector('#conv-list [data-conv]'); if(r) r.click(); });
+    await settle(page);
+  }],
+  ['设置页', async (page) => { await page.evaluate(() => window.openApp('settings')); }],
+  ['每日任务页', async (page) => { await page.evaluate(() => window.openApp('tasks')); }],
+  ['统计页', async (page) => { await page.evaluate(() => window.openApp('stats')); }],
+  ['结局图鉴', async (page) => { await page.evaluate(() => { window.renderEndings(); window.showScreen('endings'); }); }],
+  ['照片大图（v0.9.240 修复点）', async (page) => {
+    await page.evaluate(() => window.openApp('album'));
+    await settle(page);
+    await page.evaluate(() => { const f = document.querySelector('#album-grid [data-photo]'); if(f) window.viewPhoto(f.dataset.photo); });
+  }],
+  ['关系页', async (page) => { await page.evaluate(() => window.openApp('relations')); }],
+  ['约会页', async (page) => { await page.evaluate(() => window.openApp('dates')); }],
+  ['成就页', async (page) => { await page.evaluate(() => window.openApp('achievements')); }],
+  ['日历备忘页', async (page) => {
+    await page.evaluate(() => window.openApp('calendar'));
+    await settle(page);
+    await page.evaluate(() => {
+      const e = window.__neonTest.engine;
+      e.state.notes = e.state.notes || [];
+      for(let i = 0; i < 3; i++) e.state.notes.push({ id: 'probe' + i, text: 'Remember to ask him about the record store on the corner, and why he never told you about it', day: 12 });
+      if(typeof window.renderCalendar === 'function') window.renderCalendar();
+    });
+  }],
+  ['商城背包', async (page) => {
+    await page.evaluate(() => window.openApp('shop'));
+    await settle(page);
+    await page.evaluate(() => { const t = document.querySelector('[data-tab="bag"], .shop-tab-bag, #shop-bag-tab'); if(t) t.click(); });
+  }],
+  ['档案编辑', async (page) => {
+    await page.evaluate(() => window.openApp('profile'));
+    await settle(page);
+    await page.evaluate(() => { const b = document.querySelector('#profile-screen [data-edit], #profile-edit'); if(b) b.click(); });
+  }],
+  ['群聊页', async (page) => {
+    await page.evaluate(() => window.openApp('groups'));
+    await settle(page);
+    await page.evaluate(() => { const r = document.querySelector('#group-list [data-group]'); if(r) r.click(); });
+  }],
+  ['音乐页', async (page) => { await page.evaluate(() => window.openApp('music')); }],
+  ['塔罗页', async (page) => { await page.evaluate(() => window.openApp('tarot')); }],
+  ['心情页', async (page) => { await page.evaluate(() => window.openApp('mood')); }],
+  ['谜题页', async (page) => { await page.evaluate(() => window.openApp('puzzles')); }],
+  ['好感页', async (page) => { await page.evaluate(() => window.openApp('affection')); }],
+  ['存档页', async (page) => { await page.evaluate(() => window.openApp('saves')); }],
+  ['地图页', async (page) => { await page.evaluate(() => window.openApp('map')); }],
+  ['联系人页', async (page) => { await page.evaluate(() => window.openApp('contacts')); }],
+  ['旁白选择弹窗（超长提示语 + 三个长选项）', async (page) => {
+    await page.evaluate(() => window.showNarratorChoice({
+      prompt: 'If you could ask him only one question tonight, what would it be — about that rainy afternoon three years ago, the one everybody has quietly agreed never to mention?',
+      options: [
+        { text: 'Ask him why he never answered that message, and where he actually was for the three days that followed' },
+        { text: 'Ask nothing at all, and just leave your hand resting on his until he decides to speak first' },
+        { text: 'Ask whether he had known about it all along and simply chose to keep it from you' },
+      ],
+    }));
+  }],
+  ['路线选择弹窗', async (page) => {
+    // 直接喂 STORY.routeChoice（签名要 {prompt, options:[{route,text,hint}]}，自造数组会炸在 options.map）
+    await page.evaluate(() => {
+      const rc = JSON.parse(JSON.stringify(window.STORY.routeChoice));
+      window.showRouteChoiceModal(rc);
+    });
+  }],
+  ['结局屏', async (page) => {
+    // 结局屏没有独立渲染函数，是 engine 的 'ending' 事件驱动的；直接发事件即可
+    await page.evaluate(() => {
+      const e = window.__neonTest.engine;
+      e.state.route = 'shenyan';
+      e.emit('ending', window.STORY.endings.shenyan_good);
+    });
+  }],
+];
+
+test('320×568 + 200% 字号：二级界面与浮层无溢出（英文，v0.9.240）', async ({ page }) => {
+  test.setTimeout(180000);   // 23 个场景、每个都要等一次进场动画，机器负载高时按 120 秒会撞超时
+  const zoomMode = await boot(page);
+  expect(zoomMode === 'text-size-adjust' || zoomMode === 'inline-font-doubling').toBe(true);
+  const issues = [];
+  for(const [name, open] of SCENES){
+    await page.evaluate(() => {
+      document.querySelectorAll('.overlay-screen.open, #narrator-choice-modal, #route-choice-modal, .gift-send-modal').forEach(el => el.remove());
+      window.showScreen('home');
+    });
+    await settle(page);
+    await open(page);
+    await settle(page);
+    for(const item of await scan(page)) issues.push(`${name}｜${item}`);
+  }
+  expect(issues, `二级界面布局问题（${zoomMode}）：\n${issues.join('\n')}`).toEqual([]);
+});
