@@ -130,13 +130,31 @@ const goToMessages = () => page.evaluate(() => {
 // v0.9.203：把「有未读」的会话都点开看一眼。
 // 旧实现只在序章打开过一次第一个会话，之后所有新消息都躺在其它的会话里，
 // 带选项的主线/终局选择因此永远没被点到：实测 20 分钟跑到 day22、消息数从 day13 起卡在 165 不动。
-const openUnreadChats = () => page.evaluate(() => {
+// v0.9.232：旧实现用 `#conv-list .conv-item` 选行，但真实行是 `[data-conv]` 的 `.conv-list-item`
+// → 永远选到 0 行，「打开所有未读会话」这步形同虚设。表现：玩家（机器人）停在消息列表空转，
+// 带选项的消息永远没被打开，日志只能看到「空窗期 屏=messages-app 可见选项=0」。
+// 现在按 data-conv 逐条进入，进去就尝试回选项。
+const listUnreadConvIds = () => page.evaluate(() => {
   try { openApp('messages'); } catch(_) {}
-  const items = [...document.querySelectorAll('#conv-list .conv-item')];
-  const unread = items.filter(el => el.classList.contains('unread') || el.querySelector('.conv-unread'));
-  unread.forEach(el => el.click());
-  return { total: items.length, unread: unread.length };
+  const rows = [...document.querySelectorAll('#conv-list [data-conv]')];
+  return {
+    total: rows.length,
+    ids: rows.filter(el => el.querySelector('.conv-unread') || el.classList.contains('unread')).map(el => el.dataset.conv),
+  };
 });
+const openUnreadChats = async () => {
+  const { total, ids } = await listUnreadConvIds();
+  let picked = 0;
+  for (const cid of ids) {
+    await page.evaluate((id) => {
+      try { openApp('messages'); openConversation(id); } catch (_) {}
+    }, cid);
+    await page.waitForTimeout(250);
+    picked += await clickAllChoices();
+  }
+  if (ids.length) await goHome();
+  return { total, unread: ids.length, picked };
+};
 
 // ===== 开始 =====
 console.log('════ 完整真实玩家游玩（纯 UI，最长 ' + TIMEOUT_MIN + ' 分钟）════');
@@ -216,10 +234,9 @@ while ((Date.now() - t0) < TIMEOUT_MIN * 60 * 1000) {
   // 只盯当前屏会漏掉主线/终局那个带选项的消息，表现为“天数一直涨、没有任何事件”。
   const un = await openUnreadChats();
   if (un.unread > 0) {
-    note(`[${cycle}] 💬 未读会话 ${un.unread}/${un.total}`);
-    await page.waitForTimeout(500);
-    const c2 = await clickAllChoices();
-    if (c2 > 0) { totalChoices += c2; note(`[${cycle}] ✓ ${c2} 个选择（未读会话）`); }
+    note(`[${cycle}] 💬 未读会话 ${un.unread}/${un.total}${un.picked ? ` · 回了 ${un.picked} 个选择` : ''}`);
+    totalChoices += un.picked;
+    await page.waitForTimeout(400);
     continue;
   }
 
@@ -269,6 +286,14 @@ while ((Date.now() - t0) < TIMEOUT_MIN * 60 * 1000) {
       return { scr, modal: modal ? modal.id : '', opts, day: e ? e.state.day : 0, min: e ? e.state.minute : 0 };
     });
     note(`[${cycle}] ⏰ 空窗期（${stallRounds} 轮无新事件）卡点：屏=${where.scr} 弹窗=${where.modal || '无'} 可见选项=${where.opts} day${where.day} ${String(Math.floor(where.min / 60)).padStart(2, '0')}:${String(where.min % 60).padStart(2, '0')}`);
+    // 空窗期先回头把未读会话挨个打开（带选项的消息常常躺在没人点过的会话里）
+    const retry = await openUnreadChats();
+    if (retry.unread > 0) {
+      totalChoices += retry.picked;
+      note(`[${cycle}] 💬 空窗期补开未读 ${retry.unread} 个 · 回选项 ${retry.picked}`);
+      stallRounds = 0;
+      continue;
+    }
     for (let t = 0; t < 10; t++) {
       await travel();
       await page.waitForTimeout(400);
