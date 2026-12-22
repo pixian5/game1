@@ -168,15 +168,36 @@ function previewSourceCommit(versionText) {
   return fallback ? { sha: fallback, source: 'version bump（近似）' } : null;
 }
 
+// v0.9.231：GitHub Pages 与免费箱都会偶发 5xx/超时（2026-12-22 两次发布就被 preview 503 挡在漂移检查）。
+// 只对「网络类/5xx」重试，404 之类确定性失败立刻抛，避免把真问题当抖动掩盖。
+const sleepDrift = ms => new Promise(r => setTimeout(r, ms));
+async function fetchRetry(url, attempts = 3, delayMs = 5000) {
+  let lastError = null;
+  for (let i = 1; i <= attempts; i++) {
+    try {
+      const response = await fetch(url, {
+        redirect: 'follow',
+        cache: 'no-store',
+        headers: { 'cache-control': 'no-cache' },
+        signal: globalThis.AbortSignal.timeout(20000),
+      });
+      if (response.status >= 500) throw new Error(`HTTP ${response.status}`);
+      return response;
+    } catch (error) {
+      lastError = error;
+      const transient = /HTTP 5\d\d|timeout|ETIMEDOUT|ECONN|ENOTFOUND|EAI_AGAIN|socket hang up|fetch failed/i.test(String(error && error.message));
+      if (!transient || i === attempts) break;
+      console.log(`  … 拉取失败（${error.message}），${delayMs / 1000} 秒后重试 ${i}/${attempts - 1}`);
+      await sleepDrift(delayMs);
+    }
+  }
+  throw lastError;
+}
+
 async function fetchPageVersion(base) {
   const pageUrl = new URL(base);
   pageUrl.searchParams.set('ts', String(Date.now()));
-  const response = await fetch(pageUrl, {
-    redirect: 'follow',
-    cache: 'no-store',
-    headers: { 'cache-control': 'no-cache' },
-    signal: globalThis.AbortSignal.timeout(20000),
-  });
+  const response = await fetchRetry(pageUrl);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
   const html = await response.text();
@@ -191,12 +212,7 @@ async function fetchPageVersion(base) {
   // 页面被 CDN 截断或 meta 丢失时，用同源 /VERSION 兜底。
   const versionUrl = new URL('VERSION', base);
   versionUrl.searchParams.set('ts', String(Date.now()));
-  const versionResponse = await fetch(versionUrl, {
-    redirect: 'follow',
-    cache: 'no-store',
-    headers: { 'cache-control': 'no-cache' },
-    signal: globalThis.AbortSignal.timeout(20000),
-  });
+  const versionResponse = await fetchRetry(versionUrl);
   if (!versionResponse.ok) throw new Error(`HTML 无 version，/VERSION HTTP ${versionResponse.status}`);
   const parsed = parseVersion(await versionResponse.text());
   if (!parsed) throw new Error('HTML 与 /VERSION 都没有可识别版本号');
