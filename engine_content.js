@@ -687,6 +687,17 @@ Object.assign(PhoneEngine.prototype, {
     this.state.minute = 9 * 60;                     // 第 14 天 09:00
     this.state.flags.day14_started = 1;
     this._scheduledEvents.clear();
+    /* v0.9.239：尾声日也要走「新的一天」的日常收尾。
+     * 旧实现直接改 state.day，不结算也不重抽每日任务，于是：
+     *   ① 第 13 天的胜负永远不结算 → 连胜停在 13，14 日连胜奖励（半月连胜）实际拿不到；
+     *   ② lastTaskDay 还停在 13，任务页显示的仍是前一天那 3 件，而 check 拿 s.lastTaskDay 比对，
+     *      玩家在第 14 天怎么做都不亮——「今日任务永远做不完」；
+     *   ③ 天气没重算，第 14 天沿用前一天的天气。
+     * 这里只补「天气重算 + 每日任务跨天结算」，不跑整条 _runPostTimeAdvanceChecks()：
+     * 那条链会触发时间事件/群聊/通知，而紧接着要 clear 掉定时器并只排开场事件。
+     */
+    this._updateWeather();
+    this.checkDailyTasks();
     this.emit('timeChange', this.getTime());
     this.emit('stateChange', this.state);
     this.scheduleEvent(this._day14StartEventId());
@@ -751,6 +762,9 @@ Object.assign(PhoneEngine.prototype, {
     this.state.minute = 9 * 60;                     // 第 15 天 09:00
     this.state.flags.day15_started = 1;
     this._scheduledEvents.clear();
+    // v0.9.239：同 enterDay14——天气重算 + 每日任务跨天结算，否则第 14 天的胜负丢失、任务页永远做不完
+    this._updateWeather();
+    this.checkDailyTasks();
     this.emit('timeChange', this.getTime());
     this.emit('stateChange', this.state);
     this.scheduleEvent(this._day15StartEventId());

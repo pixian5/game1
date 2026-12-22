@@ -841,6 +841,42 @@ async function run(){
     e2.getDailyTasks();
     check('getDailyTasks 跨天也结算连胜（不再静默跳过）', (e2.state.taskStreak || 0) === streakBefore + 1,
       `连胜 ${e2.state.taskStreak}`);
+
+    /* v0.9.239（真实缺陷回归）：结局后的第 14/15 天（尾声日）也必须走「新的一天」的日常收尾。
+     * 旧实现 enterDay14/enterDay15 直接改 state.day：第 13 天的胜负不结算（连胜停在 13，14 日连胜奖励拿不到），
+     * lastTaskDay 还停在前一天 → 任务页的 check 用 s.lastTaskDay 比对，玩家怎么做都不亮。
+     */
+    const e3 = new PhoneEngine(STORY);
+    e3.newGame();
+    e3.state.route = 'shenyan';
+    e3.state.day = 13;
+    e3.state.lastEndingId = 'shenyan_good';
+    e3.state.ended = true;
+    e3.state.dailyTasks = [{id:'task_reply', name:'今日回复', desc:'', reward:{coins:30}, completed:true, day:13, check: () => true}];
+    e3.state.lastTaskDay = 13;
+    e3.state.taskStreak = 12;
+    const entered14 = e3.enterDay14();
+    check('结局后可进入第 14 天', entered14 === true);
+    check('进入第 14 天时结算昨天胜负（连胜 12→13）', (e3.state.taskStreak || 0) === 13, `连胜 ${e3.state.taskStreak}`);
+    check('第 14 天重新抽任务且 lastTaskDay 跟上', e3.state.lastTaskDay === 14 && e3.state.dailyTasks.every(t => t.day === 14),
+      `lastTaskDay ${e3.state.lastTaskDay} / 任务数 ${e3.state.dailyTasks.length}`);
+    // 天气规则：每 5 天中第 3 天为雨天（day % 5 === 3）；14 % 5 = 4 → clear
+    const expectDay14Weather = 'clear';
+    check('第 14 天天气按新天数重算', e3.state.flags._weather === expectDay14Weather,
+      `weather ${e3.state.flags._weather}`);
+
+    /* v0.9.239：连胜在跨天时达成，必须在这一刻给出「可领取」提示（旧实现只在单件任务完成时检查）。 */
+    const e4 = new PhoneEngine(STORY);
+    e4.newGame();
+    e4.state.taskStreak = 2;
+    e4.state.taskStreakClaimed = e4.state.taskStreakClaimed || {};
+    e4.state.dailyTasks.forEach(t => { t.completed = true; });
+    let available = null;
+    e4.on('streakRewardAvailable', (list) => { available = list; });
+    e4.state.day += 1;
+    e4.getDailyTasks();
+    check('跨天达成连胜时发出可领取提示（3 日）', !!available && available.some(r => r.days === 3),
+      available ? available.map(r => r.days).join(',') : '未发出');
   }
   // newGame 后初始任务已生成
   const engine2 = new PhoneEngine(STORY);

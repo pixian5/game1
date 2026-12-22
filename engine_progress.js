@@ -454,6 +454,11 @@ Object.assign(PhoneEngine.prototype, {
       this.state.taskStreak = 0;
     }
     this.generateDailyTasks();
+    /* v0.9.239：连胜是在「跨天」时加的，而可领取提示原来只在「单件任务刚完成」时检查一次，
+     * 于是第 3/7/14 天跨天达成的那一刻没有任何提示（玩家只能自己翻任务页才发现能领）。
+     * 这里在结算后补一次检查：达成即弹里程碑提示。
+     */
+    this.checkStreakRewards();
     return true;
   },
 
