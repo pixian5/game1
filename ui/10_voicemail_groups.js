@@ -568,7 +568,9 @@
       // v0.9.172：群聊项改用原生按钮，键盘/读屏可进入群聊
       const item = document.createElement('button');
       item.type = 'button';
-      item.className = 'conv-item' + (g.unread>0?' unread':'');
+      // v0.9.237：群聊同样存在「已读但还挂着待答选择」的不可见状态（单聊在 0.9.236 已修）
+      const groupWaiting = !!(g.pendingChoice || (Array.isArray(g.choiceQueue) && g.choiceQueue.length));
+      item.className = 'conv-item' + (g.unread>0?' unread':'') + (groupWaiting?' has-pending-choice':'');
       item.dataset.group = id;
       const preview = last ? VMT(STORY.characters[last.from]?.name || '') + ': ' + last.text : VMT('暂无消息');
       item.innerHTML = `
@@ -581,6 +583,7 @@
           <span class="group-preview">${g.typing?`<span style="color:var(--accent)">${VMT('正在输入…')}</span>`:escapeHtml(preview)}</span>
         </span>
         ${g.unread>0?`<span class="conv-unread">${g.unread}</span>`:''}
+        ${groupWaiting && !(g.unread>0)?`<span class="conv-pending" title="${escapeHtml(VMT('有一个选择还没回答'))}" aria-label="${escapeHtml(VMT('有一个选择还没回答'))}">?</span>`:''}
       `;
       list.appendChild(item);
     });
@@ -597,7 +600,10 @@
   }
   function updateGroupBadge(){
     let total = 0;
-    Object.values(engine.state.groups).forEach(g=> total += g.unread);
+    Object.values(engine.state.groups).forEach(g=>{
+      const waiting = g.pendingChoice || (Array.isArray(g.choiceQueue) && g.choiceQueue.length);
+      total += Math.max(Number(g.unread) || 0, waiting ? 1 : 0);
+    });
     const badge = $('badge-groups');
     if(total > 0){ badge.textContent = total; badge.hidden = false; }
     else { badge.hidden = true; }

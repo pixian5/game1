@@ -92,3 +92,49 @@ test('已读但挂着待答选择：会话行有问号角标，Dock 消息角标
   expect(cleared.pendingBadge, '答完后问号角标要消失').toBe(false);
   expect(cleared.dockHidden, '答完后 Dock 角标要恢复隐藏').toBe(true);
 });
+
+test('群聊已读但挂着待答选择：同样有问号角标与群徽标', async ({ page }) => {
+  await page.goto('/?debug=1');
+  await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+  await page.evaluate(() => { try { localStorage.clear(); } catch (_) {} });
+  await page.click('#lock-screen');
+  await page.waitForSelector('#home-screen.active', { timeout: 10000 });
+
+  const res = await page.evaluate(async () => {
+    const e = window.__neonTest.engine;
+    // 造一个已存在的群，全部已读、且挂着一个待答选择
+    const gid = Object.keys(e.state.groups || {})[0] || 'group_neon';
+    e.state.groups = e.state.groups || {};
+    e.state.groups[gid] = {
+      id: gid, name: '霓虹群', members: ['susu'], messages: [], unread: 0, typing: false,
+      pendingChoice: { id: 'g-cue', prompt: '群里等你回话', options: [{ text: 'A' }, { text: 'B' }] },
+    };
+    e.state.flags = Object.assign({}, e.state.flags, { group_created_group_neon: true });
+    e.state.appsUnlocked = Object.assign({}, e.state.appsUnlocked, { groups: true });
+    window.openApp('groups');
+    await new Promise((r) => setTimeout(r, 250));
+    const row = document.querySelector(`#groups-list [data-group="${gid}"], [data-group="${gid}"]`);
+    const badge = row && row.querySelector('.conv-pending');
+    const out = {
+      rowFound: !!row,
+      pendingBadge: !!badge,
+      title: badge ? (badge.getAttribute('title') || '') : '',
+      groupBadgeHidden: document.getElementById('badge-groups').hidden,
+      rowClass: !!(row && row.classList.contains('has-pending-choice')),
+    };
+    // 清空后角标要消失
+    e.state.groups[gid].pendingChoice = null;
+    renderGroupList();
+    await new Promise((r) => setTimeout(r, 200));
+    const row2 = document.querySelector(`[data-group="${gid}"]`);
+    out.cleared = !(row2 && row2.querySelector('.conv-pending'));
+    return out;
+  });
+
+  expect(res.rowFound, '群列表要渲染出该群').toBe(true);
+  expect(res.pendingBadge, '群聊待答选择必须有问号角标').toBe(true);
+  expect(res.title, '角标带 title').toContain('选择');
+  expect(res.groupBadgeHidden, '群徽标不能隐藏').toBe(false);
+  expect(res.rowClass, '群行要带 has-pending-choice').toBe(true);
+  expect(res.cleared, '答完后角标要消失').toBe(true);
+});

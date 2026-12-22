@@ -152,6 +152,10 @@ async function scanLayout(page, lang){
 
 for(const lang of ['en-US', 'zh-CN']){
   test(`${lang} + 320×568 + 200% 字号：全部应用首层无溢出、按钮文字不越界`, async ({ page }) => {
+    // v0.9.237：这条要遍历 36 个应用、每个应用都等一次进场动画，是全集里最重的用例。
+    // 机器负载高（三内核并发 / 其它浏览器进程）时实测会撞 30 秒默认超时，
+    // 报出来的是 `settleScreen` 超时而不是布局问题——纯假红。放宽到 120 秒。
+    test.setTimeout(120000);
     const { issues, zoomMode } = await scanLayout(page, lang);
     expect(zoomMode === 'text-size-adjust' || zoomMode === 'inline-font-doubling').toBe(true);
     expect(issues, `${lang}（${zoomMode}）布局问题：\n${issues.join('\n')}`).toEqual([]);
