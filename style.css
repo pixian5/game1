@@ -26,7 +26,7 @@
   --serif:"Songti SC","STSong",serif;
   --sans:-apple-system,"PingFang SC",sans-serif;
 }
-*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;}
 [hidden]{display:none !important;}
 html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink);font-family:var(--sans);user-select:none;}
 #phone-frame{

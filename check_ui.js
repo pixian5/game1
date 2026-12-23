@@ -57,6 +57,33 @@ const notCached = htmlScripts.filter(f => !precache.includes(f));
 if(notCached.length) failures.push('✗ index.html 的脚本未加入 sw.js 离线缓存: ' + notCached.join(', '));
 else ok(`index.html 全部 ${htmlScripts.length} 个脚本已纳入离线缓存`);
 
+// ---------- 3.55) iOS「添加到主屏幕」启动参数（v0.9.259 加） ----------
+// iOS 只认 apple-mobile-web-app-* 这套 meta，manifest.json 的 display:standalone 在 Safari 上不生效：
+// 缺 capable 时加到主屏的图标点开仍是「带地址栏的网页」，缺 status-bar-style 时深色主题顶上会顶一条白栏。
+// 这两个缺陷只在真机「加到主屏幕」后才出现，本机自动化（Chromium）永远看不到，所以用静态断言钉住。
+const pwaMetas = [
+  ['apple-mobile-web-app-capable', 'yes',    'iOS 全屏启动，否则带 Safari 地址栏'],
+  ['mobile-web-app-capable',       'yes',    '安卓/通用全屏启动'],
+  ['apple-mobile-web-app-status-bar-style', null, '深色主题下的状态栏配色'],
+];
+const pwaMissing = pwaMetas.filter(([name, want]) => {
+  const m = html.match(new RegExp('<meta[^>]*name=["\']' + name + '["\'][^>]*>'));
+  if(!m) return true;
+  return want ? !new RegExp('content=["\']' + want + '["\']').test(m[0]) : false;
+});
+if(pwaMissing.length){
+  failures.push('✗ index.html 缺 PWA 启动 meta: ' + pwaMissing.map(x => x[0] + '（' + x[2] + '）').join('; '));
+}else{
+  ok(`index.html PWA 启动 meta 齐备（${pwaMetas.length} 条，iOS 全屏 + 状态栏配色）`);
+}
+// 长按防护：html/body 已 user-select:none，但图片/立绘的长按菜单要 touch-callout 才关得掉
+const cssText = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
+if(!/touch-callout\s*:\s*none/.test(cssText)){
+  failures.push('✗ style.css 缺 -webkit-touch-callout:none（iPhone 长按图片/立绘会弹「存储图像」菜单）');
+}else{
+  ok('style.css 已禁用长按菜单（-webkit-touch-callout:none）');
+}
+
 // ---------- 3.5) story/ 脚本顺序必须等于目录字典序（2026-11-30 加，起因：01_events.js 拆成 8 份） ----------
 // 浏览器按 index.html 的 <script> 顺序执行（词法全局逐文件扩展）；
 // Node 测试侧 story/index.mjs 按 fs.readdirSync().sort() 的字典序用 vm 逐个加载。
