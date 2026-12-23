@@ -94,11 +94,13 @@ async function boot(page) {
  * 通知横幅（.notif）会自己淡出并压到 2px 高，且 JS 5 秒后自行 remove —— 它不是常驻控件，
  * 先清掉，避免把动画中间态当成缺陷。
  */
-const scan = (page, scope, min) => page.evaluate((args) => {
-  const { scopeName, min: minSide } = args;
+const scan = (page, scope, min, rootSelector = null) => page.evaluate((args) => {
+  const { scopeName, min: minSide, rootSelector: rootSel } = args;
   for (const n of document.querySelectorAll('.notif')) n.remove();
   const half = minSide / 2 - 1;   // 内缩 1px，保证采样点落在 44×44 方框内
-  const list = [...document.querySelectorAll('button:not([disabled]), [data-action]:not([disabled]), [data-back]')];
+  const root = rootSel ? document.querySelector(rootSel) : document;
+  if (!root) return { checked: 0, small: [] };
+  const list = [...root.querySelectorAll('button:not([disabled]), [data-action]:not([disabled]), [data-back]')];
   const small = [];
   let checked = 0;
   for (const el of list) {
@@ -144,7 +146,61 @@ const scan = (page, scope, min) => page.evaluate((args) => {
     });
   }
   return { checked, small };
-}, { scopeName: scope, min });
+}, { scopeName: scope, min, rootSelector });
+
+/** 浮层专用：只在 rootSelector 内量，且**不滚动**（浮层固定定位，scrollIntoView 无意义） */
+async function scanIn(page, scope, min, rootSelector) {
+  return page.evaluate((args) => {
+    const { scopeName, min: minSide, rootSelector: rootSel } = args;
+    for (const n of document.querySelectorAll('.notif')) n.remove();
+    const root = rootSel ? document.querySelector(rootSel) : document;
+    if (!root) return { checked: 0, small: [] };
+    const half = minSide / 2 - 1;
+    const list = [...root.querySelectorAll('button:not([disabled]), [data-action]:not([disabled]), [data-back]')];
+    const small = [];
+    let checked = 0;
+    for (const el of list) {
+      const st = getComputedStyle(el);
+      let r = el.getBoundingClientRect();
+      // 整屏浮层（如结局图鉴）内容比视口长，200% 字号下底部按钮会被推出视口。
+      // 不滚就量等于没测，这里先滚到视口中间再取矩形；固定定位的小浮层本来就在视口内，不会触发滚动。
+      if (r.height > 0 && (r.bottom < 0 || r.top > innerHeight)) {
+        el.scrollIntoView({ block: 'center' });
+        r = el.getBoundingClientRect();
+      }
+      if (r.width <= 0 || r.height <= 0) continue;
+      if (st.display === 'none' || st.visibility === 'hidden' || el.getClientRects().length === 0) continue;
+      if (Number(st.opacity) < 0.1) continue;
+      if (st.pointerEvents === 'none') continue;
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      if (cx < minSide / 2 || cy < minSide / 2) continue;
+      if (cx > innerWidth - minSide / 2 || cy > innerHeight - minSide / 2) continue;
+      checked += 1;
+      const pts = [[cx, cy], [cx - half, cy - half], [cx + half, cy - half], [cx - half, cy + half], [cx + half, cy + half]];
+      let ok = 0;
+      const blockers = [];
+      for (const [x, y] of pts) {
+        const hit = document.elementFromPoint(x, y);
+        if (hit && (hit === el || el.contains(hit) || hit.contains(el))) ok += 1;
+        else if (hit) blockers.push(`${hit.tagName.toLowerCase()}.${String(hit.className || '').split(' ')[0]}`);
+      }
+      if (ok === pts.length) continue;
+      small.push({
+        scope: scopeName,
+        label: (el.textContent || el.getAttribute('aria-label') || el.dataset.action || el.id || '?')
+          .trim().replace(/\s+/g, ' ').slice(0, 26),
+        box: `${Math.round(r.width)}x${Math.round(r.height)}`,
+        hits: `${ok}/${pts.length}`,
+        at: `(${Math.round(cx)},${Math.round(cy)})`,
+        center: (() => { const h = document.elementFromPoint(cx, cy); return h ? `${h.tagName.toLowerCase()}.${String(h.className || '').split(' ')[0]}` : 'null'; })(),
+        self: `${el.tagName.toLowerCase()}.${String(el.className || '').split(' ')[0]}`,
+        blockers: [...new Set(blockers)].slice(0, 2).join(','),
+      });
+    }
+    return { checked, total: list.length, small };
+  }, { scopeName: scope, min, rootSelector });
+}
 
 async function main() {
   const browser = await chromium.launch();
@@ -206,10 +262,104 @@ async function main() {
     });
   }
 
+  /* ===== 浮层内控件（v0.9.252）=====
+   * 此前只量「首页 + 36 个 App 首层」。照片大图、赠礼弹窗、阻塞式决策弹窗、语音信箱抽屉、
+   * 结局/统计卡的展开态里都有各自的关闭/返回/选项按钮，从没量过尺寸。
+   * 这里复用 hit-test-scan 已验证过的那套开启序列（同一批页面接口，不重新发明），
+   * 每开一个浮层就单独量一次。
+   * 注意：**只量尺寸、不判遮挡**——遮挡由 hit-test-scan 负责；这里把通知横幅先清掉，
+   * 否则会拿「通知压住浮层」当成「按钮太小」误报。 */
+  const scopeCounts = [];
+  const overlay = async (scope, selector) => {
+    await page.waitForTimeout(400);
+    await applyZoom(page);
+    const r = await scanIn(page, scope, MIN, selector);
+    checked += r.checked;
+    found.push(...r.small);
+    // 0 个控件要分两种情况：容器里压根没有可点元素 = 入口/选择器失效（假绿，必须报）；
+    // 容器里有元素但被媒体查询藏起来（如 +360 宽时 .card-toggle 整组 display:none）= 设计如此，记 skipped。
+    const hiddenByResponsive = r.checked === 0 && r.total > 0;
+    scopeCounts.push(`${scope}=${r.checked}${hiddenByResponsive ? `（${r.total} 个控件被响应式隐藏）` : ''}`);
+    if (r.checked === 0 && r.total === 0) found.push({ scope, label: '（该浮层没扫到任何控件，入口或选择器失效）', box: '-', hits: '0/0', at: '-', center: '-', self: '-', blockers: '' });
+  };
+
+  // 照片大图：一个人看图的场景，只有关闭/左右切换几个按钮
+  await page.evaluate(async () => {
+    const e = window.__neonTest.engine;
+    e.state.photos = Object.keys(e.story.photos).map((id) => ({ id, ...e.story.photos[id], unlocked: true }));
+    if (typeof renderAlbum === 'function') renderAlbum();
+    window.openApp('album');
+    await new Promise((r) => setTimeout(r, 300));
+    const first = document.querySelector('#album-grid [data-photo]');
+    if (first) viewPhoto(first.dataset.photo);
+  });
+  await overlay('photoView', '#photo-view');
+
+  await page.evaluate(() => { if (typeof showScreen === 'function') showScreen('album'); });
+  await page.waitForTimeout(200);
+
+  // 赠礼弹窗：整屏浮层，含数量加减与「送出」按钮
+  await page.evaluate(async () => {
+    const id = Object.keys(STORY.shop.items)[0];
+    if (id && typeof openGiftSendModal === 'function') openGiftSendModal(id);
+  });
+  await overlay('modal:gift-send', '#gift-send-modal');
+  await page.evaluate(() => { const m = document.getElementById('gift-send-modal'); if (m) m.remove(); });
+
+  // 阻塞式决策弹窗：三条选项 + 关闭，玩家必须点中才能继续
+  await page.evaluate(() => {
+    showNarratorChoice({ prompt: '触摸巡检用决策弹窗', options: [{ text: '选项一' }, { text: '选项二' }, { text: '选项三' }] });
+  });
+  await overlay('modal:narrator', '#narrator-choice-modal');
+  await page.evaluate(() => { const m = document.getElementById('narrator-choice-modal'); if (m) m.remove(); });
+
+  // 语音信箱抽屉：整屏 sheet，关闭键曾在 200% 字号下跑到屏外（v0.9.243 修过）
+  await page.evaluate(async () => {
+    const e = window.__neonTest.engine;
+    if (typeof e.addVoicemail === 'function') e.addVoicemail('shenyan', '（语音信箱 8"）：触摸巡检用留言。', '', null);
+    openApp('phone');
+    await new Promise((r) => setTimeout(r, 250));
+    const tab = document.querySelector('[data-phone-tab="voicemail"]');
+    if (tab) tab.click();
+    await new Promise((r) => setTimeout(r, 250));
+    const btn = document.querySelector('#voicemail-list .vm-open-btn');
+    if (btn) btn.click();
+  });
+  await overlay('vm-sheet', '#vm-overlay');
+  await page.evaluate(() => { const ov = document.getElementById('vm-overlay'); if (ov) ov.classList.remove('open'); });
+
+  // 结局图鉴展开态：17 个「查看详情」胶囊只有解锁后才生成
+  await page.evaluate(async () => {
+    const e = window.__neonTest.engine;
+    const ids = Object.keys(e.story.endingGallery || {});
+    if (!ids.length || typeof renderEndings !== 'function') return;
+    e.state.endingGallerySeen = Object.fromEntries(ids.map((id) => [id, true]));
+    e.state.endingGalleryMeta = Object.fromEntries(ids.map((id) => [id, { unlockedAt: new Date().toISOString(), routeId: 'shenyan' }]));
+    e.state.endingGalleryCounts = Object.fromEntries(ids.map((id) => [id, 1]));
+    renderEndings();
+    if (typeof showScreen === 'function') showScreen('endings');
+    await new Promise((r) => setTimeout(r, 350));
+    [...document.querySelectorAll('#endings-content .card-toggle')].forEach((b) => b.click());
+  });
+  await overlay('endings-expanded', '#endings-content');
+
+  // 统计页展开态：同一套 setupCompactCards()，四张维度卡的查看详情
+  await page.evaluate(async () => {
+    if (typeof renderStats !== 'function' || typeof showScreen !== 'function') return;
+    const e = window.__neonTest.engine;
+    e.state.appsUnlocked = Object.assign({}, e.state.appsUnlocked, { stats: true });
+    renderStats();
+    showScreen('stats');
+    await new Promise((r) => setTimeout(r, 300));
+    [...document.querySelectorAll('#stats-content .card-toggle')].forEach((b) => b.click());
+  });
+  await overlay('stats-expanded', '#stats-content');
+
   await browser.close();
 
   const vpLabel = `${VIEWPORT.width}x${VIEWPORT.height}` + (ZOOM > 100 ? `@${ZOOM}%` : '');
   log(`触摸目标巡检 | ${vpLabel} | 最小边长 ${MIN} | 放大方式 ${zoomMode} | 应用 ${apps.length} | 检查控件 ${checked}`);
+  if (scopeCounts.length) log(`  浮层覆盖：${scopeCounts.join(' / ')}`);
   if (!found.length) {
     log(`✓ 全部控件热区 ≥ ${MIN}×${MIN}`);
   } else {
