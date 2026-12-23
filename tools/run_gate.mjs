@@ -157,6 +157,10 @@ if(MODE !== 'hook'){
   // v0.9.258 测试轮：用户要求「choice.timeout 不接邀约」。锁死契约：邀约 choice 不带 timeout，
   // 超时由引擎判 missed（好感 -3 + missEvent），绝不可能变成 accepted。
   npm('邀约超时结算（必须是错过而非接受）', 'test:invitation-timeout');
+  // v0.9.261：contrast.spec.js 从 v0.9.166 就存在，但一直只在 full 档（test:browser）里跑，
+  // 默认档 25 步完全没有对比度判据——改一行颜色能一路绿到线上。这一档把 11 个屏 / 95 处取样的
+  // 真实截图取色对比度检查拉进默认档（三内核，约 60 秒）。
+  npm('无障碍对比度（真实截图取色，11 屏 95 处 ≥4.5:1）', 'test:contrast');
   // v0.9.55：三条产品性能硬门。任一红都让总闸失败；只跑 dist 产物，不用源码测试服务器。
   npm('性能门：首屏 core ≤500KB/请求数硬门 + 冷启读档 P95 ≤800ms', 'perf:gate:cold');
   npm('性能门：320 图鉴+统计滚动合计 ≤900px', 'perf:gate:layout');
