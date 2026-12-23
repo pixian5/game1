@@ -137,6 +137,7 @@ const PRECACHE = [
   './pwa.js',
   // UI 层
   './ui/00_shell.js',
+  './ui/00b_history_guard.js',
   './ui/01_input_delegate.js',
   './ui/02_map_encounters.js',
   './ui/03_messages.js',
