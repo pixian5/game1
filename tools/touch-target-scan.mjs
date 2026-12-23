@@ -270,8 +270,23 @@ async function main() {
    * 注意：**只量尺寸、不判遮挡**——遮挡由 hit-test-scan 负责；这里把通知横幅先清掉，
    * 否则会拿「通知压住浮层」当成「按钮太小」误报。 */
   const scopeCounts = [];
+  // 浮层打开瞬间会有 screenIn / 淡入动画，动画期间 getBoundingClientRect 与真实渲染位置不一致，
+  // 采样会整片落到 body（假红）。这里等所有运行中的动画结束，最多 1 秒，再补一帧。
+  const settle = async () => {
+    await page.waitForTimeout(120);
+    await page.evaluate(() => new Promise((resolve) => {
+      const running = (document.getAnimations ? document.getAnimations() : [])
+        .filter((a) => a.playState === 'running');
+      if (!running.length) return resolve();
+      Promise.race([
+        Promise.all(running.map((a) => a.finished.catch(() => {}))),
+        new Promise((r) => setTimeout(r, 1000)),
+      ]).then(() => resolve());
+    }));
+    await page.waitForTimeout(60);
+  };
   const overlay = async (scope, selector) => {
-    await page.waitForTimeout(400);
+    await settle();
     await applyZoom(page);
     const r = await scanIn(page, scope, MIN, selector);
     checked += r.checked;
