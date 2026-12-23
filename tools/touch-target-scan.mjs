@@ -222,6 +222,58 @@ async function main() {
   await boot(page);
   const zoomMode = await applyZoom(page);
 
+  /**
+   * v0.9.256：浮层「装不装得下」检查。
+   * 触摸巡检此前只判「控件热区够不够大」，不判「这层整体有没有越出手机框、里面有没有按钮被裁掉」。
+   * 0.9.243 修的 `.vm-sheet-close` 跑到屏外、以及 200% 字号下「底部按钮看不见」都属于这一类，
+   * 当时只能靠人眼看截图发现。这里把它变成机械判据：
+   *   ① 层容器矩形越出视口（底/顶/右）→ 算缺陷：越出部分玩家看不见也点不到；
+   *   ② 层内按钮整体落在层可视裁剪区之外、且**没有任何祖先滚动容器**能把它带回来 → 内容永久不可达。
+   * 有祖先可滚时不报：那是「内容比屏幕长、滑一下就到」的设计，不算缺陷（本层实测就靠这条区分）。
+   */
+  const fitCheck = (selector) => page.evaluate((sel) => {
+    const root = document.querySelector(sel);
+    if (!root) return null;
+    const r = root.getBoundingClientRect();
+    const vh = innerHeight, vw = innerWidth;
+    const out = {
+      box: `${Math.round(r.width)}x${Math.round(r.height)}`,
+      below: Math.max(0, Math.round(r.bottom - vh)),
+      above: Math.max(0, Math.round(-r.top)),
+      right: Math.max(0, Math.round(r.right - vw)),
+      clipped: [],
+      scrolls: [],
+    };
+    for (const el of [root, ...root.querySelectorAll('*')]) {
+      const st = getComputedStyle(el);
+      if (!/auto|scroll/.test(st.overflowY)) continue;
+      const over = el.scrollHeight - el.clientHeight;
+      if (over < 4) continue;
+      out.scrolls.push(`${el.tagName.toLowerCase()}.${String(el.className || '').split(' ')[0]}+${over}`);
+    }
+    const clipTop = Math.max(r.top, 0), clipBottom = Math.min(r.bottom, vh);
+    for (const el of root.querySelectorAll('button:not([disabled]), a[href], [data-action], [data-back]')) {
+      const st = getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden' || el.getClientRects().length === 0) continue;
+      const br = el.getBoundingClientRect();
+      if (br.width <= 0 || br.height <= 0) continue;
+      if (!(br.top > clipBottom + 1 || br.bottom < clipTop - 1)) continue;
+      let reachable = false;
+      for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+        const ps = getComputedStyle(p);
+        if (/auto|scroll/.test(ps.overflowY) && p.scrollHeight - p.clientHeight > 4) { reachable = true; break; }
+      }
+      if (reachable) continue;
+      out.clipped.push({
+        label: (el.textContent || el.getAttribute('aria-label') || el.dataset.action || el.id || '?')
+          .trim().replace(/\s+/g, ' ').slice(0, 20),
+        why: br.top > clipBottom ? '在层下方' : '在层上方',
+      });
+    }
+    return out;
+  }, selector);
+
+
   // 负例自检：注入一个明显小于 MIN 的按钮，工具必须把它抓出来。
   // 注意故意**不加** ::after 热区——这里要验的正是「盒子小 = 热区小」这条链路没断。
   if (SELFTEST) {
@@ -241,8 +293,31 @@ async function main() {
       ? `✓ 负例自检通过：注入的 ${Math.round(MIN * 0.45)}×${Math.round(MIN * 0.45)} 按钮被抓出（判定口径有效）`
       : `✗ 负例自检失败：注入的小按钮没被抓出，这一档的结果不可信`);
     await page.evaluate(() => document.getElementById('touch-selftest-small')?.remove());
+
+    // 负例自检 2（v0.9.256）：注入一个底部越出视口 120px、且内含一枚被裁按钮的浮层，
+    // 验证「层装不装得下」这条判据没断。只验尺寸判据不会顺带发现这一类（按钮本身够大也不行）。
+    await page.evaluate(() => {
+      const box = document.createElement('div');
+      box.id = 'touch-selftest-overflow';
+      box.style.cssText = `position:fixed;left:0;top:0;width:100vw;height:${innerHeight + 120}px;` +
+        'background:#123;z-index:9998;overflow:hidden;';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = 'OUT';
+      btn.style.cssText = 'position:absolute;left:20px;bottom:10px;width:120px;height:60px;';
+      box.appendChild(btn);
+      document.body.appendChild(box);
+    });
+    await page.waitForTimeout(80);
+    const fit = await fitCheck('#touch-selftest-overflow');
+    const fitCaught = !!fit && fit.below >= 100 && fit.clipped.length === 1;
+    console.log(fitCaught
+      ? `✓ 负例自检 2 通过：越界 ${fit.below}px + 被裁按钮 ${fit.clipped.length} 个被抓出（浮层装载判据有效）`
+      : `✗ 负例自检 2 失败：越界浮层没被抓出（below=${fit && fit.below} clipped=${fit && fit.clipped.length}）`);
+    await page.evaluate(() => document.getElementById('touch-selftest-overflow')?.remove());
+
     await browser.close();
-    if (!caught) process.exit(1);
+    if (!caught || !fitCaught) process.exit(1);
     return;
   }
 
@@ -331,13 +406,23 @@ async function main() {
       return;
     }
     const r = await scanIn(page, scope, MIN, selector);
+    const fit = await fitCheck(selector);   // v0.9.256：层装不装得下
     checked += r.checked;
     found.push(...r.small);
     // 0 个控件要分两种情况：容器里压根没有可点元素 = 入口/选择器失效（假绿，必须报）；
     // 容器里有元素但被媒体查询藏起来（如 +360 宽时 .card-toggle 整组 display:none）= 设计如此，记 skipped。
     const hiddenByResponsive = r.checked === 0 && r.total > 0;
-    scopeCounts.push(`${scope}=${r.checked}${hiddenByResponsive ? `（${r.total} 个控件被响应式隐藏）` : ''}`);
+    const scrollNote = fit && fit.scrolls.length ? `（层内可滚 ${fit.scrolls.join(',')}）` : '';
+    scopeCounts.push(`${scope}=${r.checked}${hiddenByResponsive ? `（${r.total} 个控件被响应式隐藏）` : ''}${scrollNote}`);
     if (r.checked === 0 && r.total === 0) found.push({ scope, label: '（该浮层没扫到任何控件，入口或选择器失效）', box: '-', hits: '0/0', at: '-', center: '-', self: '-', blockers: '' });
+    if (fit && (fit.below || fit.above || fit.right || fit.clipped.length)) {
+      const parts = [];
+      if (fit.below) parts.push(`底越界+${fit.below}px`);
+      if (fit.above) parts.push(`顶越界-${fit.above}px`);
+      if (fit.right) parts.push(`右越界+${fit.right}px`);
+      if (fit.clipped.length) parts.push(`被裁按钮 ${fit.clipped.length}：${fit.clipped.map((c) => `${c.label}${c.why}`).join('/')}`);
+      found.push({ scope, label: `（浮层装不下：${parts.join('，')}）`, box: fit.box, hits: '层越界', at: '-', center: '-', self: 'overlay-fit', blockers: '' });
+    }
   };
 
   // ===== 浮层序列：每层都从干净页面开始，测完直接抛弃这个页面状态 =====
