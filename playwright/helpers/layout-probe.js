@@ -123,19 +123,26 @@ const PROBE_SOURCE = `(() => {
         if(c) tally.set(c, (tally.get(c) || 0) + 1);
       }
     }
-    /* 候选层：不是全屏页面、且面积盖住视口 25% 以上。
-     * 面积门槛是为了排除状态栏、通知堆叠这类窄条——它们可能也吃到一整行采样点（5 票），
-     * 一旦被当成「最上层」，扫描范围就只剩顶部一条，整屏控件全部漏检（假绿）。
-     * 页面容器（.screen）直接剔除：浮层若与页面票数并列（半屏浮层正好盖住下半 3 行），
-     * 应当判浮层在前，而不是让先插入的页面容器因为「严格大于」而占住位置。 */
+    /* 候选层：不是全屏页面、不是窄横条、面积盖住视口 12% 以上。
+     * 三条门槛各自防一种错：
+     * ① 剔除 .screen：半屏浮层与页面票数并列（15:15）时，页面不能因为「先插入 + 严格大于」占住位置；
+     * ② 高度 ≥ 60px：状态栏（约 44px）、通知堆叠单行（约 40px）能吃到整整一行采样点（5 票），
+     *    一旦被当成「最上层」，扫描范围只剩顶部一条，整屏控件全部漏检（假绿）；
+     * ③ 面积 ≥ 视口 12%：v0.9.247 原定 25%，会把 20vh 的底部小抽屉（20%×100% = 20%）挡在外面——
+     *    20vh 抽屉在 568 高屏幕上只有 113px，是真实存在的形态（语音信箱抽屉、时间推进条同类），
+     *    按 25% 判就会漏判成「没有浮层」，背后主屏控件随即被当成屏外控件误报。 */
     let best = null, bestN = 0;
     for(const [c, n] of tally){
       if(c.classList && c.classList.contains('screen')) continue;
       const r = c.getBoundingClientRect();
-      if(r.width * r.height < vw * vh * 0.25) continue;
+      if(r.height < 60) continue;
+      if(r.width * r.height < vw * vh * 0.12) continue;
       if(n > bestN){ best = c; bestN = n; }
     }
-    if(best && bestN >= Math.max(4, total * 0.2)) return best;
+    /* 票数只要 ≥ 4（约一整行采样点）：20vh 小抽屉在本机 568 高屏幕上只覆盖 iy=7 那一行（5 票），
+     * 按「总数 20% = 7 票」的门槛会把它挡掉。防误报交给上面两道几何门槛（高度 ≥ 60px、面积 ≥ 12%），
+     * 不再用票数比例——采样点是 5×7 的粗网格，比例阈值在小元素上等于随屏幕高度漂移。 */
+    if(best && bestN >= 4) return best;
     // 兜底：显式打开且盖住视口 30% 以上的 overlay（采样被极端布局挤空时仍能认出）
     const ov = [...document.querySelectorAll('.overlay-screen.open')].filter(el => {
       const r = el.getBoundingClientRect();

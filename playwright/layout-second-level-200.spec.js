@@ -370,6 +370,45 @@ test.describe('390×844 长屏', () => {
  * 就会被判成「没有浮层」，背后的主屏控件随即被算成屏外控件误报。这条用例自己插一个这样的浮层：
  * 必须被认出来（返回它、且背后的控件算被盖住），移除后必须回到 null，全屏页面也不能被当成浮层。
  */
+/* v0.9.248：小抽屉边界自检。真实形态里有一类底部小抽屉只占 20vh（568 高 ≈ 113px），
+ * 0.9.247 定的「面积 ≥ 视口 25%」正好把它挡在外面 → 判成「没有浮层」→ 背后主屏控件被误报。
+ * 同时反方向也要守住：状态栏/通知堆叠这种 40px 级窄横条不能被当成前层，否则扫描范围只剩一条（假绿）。
+ */
+test('frontLayer 自检：20vh 底部小抽屉要认，40px 窄横条不能认', async ({ page }) => {
+  test.setTimeout(120000);
+  await installLayoutProbe(page);
+  await page.goto('/?debug=1');
+  await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+  await page.click('#lock-screen');
+  await settle(page);
+
+  const r = await page.evaluate(async () => {
+    const wait = () => new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)));
+    const phone = document.getElementById('phone');
+    // ① 20vh 小抽屉（z-index 很低，面积 20% 视口）
+    const drawer = document.createElement('div');
+    drawer.id = 'probe-small-drawer';
+    drawer.style.cssText = 'position:fixed;left:0;right:0;bottom:0;height:20vh;z-index:3;background:rgba(0,0,0,.5)';
+    phone.appendChild(drawer);
+    await wait();
+    const gotDrawer = window.__layoutProbe.frontLayer();
+    drawer.remove();
+    await wait();
+    // ② 40px 窄横条（满宽，只占顶部一条）
+    const bar = document.createElement('div');
+    bar.id = 'probe-bar';
+    bar.style.cssText = 'position:fixed;left:0;right:0;top:0;height:40px;z-index:4;background:rgba(0,0,0,.5)';
+    phone.appendChild(bar);
+    await wait();
+    const gotBar = window.__layoutProbe.frontLayer();
+    bar.remove();
+    await wait();
+    return { drawer: gotDrawer && gotDrawer.id, bar: gotBar && gotBar.id };
+  });
+  expect(r.drawer, '20vh 底部小抽屉没被认出来（面积门槛 25% 太高）').toBe('probe-small-drawer');
+  expect(r.bar === null || r.bar === undefined, `40px 窄横条被当成了最上层（应返回 null，实际 ${r.bar}）`).toBe(true);
+});
+
 test('frontLayer 自检：低 z-index 半屏浮层也要被认出来', async ({ page }) => {
   test.setTimeout(120000);
   await installLayoutProbe(page);
