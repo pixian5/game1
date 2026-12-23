@@ -19,7 +19,9 @@ const { PNG } = require('playwright-core/lib/utilsBundle');
 test.use({ viewport: { width: 390, height: 844 } });
 
 const PLAN = {
-  shop: ['.shop-item-name span', '.shop-item-desc'],
+  // v0.9.262：补三个「白字压在亮底上」的按钮 —— 0.9.166 时只挑了正文类选择器，
+  // 按钮类一直是空白，实测 shop 购买按钮 2.82、观赏模式/真相按钮（同一条粉紫渐变）2.83–4.31。
+  shop: ['.shop-item-name span', '.shop-item-desc', '.shop-buy-btn'],
   collection: ['.coll-card-how', '.coll-card-desc'],
   affection: ['.aff-dim-stage', '.aff-dim-value strong'],
   player: ['.player-quiz-a'],
@@ -28,8 +30,10 @@ const PLAN = {
   dates: ['.date-scene-desc'],
   tasks: ['.task-desc'],
   calendar2: ['.cal2-upcoming-date'],
-  watch: ['.watch-strategy-desc'],
+  watch: ['.watch-strategy-desc', '.watch-toggle-btn'],
   relations: ['.rel-card-stage'],
+  // 注意：.persp-truth-btn（视角屏「真相」）默认不渲染（要某角色真相已看才出现），放进来只会 0 样本假覆盖；
+  // 它和 watch-toggle-btn 共用同一条渐变声明，已被 watch 的样本覆盖。
 };
 
 function srgbLum(c){
