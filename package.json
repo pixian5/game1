@@ -1,7 +1,7 @@
 {
   "name": "neon-heart-game",
   "private": true,
-  "version": "0.9.244",
+  "version": "0.9.245",
   "scripts": {
     "backup:list": "node tools/pull_backup.mjs --list",
     "backup:pull": "node tools/pull_backup.mjs",
@@ -36,7 +36,7 @@
     "check:sw-upgrade": "node tools/sw-upgrade-check.mjs",
     "check:sw-version": "node tools/check-sw-version.mjs",
     "check:true-choices": "node tools/check_true_ending_choices.mjs",
-    "check:ui": "node check_ui.js",
+    "check:ui": "node check_ui.js && node tools/check-flex-scroll-minheight.mjs",
     "check:unwritten-flags": "node tools/check_unwritten_flags.mjs",
     "check:version": "node check_version.js",
     "deploy:precheck": "node tools/deploy-precheck.mjs",

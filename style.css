@@ -286,7 +286,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .mark-all-read[disabled]{opacity:.5;cursor:default;}
 
 /* 消息列表 */
-.conv-list{flex:1;overflow-y:auto;padding:8px 0;}
+.conv-list{min-height:0;flex:1;overflow-y:auto;padding:8px 0;}
 .conv-item{
   width:100%;padding:12px 16px;display:flex;gap:12px;align-items:center;cursor:pointer;
   background:transparent;border:0;color:inherit;font-family:inherit;text-align:left;
@@ -330,7 +330,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 }
 .chat-name{font-size:15px;font-weight:500;}
 .chat-status{font-size:11px;color:var(--green);}
-.chat-body{
+.chat-body{min-height:0;
   flex:1;overflow-y:auto;padding:16px 12px 100px;
   display:flex;flex-direction:column;gap:8px;
 }
@@ -388,7 +388,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .chat-opt:active .chat-opt-smart-hint{color:rgba(255,255,255,0.85);}
 
 /* 通话记录 */
-.call-list{flex:1;overflow-y:auto;padding:8px 0;}
+.call-list{min-height:0;flex:1;overflow-y:auto;padding:8px 0;}
 .call-item{
   padding:12px 16px;display:flex;gap:12px;align-items:center;
   border-bottom:0.5px solid rgba(255,255,255,0.04);
@@ -439,7 +439,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .call-script .choices button:active{background:var(--accent);color:#fff;}
 
 /* 相册 */
-.album-grid{
+.album-grid{min-height:0;
   flex:1;overflow-y:auto;padding:4px;
   display:grid;grid-template-columns:repeat(3,1fr);gap:3px;align-content:start;
 }
@@ -480,7 +480,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .cal-current .cc-day{font-size:64px;font-weight:200;color:#fff;line-height:1;}
 .cal-current .cc-month{font-size:16px;color:var(--ink-dim);margin-top:6px;}
 .cal-current .cc-weekday{font-size:13px;color:var(--accent);margin-top:4px;letter-spacing:0.2em;}
-.cal-events{flex:1;overflow-y:auto;padding:0 16px 16px;}
+.cal-events{min-height:0;flex:1;overflow-y:auto;padding:0 16px 16px;}
 .cal-event{
   padding:12px 14px;background:rgba(255,255,255,0.04);border-radius:10px;margin-bottom:8px;
   border-left:3px solid var(--accent);
@@ -537,7 +537,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .music-item.locked .mi-title::after{content:" 🔒";font-size:12px;}
 
 /* 备忘录 */
-.notes-list{flex:1;overflow-y:auto;padding:8px 16px;}
+.notes-list{min-height:0;flex:1;overflow-y:auto;padding:8px 16px;}
 .note-item{
   padding:14px;background:rgba(255,255,255,0.04);border-radius:10px;margin-bottom:10px;
   border-left:3px solid var(--accent2);
@@ -628,7 +628,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 ::-webkit-scrollbar{width:0;}
 
 /* ===== 朋友圈 ===== */
-.moments-list{flex:1;overflow-y:auto;padding:0 0 80px;}
+.moments-list{min-height:0;flex:1;overflow-y:auto;padding:0 0 80px;}
 .moments-post-btn{
   position:absolute;right:16px;top:36px;
   background:transparent;border:none;font-size:22px;cursor:pointer;
@@ -766,7 +766,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .chat-free-input button:active{opacity:0.8;}
 
 /* ===== 性格画像 ===== */
-.profile-content{flex:1;overflow-y:auto;padding:24px;}
+.profile-content{min-height:0;flex:1;overflow-y:auto;padding:24px;}
 .profile-hero{
   text-align:center;margin-bottom:32px;
 }
@@ -846,7 +846,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .map-current-label{font-size:11px;color:var(--ink-mute);letter-spacing:0.15em;text-transform:uppercase;}
 .map-current-name{font-size:22px;font-weight:600;margin-top:6px;color:#fff;}
 .map-current-hint{font-size:12px;color:var(--ink-dim);margin-top:6px;line-height:1.6;}
-.map-list{
+.map-list{min-height:0;
   flex:1;overflow-y:auto;padding:8px 16px 24px;
   display:flex;flex-direction:column;gap:10px;
 }
@@ -908,7 +908,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .phone-tab.active{color:var(--accent);border-bottom-color:var(--accent);}
 
 /* 语音信箱 */
-.voicemail-list{flex:1;overflow-y:auto;padding:8px 0;}
+.voicemail-list{min-height:0;flex:1;overflow-y:auto;padding:8px 0;}
 .voicemail-item{display:flex;align-items:center;border-bottom:0.5px solid rgba(255,255,255,0.04);cursor:pointer;}
 .vm-open-btn{flex:1;min-width:0;display:flex;gap:12px;align-items:center;padding:14px 0 14px 16px;background:none;border:0;color:inherit;text-align:left;cursor:pointer;font-family:inherit;}
 .voicemail-item:active{background:rgba(255,255,255,0.05);}
@@ -940,7 +940,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .msg.recv .speaker-tag.shenyan{color:#7a5cff;}
 
 /* 通讯录 */
-.contacts-list{flex:1;overflow-y:auto;padding:8px 0;}
+.contacts-list{min-height:0;flex:1;overflow-y:auto;padding:8px 0;}
 .contact-item{width:100%;padding:14px 16px;display:flex;gap:12px;align-items:center;cursor:pointer;background:transparent;border:0;border-bottom:0.5px solid rgba(255,255,255,0.04);color:inherit;font-family:inherit;text-align:left;transition:background .15s;}
 .contact-item:active{background:rgba(255,255,255,0.05);}
 .contact-avatar{width:44px;height:44px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:18px;color:#fff;font-weight:600;}
@@ -949,7 +949,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .contact-desc{display:block;font-size:12px;color:var(--ink-mute);margin-top:2px;}
 
 /* 角色社交主页 */
-.char-profile-body{flex:1;overflow-y:auto;padding:20px;}
+.char-profile-body{min-height:0;flex:1;overflow-y:auto;padding:20px;}
 .char-profile-header{text-align:center;margin-bottom:24px;}
 .char-profile-avatar{width:80px;height:80px;border-radius:50%;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;font-size:32px;color:#fff;font-weight:600;}
 .char-profile-name{font-size:20px;font-weight:600;}
@@ -983,7 +983,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .shop-tabs{display:flex;border-bottom:0.5px solid rgba(255,255,255,0.08);background:rgba(0,0,0,0.2);}
 /* v0.9.243：三个标签等分且 min-width:auto 不许收缩，200% 字号下英文「Sent」把整排挤出 4.8px（right=324.8/vw=320）。 */.shop-tab{flex:1;min-width:0;padding:12px 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--ink-mute);background:none;border:none;border-bottom:2px solid transparent;cursor:pointer;}
 .shop-tab.active{color:var(--accent);border-bottom-color:var(--accent);}
-.shop-content{flex:1;overflow-y:auto;padding:14px;}
+.shop-content{min-height:0;flex:1;overflow-y:auto;padding:14px;}
 .shop-item{display:flex;align-items:center;gap:12px;padding:12px;margin-bottom:10px;background:rgba(255,255,255,0.04);border-radius:14px;border:0.5px solid rgba(255,255,255,0.06);}
 .shop-item-icon{width:48px;height:48px;border-radius:12px;background:linear-gradient(135deg,#2a1f4a,#1a1530);display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0;}
 .shop-item-info{flex:1;min-width:0;}
@@ -1005,7 +1005,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .gift-pref-hint .star{color:#fbbf24;}
 
 /* 心情App */
-.mood-content{flex:1;overflow-y:auto;padding:18px;}
+.mood-content{min-height:0;flex:1;overflow-y:auto;padding:18px;}
 .mood-current{background:linear-gradient(135deg,rgba(255,95,168,0.12),rgba(122,92,255,0.08));border-radius:18px;padding:24px;text-align:center;margin-bottom:20px;border:0.5px solid rgba(255,255,255,0.08);}
 .mood-current-icon{font-size:56px;margin-bottom:8px;}
 .mood-current-label{font-size:18px;color:var(--ink);font-weight:600;margin-bottom:6px;}
@@ -1027,7 +1027,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .mood-diary-item-meta{font-size:10px;color:var(--ink-mute);}
 
 /* 塔罗App */
-.tarot-content{flex:1;overflow-y:auto;padding:18px;text-align:center;}
+.tarot-content{min-height:0;flex:1;overflow-y:auto;padding:18px;text-align:center;}
 .tarot-today{background:linear-gradient(180deg,rgba(122,92,255,0.18),rgba(10,7,18,0.4));border-radius:18px;padding:24px 18px;margin-bottom:20px;border:0.5px solid rgba(122,92,255,0.3);}
 .tarot-card-display{width:140px;height:220px;margin:0 auto 16px;border-radius:12px;background:linear-gradient(180deg,#2a1845,#0a0712);border:1.5px solid #7a5cff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px;position:relative;}
 .tarot-card-display.reversed{transform:rotate(180deg);}
@@ -1046,7 +1046,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .tarot-history-card{color:#c8a84a;font-family:serif;min-width:50px;}
 
 /* 成就App */
-.achievements-content{flex:1;overflow-y:auto;padding:14px;}
+.achievements-content{min-height:0;flex:1;overflow-y:auto;padding:14px;}
 .ach-progress{background:linear-gradient(135deg,rgba(255,189,79,0.12),rgba(255,95,168,0.08));border-radius:14px;padding:16px;margin-bottom:16px;text-align:center;border:0.5px solid rgba(255,189,79,0.2);}
 .ach-progress-num{font-size:24px;font-weight:700;color:#fbbf24;}
 .ach-progress-total{font-size:13px;color:var(--ink-mute);margin-top:4px;}
@@ -1074,7 +1074,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .collection-tabs{display:flex;overflow-x:auto;border-bottom:0.5px solid rgba(255,255,255,0.08);background:rgba(0,0,0,0.2);padding:0 6px;}
 .collection-tab{padding:10px 12px;font-size:12px;color:var(--ink-mute);background:none;border:none;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap;}
 .collection-tab.active{color:var(--accent);border-bottom-color:var(--accent);}
-.collection-content{flex:1;overflow-y:auto;padding:14px;display:grid;grid-template-columns:repeat(2,1fr);gap:10px;}
+.collection-content{min-height:0;flex:1;overflow-y:auto;padding:14px;display:grid;grid-template-columns:repeat(2,1fr);gap:10px;}
 .coll-card{background:rgba(255,255,255,0.04);border-radius:14px;padding:14px 10px;text-align:center;border:0.5px solid rgba(255,255,255,0.06);position:relative;}
 .coll-card.locked{opacity:0.4;filter:grayscale(0.8);}
 .coll-card-icon{font-size:36px;margin-bottom:6px;}
@@ -1091,7 +1091,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .coll-egg-desc{color:var(--ink-mute);font-size:10px;margin-top:2px;}
 
 /* 线索本 */
-.puzzles-content{flex:1;overflow-y:auto;padding:14px;}
+.puzzles-content{min-height:0;flex:1;overflow-y:auto;padding:14px;}
 .puzzle-card{display:block;width:100%;background:linear-gradient(135deg,rgba(122,92,255,0.1),rgba(255,95,168,0.05));border-radius:14px;padding:14px;margin-bottom:12px;border:0.5px solid rgba(122,92,255,0.2);cursor:pointer;font:inherit;color:inherit;text-align:left;}
 .puzzle-card.solved{background:linear-gradient(135deg,rgba(74,222,128,0.1),rgba(255,189,79,0.05));border-color:rgba(74,222,128,0.3);}
 .puzzle-card-title{font-size:14px;color:var(--ink);font-weight:600;margin-bottom:6px;display:flex;align-items:center;justify-content:space-between;}
@@ -1117,7 +1117,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .pd-result.fail{background:rgba(255,95,168,0.1);color:#ff5fa8;border:1px solid rgba(255,95,168,0.3);}
 
 /* 节日App */
-.calendar2-content{flex:1;overflow-y:auto;padding:18px;}
+.calendar2-content{min-height:0;flex:1;overflow-y:auto;padding:18px;}
 .cal2-season{background:linear-gradient(135deg,rgba(255,189,79,0.12),rgba(255,95,168,0.08));border-radius:18px;padding:20px;text-align:center;margin-bottom:20px;border:0.5px solid rgba(255,255,255,0.08);}
 .cal2-season-icon{font-size:48px;margin-bottom:8px;}
 .cal2-season-name{font-size:20px;color:var(--ink);font-weight:600;margin-bottom:6px;}
@@ -1135,7 +1135,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .cal2-upcoming-in{font-size:11px;color:var(--accent2-ink);font-weight:600;}
 
 /* 男主视角App */
-.perspective-content{flex:1;overflow-y:auto;padding:14px;}
+.perspective-content{min-height:0;flex:1;overflow-y:auto;padding:14px;}
 .persp-card{background:linear-gradient(135deg,rgba(122,92,255,0.1),rgba(255,95,168,0.05));border-radius:14px;padding:14px;margin-bottom:12px;border:0.5px solid rgba(122,92,255,0.2);}
 .persp-card.locked{opacity:0.55;filter:grayscale(0.6);}
 .persp-card-header{display:flex;align-items:center;gap:10px;margin-bottom:8px;}
@@ -1155,7 +1155,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 @keyframes truthGlow{0%,100%{box-shadow:0 0 8px rgba(122,92,255,0.4);}50%{box-shadow:0 0 20px rgba(255,95,168,0.6);}}
 
 /* 男主视角场景屏 */
-.pscene-content{flex:1;overflow-y:auto;padding:20px;}
+.pscene-content{min-height:0;flex:1;overflow-y:auto;padding:20px;}
 .pscene-time{font-size:11px;color:var(--accent2-ink);letter-spacing:0.1em;margin-bottom:8px;text-transform:uppercase;}
 .pscene-title{font-size:18px;color:var(--ink);font-weight:600;margin-bottom:16px;font-family:var(--serif);}
 .pscene-narration{font-family:var(--serif);font-size:14px;line-height:2;color:#e8d8b8;background:rgba(255,255,255,0.04);padding:14px 16px;border-radius:12px;border-left:2px solid var(--accent);margin-bottom:14px;}
@@ -1184,7 +1184,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 @keyframes milestoneNotifSlide{from{transform:translateY(-20px);opacity:0;}to{transform:translateY(0);opacity:1;}}
 
 /* ===== v0.0.13 主角档案 App ===== */
-.player-content{flex:1;overflow-y:auto;padding:16px;}
+.player-content{min-height:0;flex:1;overflow-y:auto;padding:16px;}
 .player-hero{background:linear-gradient(135deg,rgba(255,95,168,0.18),rgba(122,92,255,0.1));border-radius:18px;padding:24px 18px;text-align:center;margin-bottom:14px;border:0.5px solid rgba(255,95,168,0.25);}
 .player-hero-avatar{width:80px;height:80px;border-radius:50%;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;font-size:36px;color:#fff;font-weight:600;font-family:var(--serif);box-shadow:0 4px 18px rgba(0,0,0,0.35);}
 .player-hero-name{font-size:22px;color:var(--ink);font-weight:600;font-family:var(--serif);margin-bottom:4px;}
@@ -1231,7 +1231,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .player-edit-btn.secondary{background:rgba(255,255,255,0.08);color:var(--ink);}
 
 /* ===== v0.0.13 关系阶段 App ===== */
-.relations-content{flex:1;overflow-y:auto;padding:14px;}
+.relations-content{min-height:0;flex:1;overflow-y:auto;padding:14px;}
 .rel-card{background:linear-gradient(135deg,rgba(255,255,255,0.05),rgba(255,255,255,0.02));border-radius:14px;padding:14px;margin-bottom:12px;border:0.5px solid rgba(255,255,255,0.08);}
 .rel-card-header{display:flex;align-items:center;gap:12px;margin-bottom:10px;}
 .rel-card-avatar{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;color:#fff;font-weight:600;flex-shrink:0;}
@@ -1259,7 +1259,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .rel-stage-unlock{font-size:10px;color:var(--accent2-ink);font-style:italic;margin-top:4px;padding:4px 6px;background:rgba(122,92,255,0.08);border-radius:6px;font-family:var(--serif);}
 
 /* ===== v0.0.13 每日任务 App ===== */
-.tasks-content{flex:1;overflow-y:auto;padding:14px;}
+.tasks-content{min-height:0;flex:1;overflow-y:auto;padding:14px;}
 .tasks-streak-banner{background:linear-gradient(135deg,rgba(255,150,40,0.18),rgba(255,95,168,0.08));border-radius:14px;padding:14px;margin-bottom:14px;border:0.5px solid rgba(255,150,40,0.25);}
 .tasks-streak-num{font-size:32px;color:#ff9628;font-weight:700;font-family:var(--serif);}
 .tasks-streak-label{font-size:11px;color:var(--ink-mute);letter-spacing:0.1em;margin-top:2px;}
@@ -1286,7 +1286,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .streak-reward-claimed{font-size:11px;color:#4ade80;font-weight:600;}
 
 /* ===== v0.0.13 观赏模式 App ===== */
-.watch-content{flex:1;overflow-y:auto;padding:18px 14px;}
+.watch-content{min-height:0;flex:1;overflow-y:auto;padding:18px 14px;}
 .watch-status-card{background:linear-gradient(135deg,rgba(122,92,255,0.18),rgba(255,95,168,0.08));border-radius:14px;padding:18px;text-align:center;margin-bottom:18px;border:0.5px solid rgba(122,92,255,0.3);}
 .watch-status-icon{font-size:32px;margin-bottom:8px;}
 .watch-status-title{font-size:16px;color:var(--ink);font-weight:600;font-family:var(--serif);}
@@ -1310,7 +1310,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .watch-info{margin-top:18px;padding:12px 14px;background:rgba(255,255,255,0.04);border-radius:10px;border-left:2px solid var(--accent2);font-size:11px;color:var(--ink-mute);line-height:1.7;font-family:var(--serif);}
 
 /* ===== v0.0.15 好感度深度 App ===== */
-.affection-content{flex:1;overflow-y:auto;padding:14px;}
+.affection-content{min-height:0;flex:1;overflow-y:auto;padding:14px;}
 .aff-dim-card{background:linear-gradient(135deg,rgba(255,255,255,0.05),rgba(255,255,255,0.02));border-radius:14px;padding:14px;margin-bottom:12px;border:0.5px solid rgba(255,255,255,0.08);}
 .aff-dim-header{display:flex;align-items:center;gap:12px;margin-bottom:12px;}
 .aff-dim-avatar{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;color:#fff;font-weight:600;flex-shrink:0;}
@@ -1331,7 +1331,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .aff-dim-stage{font-size:10px;color:var(--accent2-ink);padding:2px 6px;background:rgba(122,92,255,0.12);border-radius:6px;margin-left:6px;}
 
 /* ===== v0.0.15 主题壁纸 App ===== */
-.themes-content{flex:1;overflow-y:auto;padding:14px;}
+.themes-content{min-height:0;flex:1;overflow-y:auto;padding:14px;}
 .themes-section-title{font-size:11px;color:var(--ink-mute);letter-spacing:0.12em;margin:14px 0 10px;text-transform:uppercase;}
 .themes-section-title:first-child{margin-top:0;}
 .themes-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;}
@@ -1362,7 +1362,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .icon-theme-unlock{display:block;font-size:10px;color:var(--ink-mute);margin-top:2px;}
 
 /* ===== v0.0.15 结局图鉴 App ===== */
-.endings-content{flex:1;overflow-y:auto;padding:14px;}
+.endings-content{min-height:0;flex:1;overflow-y:auto;padding:14px;}
 .endings-tier-title{font-size:11px;color:var(--ink-mute);letter-spacing:0.12em;margin:14px 0 10px;text-transform:uppercase;}
 .endings-tier-title:first-child{margin-top:0;}
 .endings-tier-title.good{color:#4ade80;}
@@ -1433,7 +1433,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 }
 
 /* ===== v0.0.15 约会 App ===== */
-.dates-content{flex:1;overflow-y:auto;padding:14px;}
+.dates-content{min-height:0;flex:1;overflow-y:auto;padding:14px;}
 .date-char-card{background:linear-gradient(135deg,rgba(255,255,255,0.05),rgba(255,255,255,0.02));border-radius:14px;padding:14px;margin-bottom:12px;border:0.5px solid rgba(255,255,255,0.08);}
 .date-char-header{display:flex;align-items:center;gap:12px;margin-bottom:10px;}
 .date-char-avatar{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;color:#fff;font-weight:600;flex-shrink:0;}
@@ -1468,7 +1468,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .date-scene-btn.secondary{background:rgba(255,255,255,0.08);color:var(--ink);}
 
 /* ===== v0.0.16 梦魇 App ===== */
-.dreams-content{flex:1;overflow-y:auto;padding:14px;}
+.dreams-content{min-height:0;flex:1;overflow-y:auto;padding:14px;}
 .dream-card{background:linear-gradient(135deg,rgba(122,92,255,0.08),rgba(0,0,0,0.4));border-radius:14px;padding:14px;margin-bottom:12px;border:0.5px solid rgba(122,92,255,0.2);position:relative;}
 .dream-card.seen{background:linear-gradient(135deg,rgba(255,95,168,0.12),rgba(122,92,255,0.06));border-color:rgba(255,95,168,0.3);}
 .dream-card.unseen{opacity:0.5;}
@@ -1493,7 +1493,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .nightmare-opt:hover{background:rgba(255,95,168,0.12);border-color:var(--accent);}
 
 /* ===== v0.0.16 智能提示 App ===== */
-.hints-content{flex:1;overflow-y:auto;padding:14px;}
+.hints-content{min-height:0;flex:1;overflow-y:auto;padding:14px;}
 .hints-status-card{background:linear-gradient(135deg,rgba(255,255,255,0.05),rgba(255,255,255,0.02));border-radius:14px;padding:18px;margin-bottom:14px;border:0.5px solid rgba(255,255,255,0.08);text-align:center;}
 .hints-status-icon{font-size:36px;margin-bottom:8px;}
 .hints-status-title{font-size:15px;color:var(--ink);font-weight:600;margin-bottom:4px;font-family:var(--serif);}
@@ -1522,7 +1522,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 
 
 /* ===== v0.1.0 存档 App ===== */
-.saves-content{padding:12px 16px 28px;overflow-y:auto;flex:1;}
+.saves-content{min-height:0;padding:12px 16px 28px;overflow-y:auto;flex:1;}
 .saves-intro{font-size:12px;color:var(--ink-mute);line-height:1.5;margin-bottom:12px;}
 /* v0.9.34：存档迁移入口与逐字段错误提示 */
 .save-transfer{background:linear-gradient(135deg,rgba(122,92,255,0.16),rgba(255,95,168,0.08));border:0.5px solid rgba(255,255,255,0.1);border-radius:14px;padding:12px;margin-bottom:10px;}
