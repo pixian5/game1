@@ -68,6 +68,10 @@ async function collectAllTexts(page){
       if(op < 0.999) continue;                       // 未激活态不纳入
       const st = getComputedStyle(el);
       if(st.visibility !== 'visible' || st.display === 'none') continue;
+      // 被浮层盖住的元素不采样：语音抽屉/照片大图是全屏 fixed 层，下面首页的 .app-name 仍「可见」，
+      // 截图取到的是浮层底色，会算出 fg=白/bg=白 = 1.00 这种假红（0.9.255 命中巡检的 topLayer 同理）。
+      const topEl = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      if(!topEl || !(el === topEl || el.contains(topEl))) continue;
       const fg = parse(st.color); if(!fg) continue;
       const fs = parseFloat(st.fontSize);
       if(!fs || fs < 10) continue;
@@ -151,4 +155,129 @@ test('只读审计：全部 App 首层的低对比文字清单', async ({ page }
   console.log('[audit] 逐屏：' + JSON.stringify(byApp));
   // 只防「扫描失效变成空跑」，不拿对比度当断言
   expect(rows.length, '取样过少，检查扫描是否失效').toBeGreaterThan(100);
+});
+
+/* ===== 二级界面 / 浮层的对比度审计（v0.9.263）=====
+ *
+ * 第一段只扫 App 首层；单聊、设置、照片大图、群聊、档案编辑、旁白选择弹窗这些「必须点进去才看得见」的
+ * 界面一直没有对比度数据。同样只读：只打印清单，不断言。
+ *
+ * 每个场景用独立的 `page.reload()` 重来一次：浮层会层层叠着（照片大图、语音抽屉都是 fixed 全屏），
+ * 上一个场景的浮层不关掉，下一个场景的截图就全被它盖住——这是 0.9.255 命中巡检踩过的坑。
+ */
+const DEEP_SCENES = [
+  ['单聊页', async (page) => {
+    await page.evaluate(async () => {
+      const e = window.__neonTest.engine;
+      const c = e.state.conversations.shenyan;
+      c.messages = [
+        { from: 'them', text: '刚下戏，你睡了吗？', time: '23:10', ts: Date.now() - 60000 },
+        { from: 'narrator', text: '（对方正在输入……）', time: '23:10', ts: Date.now() - 50000 },
+        { from: 'me', text: '还没，在等你消息。', time: '23:11', ts: Date.now() - 30000 },
+      ];
+      e.emit('stateChange', e.state);
+      await new Promise(r => setTimeout(r, 200));
+      window.openApp('messages');
+    });
+    await settleScreen(page);
+    await page.evaluate(() => { const r = document.querySelector('[data-conv="shenyan"]'); if(r) r.click(); });
+  }],
+  ['设置页', async (page) => { await page.evaluate(() => window.openApp('settings')); }],
+  ['照片大图', async (page) => {
+    await page.evaluate(() => window.openApp('album'));
+    await settleScreen(page);
+    await page.evaluate(() => { const f = document.querySelector('#album-grid [data-photo]'); if(f) window.viewPhoto(f.dataset.photo); });
+  }],
+  ['群聊页', async (page) => {
+    await page.evaluate(() => window.openApp('groups'));
+    await settleScreen(page);
+    await page.evaluate(() => { const r = document.querySelector('#group-list [data-group]'); if(r) r.click(); });
+  }],
+  ['关系详情', async (page) => {
+    await page.evaluate(() => window.openApp('relations'));
+    await settleScreen(page);
+    await page.evaluate(() => { const c = document.querySelector('#relations-screen [data-char], .rel-card'); if(c) c.click(); });
+  }],
+  ['档案编辑弹窗', async (page) => {
+    await page.evaluate(() => window.openApp('profile'));
+    await settleScreen(page);
+    await page.evaluate(() => { const b = document.querySelector('#profile-screen [data-edit], #profile-edit'); if(b) b.click(); });
+  }],
+  ['音乐播放器', async (page) => { await page.evaluate(() => window.openApp('music')); }],
+  ['塔罗页', async (page) => { await page.evaluate(() => window.openApp('tarot')); }],
+  ['图鉴详情', async (page) => {
+    await page.evaluate(() => window.openApp('collection'));
+    await settleScreen(page);
+    await page.evaluate(() => { const c = document.querySelector('#collection-screen [data-coll], .coll-card'); if(c) c.click(); });
+  }],
+  ['旁白选择弹窗', async (page) => {
+    await page.evaluate(() => window.showNarratorChoice({
+      prompt: '如果今晚只能问他一个问题，你会问什么——关于三年前那个下雨的下午，所有人都默契地不再提起。',
+      options: [
+        { text: '问他为什么那条消息一直没有回，那三天他到底在哪里' },
+        { text: '什么都不问，就把手放在他手上，等他自己开口' },
+        { text: '问他是不是一开始就知道，只是选择瞒着你' },
+      ],
+    }));
+  }],
+  ['语音抽屉', async (page) => {
+    // 抽屉由 openVmDetail 打开，但那是闭包内函数、没暴露。走真实路径：电话 → 语音 tab → 点一条留言。
+    await page.evaluate(async () => {
+      const e = window.__neonTest.engine;
+      e.state.voicemails = [{ id: 'vm_probe', from: 'shenyan', day: 12, time: '21:40', text: '录给你的第三通留言，还是没说完', heard: false }];
+      e.emit('stateChange', e.state);
+      await new Promise(r => setTimeout(r, 200));
+      window.openApp('phone');
+    });
+    await settleScreen(page);
+    await page.evaluate(() => { const t = document.querySelector('[data-phone-tab="voicemail"]'); if(t) t.click(); });
+    await settleScreen(page);
+    await page.evaluate(() => { const b = document.querySelector('#voicemail-list [data-vm-open]'); if(b) b.click(); });
+  }],
+];
+
+async function bootDeep(page){
+  await page.goto('/?debug=1');
+  await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+  await page.evaluate(() => { try { localStorage.clear(); } catch (_) {} });
+  await page.click('#lock-screen');
+  await page.addStyleTag({ content: '#toast, #notif-stack, .egg-notif { visibility: hidden !important; }' });
+  await page.evaluate(async () => {
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const e = window.__neonTest.engine, S = window.STORY;
+    e.state.day = 12; e.state.minute = 20 * 60;
+    e.state.affection = { shenyan: 16, luci: 16, jiangyu: 16 };
+    e.state.coins = 9999;
+    e.state.collected = Object.keys(S.collectibles || {});
+    e.state.photos = Object.keys(S.photos || {}).map(id => ({ id, ...S.photos[id], unlocked: true }));
+    e.state.achievements = Object.fromEntries(Object.keys(S.achievements).map(k => [k, 1]));
+    e.state.flags = { ...(e.state.flags || {}), group_created_group_neon: true, voicemail_unlocked: true };
+    await window.I18N.setLang('zh-CN');
+    e.emit('stateChange', e.state);
+    await sleep(400);
+    e.state.appsUnlocked = Object.fromEntries([...document.querySelectorAll('[data-app]')].map(el => [el.dataset.app, true]));
+    e.emit('stateChange', e.state);
+    await sleep(200);
+  });
+}
+
+test('只读审计：二级界面与浮层的低对比文字清单', async ({ page }) => {
+  test.setTimeout(600000);
+  const all = [];
+  for(const [name, open] of DEEP_SCENES){
+    await bootDeep(page);
+    try { await open(page); } catch (e) { console.log(`[audit-deep] ${name}｜打开失败：${String(e).slice(0, 80)}`); continue; }
+    await settleScreen(page);
+    const m = await measure(page);
+    for(const r of m) all.push({ scene: name, ...r });
+  }
+  const bad = all.filter(r => r.ratio < r.need - 0.05).sort((a, b) => a.ratio - b.ratio);
+  const byScene = {};
+  for(const r of all){ byScene[r.scene] = byScene[r.scene] || { n: 0, bad: 0 }; byScene[r.scene].n++; if(r.ratio < r.need - 0.05) byScene[r.scene].bad++; }
+  console.log(`[audit-deep] 扫描 ${DEEP_SCENES.length} 个二级界面，取样 ${all.length} 处，不达标 ${bad.length} 处`);
+  for(const r of bad.slice(0, 40)){
+    console.log(`[audit-deep] ${r.scene}｜${r.fs}px「${r.text}」${r.ratio.toFixed(2)} < ${r.need}｜fg=${r.fg.slice(0, 3).map(Math.round)} bg=${r.bg.map(Math.round)}｜.${r.cls}`);
+  }
+  console.log('[audit-deep] 逐场景：' + JSON.stringify(byScene));
+  expect(all.length, '取样过少，检查场景是否都没打开').toBeGreaterThan(50);
 });
