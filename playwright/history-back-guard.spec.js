@@ -56,6 +56,35 @@ test('浮层里按返回：只关掉浮层，仍停在原 App（v0.9.258）', as
   expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('shop-app');
 });
 
+test('深链路返回：单聊退回会话列表、照片大图退回相册（v0.9.258）', async ({ page }) => {
+  await enterGame(page);
+
+  // 会话列表 → 单聊
+  await page.evaluate(() => window.openApp('messages'));
+  await page.waitForSelector('#messages-app.active', { timeout: 10000 });
+  await page.evaluate(() => document.querySelector('[data-conv]').click());
+  await page.waitForSelector('#chat-screen.active', { timeout: 10000 });
+  await page.goBack();
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('messages-app');
+
+  // 相册 → 照片大图（照片必须先解锁，否则 viewPhoto 只 toast 不切屏）
+  await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    e.state.photos = Object.keys(window.STORY.photos).map((id) => ({ id, at: 0 }));
+    window.openApp('album');
+  });
+  await page.waitForSelector('#album-app.active', { timeout: 10000 });
+  await page.evaluate(() => {
+    const el = document.querySelector('[data-photo]');
+    el.click();
+  });
+  await page.waitForSelector('#photo-view.active', { timeout: 10000 });
+  await page.goBack();
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('album-app');
+});
+
 test('首页按返回：不拦截，允许玩家真的退出（v0.9.258）', async ({ page }) => {
   // 先访问同源的另一页，才有"上一页"可回
   await page.goto('/health.json');
