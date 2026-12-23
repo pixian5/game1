@@ -100,7 +100,7 @@ const scan = (page, scope, min, rootSelector = null) => page.evaluate((args) => 
   const half = minSide / 2 - 1;   // 内缩 1px，保证采样点落在 44×44 方框内
   const root = rootSel ? document.querySelector(rootSel) : document;
   if (!root) return { checked: 0, small: [] };
-  const list = [...root.querySelectorAll('button:not([disabled]), [data-action]:not([disabled]), [data-back]')];
+  const list = [...root.querySelectorAll('button:not([disabled]), a[href]:not([disabled]), [data-action]:not([disabled]), [data-back]')];
   const small = [];
   let checked = 0;
   for (const el of list) {
@@ -156,7 +156,7 @@ async function scanIn(page, scope, min, rootSelector) {
     const root = rootSel ? document.querySelector(rootSel) : document;
     if (!root) return { checked: 0, small: [] };
     const half = minSide / 2 - 1;
-    const list = [...root.querySelectorAll('button:not([disabled]), [data-action]:not([disabled]), [data-back]')];
+    const list = [...root.querySelectorAll('button:not([disabled]), a[href]:not([disabled]), [data-action]:not([disabled]), [data-back]')];
     const small = [];
     let checked = 0;
     for (const el of list) {
@@ -354,6 +354,25 @@ async function main() {
     [...document.querySelectorAll('#stats-content .card-toggle')].forEach((b) => b.click());
   });
   await overlay('stats-expanded', '#stats-content');
+
+  // 云端维护横幅（v0.9.253 入扫）：免费箱冷却时玩家必经的顶部浮层，「平台状态」外链与「重试」按钮
+  // 原本只有 50x19 / 46x28，四角只中 1/5。这里直接改 DOM 显示（不 mock /api/health），
+  // 因为要量的是 CSS 尺寸，与横幅因何出现无关。
+  await page.evaluate(async () => {
+    const box = document.getElementById('maintenance-notice');
+    if (!box) return;
+    box.hidden = false;
+    const text = document.getElementById('maintenance-text');
+    if (text) text.textContent = '云端维护中，本地存档仍可玩';
+    const count = document.getElementById('maintenance-countdown');
+    if (count) { count.hidden = false; count.textContent = '05:00'; }
+    await new Promise((r) => setTimeout(r, 100));
+  });
+  await overlay('maintenance-notice', '#maintenance-notice');
+  await page.evaluate(() => {
+    const box = document.getElementById('maintenance-notice');
+    if (box) box.hidden = true;
+  });
 
   await browser.close();
 
