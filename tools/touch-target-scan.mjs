@@ -22,7 +22,12 @@ const val = (f, d) => {
 
 const BASE = val('--base', process.env.HIT_SCAN_BASE || 'http://127.0.0.1:4187');
 const LANG = val('--lang', 'zh-CN');
-const STRICT = has('--strict');
+const STRICT = has('--strict');   // 尺寸/命中任一不足即非零退出（总闸用）
+// v0.9.255：严格执行口径——只有「点到元素自身或其子孙」才算命中，**默认开启**。
+// 旧口径额外放行「点到包含该元素的祖先（父容器）」，会掩盖「被大片背景包住的小控件」：
+// 存档页 31 高的按钮、语音抽屉 29x34 的关闭键、维护横幅 50x19 的外链，全都是这么被判绿的。
+// 需要复现旧行为时用 `--loose-hit`（只在排查历史差异时用，不要接进总闸）。
+const STRICT_HIT = !has('--loose-hit');
 const SELFTEST = has('--selftest');
 const MIN = Number(val('--min', '44'));
 const ZOOM = (() => {
@@ -95,7 +100,7 @@ async function boot(page) {
  * 先清掉，避免把动画中间态当成缺陷。
  */
 const scan = (page, scope, min, rootSelector = null) => page.evaluate((args) => {
-  const { scopeName, min: minSide, rootSelector: rootSel } = args;
+  const { scopeName, min: minSide, rootSelector: rootSel, strictHit } = args;
   for (const n of document.querySelectorAll('.notif')) n.remove();
   const half = minSide / 2 - 1;   // 内缩 1px，保证采样点落在 44×44 方框内
   const root = rootSel ? document.querySelector(rootSel) : document;
@@ -128,7 +133,10 @@ const scan = (page, scope, min, rootSelector = null) => page.evaluate((args) => 
     const blockers = [];
     for (const [x, y] of pts) {
       const hit = document.elementFromPoint(x, y);
-      if (hit && (hit === el || el.contains(hit) || hit.contains(el))) ok += 1;
+      // 严格口径：只认「点到元素自身或其子孙」；宽松口径额外放行「点到祖先（父容器）」
+      const own = hit && (hit === el || el.contains(hit));
+      const viaAncestor = hit && !own && hit.contains(el);
+      if (own || (!strictHit && viaAncestor)) ok += 1;
       else if (hit) blockers.push(`${hit.tagName.toLowerCase()}.${String(hit.className || '').split(' ')[0]}`);
     }
     if (ok === pts.length) continue;
@@ -146,12 +154,12 @@ const scan = (page, scope, min, rootSelector = null) => page.evaluate((args) => 
     });
   }
   return { checked, small };
-}, { scopeName: scope, min, rootSelector });
+}, { scopeName: scope, min, rootSelector, strictHit: STRICT_HIT });
 
 /** 浮层专用：只在 rootSelector 内量，且**不滚动**（浮层固定定位，scrollIntoView 无意义） */
 async function scanIn(page, scope, min, rootSelector) {
   return page.evaluate((args) => {
-    const { scopeName, min: minSide, rootSelector: rootSel } = args;
+    const { scopeName, min: minSide, rootSelector: rootSel, strictHit } = args;
     for (const n of document.querySelectorAll('.notif')) n.remove();
     const root = rootSel ? document.querySelector(rootSel) : document;
     if (!root) return { checked: 0, small: [] };
@@ -182,7 +190,10 @@ async function scanIn(page, scope, min, rootSelector) {
       const blockers = [];
       for (const [x, y] of pts) {
         const hit = document.elementFromPoint(x, y);
-        if (hit && (hit === el || el.contains(hit) || hit.contains(el))) ok += 1;
+        // 严格口径：只认「点到元素自身或其子孙」；宽松口径额外放行「点到祖先（父容器）」
+      const own = hit && (hit === el || el.contains(hit));
+      const viaAncestor = hit && !own && hit.contains(el);
+      if (own || (!strictHit && viaAncestor)) ok += 1;
         else if (hit) blockers.push(`${hit.tagName.toLowerCase()}.${String(hit.className || '').split(' ')[0]}`);
       }
       if (ok === pts.length) continue;
@@ -199,7 +210,7 @@ async function scanIn(page, scope, min, rootSelector) {
       });
     }
     return { checked, total: list.length, small };
-  }, { scopeName: scope, min, rootSelector });
+  }, { scopeName: scope, min, rootSelector, strictHit: STRICT_HIT });
 }
 
 async function main() {
@@ -285,9 +296,40 @@ async function main() {
     }));
     await page.waitForTimeout(60);
   };
-  const overlay = async (scope, selector) => {
+  // 层顺序自检：浮层叠加时，若上层没关掉，下层量到的全是「被盖住」的假红。
+  // 这里在测量前确认该层中心点确实命中了它自己，否则显式报一条失败并写明被谁盖住。
+  const topLayer = (selector) => page.evaluate((sel) => {
+    const root = document.querySelector(sel);
+    if (!root) return { ok: false, reason: '找不到容器' };
+    const rect = root.getBoundingClientRect();
+    const el = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    if (!el) return { ok: false, reason: '中心点无任何元素' };
+    const desc = `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}.${String(el.className || '').split(' ')[0]}`;
+    return root.contains(el) ? { ok: true } : { ok: false, reason: desc };
+  }, selector);
+
+  // v0.9.255：层与层之间用「重新加载页面 + 重新 boot」隔离。
+  // 之前靠上一层的关闭按钮退出，实测 photo-view（z=185）点完关闭按钮后并非真的消失，
+  // 后面 5 层全部变成「中心=body」的假红；决策弹窗/语音抽屉这类阻塞层也很难用一次点击收干净。
+  // 一层一个干净页面，状态确定、互不干扰，代价只是每层多一次本地加载（约 2 秒）。
+  const reloadAndBoot = async () => {
+    await boot(page);
+    await page.waitForTimeout(150);
+  };
+
+  const overlay = async (scope, selector, setup) => {
+    await reloadAndBoot();
+    if (typeof setup === 'string' || typeof setup === 'function') {
+      await page.evaluate(setup);
+    }
     await settle();
     await applyZoom(page);
+    const top = await topLayer(selector);
+    if (!top.ok) {
+      found.push({ scope, label: `（该层不在最前，被 ${top.reason} 盖住）`, box: '-', hits: '0/0', at: '-', center: '-', self: '-', blockers: '' });
+      scopeCounts.push(`${scope}=被遮挡`);
+      return;
+    }
     const r = await scanIn(page, scope, MIN, selector);
     checked += r.checked;
     found.push(...r.small);
@@ -298,8 +340,9 @@ async function main() {
     if (r.checked === 0 && r.total === 0) found.push({ scope, label: '（该浮层没扫到任何控件，入口或选择器失效）', box: '-', hits: '0/0', at: '-', center: '-', self: '-', blockers: '' });
   };
 
+  // ===== 浮层序列：每层都从干净页面开始，测完直接抛弃这个页面状态 =====
   // 照片大图：一个人看图的场景，只有关闭/左右切换几个按钮
-  await page.evaluate(async () => {
+  await overlay('photoView', '#photo-view', async () => {
     const e = window.__neonTest.engine;
     e.state.photos = Object.keys(e.story.photos).map((id) => ({ id, ...e.story.photos[id], unlocked: true }));
     if (typeof renderAlbum === 'function') renderAlbum();
@@ -308,28 +351,20 @@ async function main() {
     const first = document.querySelector('#album-grid [data-photo]');
     if (first) viewPhoto(first.dataset.photo);
   });
-  await overlay('photoView', '#photo-view');
-
-  await page.evaluate(() => { if (typeof showScreen === 'function') showScreen('album'); });
-  await page.waitForTimeout(200);
 
   // 赠礼弹窗：整屏浮层，含数量加减与「送出」按钮
-  await page.evaluate(async () => {
+  await overlay('modal:gift-send', '#gift-send-modal', async () => {
     const id = Object.keys(STORY.shop.items)[0];
     if (id && typeof openGiftSendModal === 'function') openGiftSendModal(id);
   });
-  await overlay('modal:gift-send', '#gift-send-modal');
-  await page.evaluate(() => { const m = document.getElementById('gift-send-modal'); if (m) m.remove(); });
 
   // 阻塞式决策弹窗：三条选项 + 关闭，玩家必须点中才能继续
-  await page.evaluate(() => {
+  await overlay('modal:narrator', '#narrator-choice-modal', () => {
     showNarratorChoice({ prompt: '触摸巡检用决策弹窗', options: [{ text: '选项一' }, { text: '选项二' }, { text: '选项三' }] });
   });
-  await overlay('modal:narrator', '#narrator-choice-modal');
-  await page.evaluate(() => { const m = document.getElementById('narrator-choice-modal'); if (m) m.remove(); });
 
   // 语音信箱抽屉：整屏 sheet，关闭键曾在 200% 字号下跑到屏外（v0.9.243 修过）
-  await page.evaluate(async () => {
+  await overlay('vm-sheet', '#vm-overlay', async () => {
     const e = window.__neonTest.engine;
     if (typeof e.addVoicemail === 'function') e.addVoicemail('shenyan', '（语音信箱 8"）：触摸巡检用留言。', '', null);
     openApp('phone');
@@ -340,11 +375,9 @@ async function main() {
     const btn = document.querySelector('#voicemail-list .vm-open-btn');
     if (btn) btn.click();
   });
-  await overlay('vm-sheet', '#vm-overlay');
-  await page.evaluate(() => { const ov = document.getElementById('vm-overlay'); if (ov) ov.classList.remove('open'); });
 
   // 结局图鉴展开态：17 个「查看详情」胶囊只有解锁后才生成
-  await page.evaluate(async () => {
+  await overlay('endings-expanded', '#endings-content', async () => {
     const e = window.__neonTest.engine;
     const ids = Object.keys(e.story.endingGallery || {});
     if (!ids.length || typeof renderEndings !== 'function') return;
@@ -356,10 +389,9 @@ async function main() {
     await new Promise((r) => setTimeout(r, 350));
     [...document.querySelectorAll('#endings-content .card-toggle')].forEach((b) => b.click());
   });
-  await overlay('endings-expanded', '#endings-content');
 
   // 统计页展开态：同一套 setupCompactCards()，四张维度卡的查看详情
-  await page.evaluate(async () => {
+  await overlay('stats-expanded', '#stats-content', async () => {
     if (typeof renderStats !== 'function' || typeof showScreen !== 'function') return;
     const e = window.__neonTest.engine;
     e.state.appsUnlocked = Object.assign({}, e.state.appsUnlocked, { stats: true });
@@ -368,12 +400,10 @@ async function main() {
     await new Promise((r) => setTimeout(r, 300));
     [...document.querySelectorAll('#stats-content .card-toggle')].forEach((b) => b.click());
   });
-  await overlay('stats-expanded', '#stats-content');
 
-  // 云端维护横幅（v0.9.253 入扫）：免费箱冷却时玩家必经的顶部浮层，「平台状态」外链与「重试」按钮
-  // 原本只有 50x19 / 46x28，四角只中 1/5。这里直接改 DOM 显示（不 mock /api/health），
-  // 因为要量的是 CSS 尺寸，与横幅因何出现无关。
-  await page.evaluate(async () => {
+  // 云端维护横幅：免费箱冷却时玩家必经的顶部浮层。
+  // 直接改 DOM 显示（不 mock /api/health），要量的是 CSS 尺寸，与横幅因何出现无关。
+  await overlay('maintenance-notice', '#maintenance-notice', async () => {
     const box = document.getElementById('maintenance-notice');
     if (!box) return;
     box.hidden = false;
@@ -382,11 +412,6 @@ async function main() {
     const count = document.getElementById('maintenance-countdown');
     if (count) { count.hidden = false; count.textContent = '05:00'; }
     await new Promise((r) => setTimeout(r, 100));
-  });
-  await overlay('maintenance-notice', '#maintenance-notice');
-  await page.evaluate(() => {
-    const box = document.getElementById('maintenance-notice');
-    if (box) box.hidden = true;
   });
 
   await browser.close();

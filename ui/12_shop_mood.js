@@ -93,7 +93,7 @@
       </div>
       <div class="gift-pref-hint" id="gift-pref-hint" aria-live="polite">${escapeHtml(window.t('点击头像查看他对此礼物的喜好'))}</div>
       <div style="display:flex;gap:10px;justify-content:center;margin-top:10px;">
-        <button type="button" data-action="cancel-gift" style="padding:8px 20px;background:rgba(255,255,255,0.08);color:var(--ink);border:none;border-radius:10px;font-size:13px;cursor:pointer;">${escapeHtml(window.t('取消'))}</button>
+        <button type="button" data-action="cancel-gift" style="padding:8px 20px;min-height:44px;min-width:44px;background:rgba(255,255,255,0.08);color:var(--ink);border:none;border-radius:10px;font-size:13px;cursor:pointer;">${escapeHtml(window.t('取消'))}</button>
         <button type="button" data-action="confirm-gift" id="gift-confirm-btn" disabled style="padding:8px 20px;background:var(--accent);color:#fff;border:none;border-radius:10px;font-size:13px;cursor:pointer;opacity:0.4;">${escapeHtml(window.t('确认送出'))}</button>
       </div>
     </div>`;
