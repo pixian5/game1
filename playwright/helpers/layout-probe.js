@@ -83,29 +83,75 @@ const PROBE_SOURCE = `(() => {
     return !reachable(el);
   };
 
-  /**
-   * 当前最上层的界面层。只认 .overlay-screen.open 是不够的：
-   * 决策弹窗是内联 z-index:160 的绝对定位块，送礼弹窗是半屏浮层（盖不满视口）。
-   * 口径：可见且覆盖视口 60%×40% 以上、z-index >= 100 的元素里取最高的一层。
-   */
-  const frontLayer = () => {
-    const vh = window.innerHeight, vw = window.innerWidth;
-    const overlay = [...document.querySelectorAll('.overlay-screen.open')].pop() || null;
-    const cands = [...document.querySelectorAll('#phone-frame *')].filter(el => {
-      if(el === overlay) return true;
-      const cs = getComputedStyle(el);
-      const z = parseInt(cs.zIndex, 10);
-      if(!(z >= 100)) return false;
-      if(cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
-      const r = el.getBoundingClientRect();
-      return r.width > vw * 0.6 && r.height > vh * 0.4;
-    }).sort((a, b) => (parseInt(getComputedStyle(a).zIndex, 10) || 0) - (parseInt(getComputedStyle(b).zIndex, 10) || 0));
-    return cands.length ? cands[cands.length - 1] : overlay;
+  /* 浮层类「层」：显式登记 + id 以 -modal 结尾。命中这些元素的祖先就停在这一层 */
+  const LAYER_SEL = '.overlay-screen, .vm-overlay, .gift-send-modal, .notif-stack, #maintenance-notice, .time-adv, [id$="-modal"]';
+
+  /** 最近的浮层祖先（没有就 null） */
+  const layerAncestor = node => {
+    for(let n = node; n && n !== document.body; n = n.parentElement){
+      if(n.matches && n.matches(LAYER_SEL)) return n;
+    }
+    return null;
   };
 
-  /** 元素是否被「另一个界面根」盖住（控件的中心点命中别的根）。吸顶栏同屏同根，不算遮挡 */
-  const occluded = el => {
+  /** 命中元素所属的「层容器」：#phone 的直属子，或更近的浮层节点 */
+  const containerOf = node => {
+    const lay = layerAncestor(node);
+    if(lay) return lay;
+    let n = node, last = node;
+    while(n && n !== document.body && n.id !== 'phone'){ last = n; n = n.parentElement; }
+    return last;
+  };
+
+  /**
+   * 当前真正盖在最上面的层（v0.9.247 改口径）。
+   * 旧口径「z-index >= 100 且覆盖视口 60%×40%」是拍出来的数字：只要哪天新增一个 z-index 50、
+   * 只盖下半屏的浮层，就会被漏判成「没有浮层」，随后把浮层背后的主屏控件算成屏外控件误报。
+   * 新口径不看 z-index，直接问渲染结果：在视口里布 5×7 个采样点，各自 elementFromPoint，
+   * 各自上溯到「层容器」，票数最多且覆盖足够多的那个就是最上层；若它就是当前全屏页面，返回 null。
+   */
+  const frontLayer = () => {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const tally = new Map();
+    let total = 0;
+    for(let iy = 1; iy <= 7; iy++){
+      for(let ix = 1; ix <= 5; ix++){
+        const hit = document.elementFromPoint(vw * ix / 6, vh * iy / 8);
+        if(!hit) continue;
+        total++;
+        const c = containerOf(hit);
+        if(c) tally.set(c, (tally.get(c) || 0) + 1);
+      }
+    }
+    /* 候选层：不是全屏页面、且面积盖住视口 25% 以上。
+     * 面积门槛是为了排除状态栏、通知堆叠这类窄条——它们可能也吃到一整行采样点（5 票），
+     * 一旦被当成「最上层」，扫描范围就只剩顶部一条，整屏控件全部漏检（假绿）。
+     * 页面容器（.screen）直接剔除：浮层若与页面票数并列（半屏浮层正好盖住下半 3 行），
+     * 应当判浮层在前，而不是让先插入的页面容器因为「严格大于」而占住位置。 */
+    let best = null, bestN = 0;
+    for(const [c, n] of tally){
+      if(c.classList && c.classList.contains('screen')) continue;
+      const r = c.getBoundingClientRect();
+      if(r.width * r.height < vw * vh * 0.25) continue;
+      if(n > bestN){ best = c; bestN = n; }
+    }
+    if(best && bestN >= Math.max(4, total * 0.2)) return best;
+    // 兜底：显式打开且盖住视口 30% 以上的 overlay（采样被极端布局挤空时仍能认出）
+    const ov = [...document.querySelectorAll('.overlay-screen.open')].filter(el => {
+      const r = el.getBoundingClientRect();
+      return r.width > vw * 0.3 && r.height > vh * 0.3;
+    }).pop();
+    return ov || null;
+  };
+
+  /* 元素是否被盖住。
+   * 先看「有没有明确的前层」：有前层而元素不在前层里，直接算被盖住——
+   * 决策弹窗这类内联 z-index:160 的绝对定位块匹配不到 rootOf 的界面根，
+   * 只靠中心点命中判定会漏。给了 front 参数就复用调用方已经算好的前层，避免逐控件重算。 */
+  const occluded = (el, front) => {
     const vh = window.innerHeight;
+    const f = front === undefined ? frontLayer() : front;
+    if(f && !f.contains(el)) return true;
     const r = el.getBoundingClientRect();
     const cx = Math.min(Math.max(r.left + r.width / 2, 0), window.innerWidth - 1);
     const cy = Math.min(Math.max(r.top + r.height / 2, 0), vh - 1);

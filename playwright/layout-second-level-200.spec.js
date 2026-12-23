@@ -161,7 +161,7 @@ const scanVertical = (page) => page.evaluate(() => {
     if(inView) continue;
     if(reachable(el)) continue;
     // 被别的层盖住的别报：送礼弹窗是半屏浮层（盖不满视口），背后的主屏图标会被算成「屏外控件」
-    if(occluded(el)) continue;
+    if(occluded(el, layer)) continue;
     out.push(`${labelOf(el)} 在视口外且没有可滚容器 top=${r.top.toFixed(0)} bottom=${r.bottom.toFixed(0)} vh=${vh}`);
   }
   return [...new Set(out)];
@@ -348,6 +348,65 @@ test.describe('360×640 常见安卓宽度', () => {
     const { issues, zoomMode } = await scanAll(page, 'zh-CN');
     expect(issues, `二级界面布局问题（360 宽，zh-CN，${zoomMode}）：\n${issues.join('\n')}`).toEqual([]);
   });
+});
+
+/* v0.9.247：390×844（iPhone 14/15 逻辑尺寸）长屏档。
+ * 长屏不是短屏的等比放大：短屏靠「内容比屏幕高」逼出滚动，长屏容易一次性塞下，
+ * 于是「底部吸底栏 + 长内容」的间距、以及浮层里 margin-top:auto 的推底行为会露出另一套问题。
+ */
+test.describe('390×844 长屏', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test('390×844 + 200% 字号：二级界面与浮层无溢出（中文）', async ({ page }) => {
+    test.setTimeout(300000);
+    await installLayoutProbe(page);
+    const { issues, zoomMode } = await scanAll(page, 'zh-CN');
+    expect(issues, `二级界面布局问题（390 长屏，zh-CN，${zoomMode}）：\n${issues.join('\n')}`).toEqual([]);
+  });
+});
+
+/* v0.9.247：frontLayer 自检。
+ * 旧口径「z-index >= 100 且覆盖 60%×40%」是拍出来的数字，实测只要浮层 z-index 是 20、只盖下半屏，
+ * 就会被判成「没有浮层」，背后的主屏控件随即被算成屏外控件误报。这条用例自己插一个这样的浮层：
+ * 必须被认出来（返回它、且背后的控件算被盖住），移除后必须回到 null，全屏页面也不能被当成浮层。
+ */
+test('frontLayer 自检：低 z-index 半屏浮层也要被认出来', async ({ page }) => {
+  test.setTimeout(120000);
+  await installLayoutProbe(page);
+  await page.goto('/?debug=1');
+  await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+  await page.click('#lock-screen');
+  await settle(page);
+
+  const base = await page.evaluate(() => {
+    const f = window.__layoutProbe.frontLayer();
+    return { isNull: f === null, tag: f ? f.tagName + '#' + f.id : null };
+  });
+  expect(base.isNull, `没开浮层时 frontLayer 应返回 null，实际 ${base.tag}`).toBe(true);
+
+  const probe = await page.evaluate(async () => {
+    const d = document.createElement('div');
+    d.id = 'probe-front';
+    // 故意用 20：低于旧口径 100 的门槛；只盖下半屏：低于旧口径 60%×40% 的高度要求
+    d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;height:45vh;z-index:20;background:rgba(0,0,0,.55)';
+    const btn = document.createElement('button');
+    btn.id = 'probe-front-btn';
+    btn.textContent = 'inside front layer';
+    d.appendChild(btn);
+    document.getElementById('phone').appendChild(d);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const f = window.__layoutProbe.frontLayer();
+    // 背后的主屏控件应判为被盖住
+    const behind = document.querySelector('#home-screen button, #home-screen [data-app]');
+    const covered = behind ? window.__layoutProbe.occluded(behind, f) : null;
+    d.remove();
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const after = window.__layoutProbe.frontLayer();
+    return { id: f && f.id, covered, afterNull: after === null };
+  });
+  expect(probe.id, '低 z-index 半屏浮层没被认出（旧口径 z-index>=100 的漏判）').toBe('probe-front');
+  expect(probe.covered, '浮层背后的主屏控件没有被判为被盖住').toBe(true);
+  expect(probe.afterNull, '浮层移除后 frontLayer 仍是脏值').toBe(true);
 });
 
 test('320×568 + 200% 字号：二级界面与浮层无溢出（中文，v0.9.241）', async ({ page }) => {

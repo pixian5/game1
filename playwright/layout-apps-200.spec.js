@@ -207,6 +207,20 @@ test.describe('360×640 常见安卓宽度', () => {
   });
 });
 
+/* v0.9.247：390×844（iPhone 14/15 逻辑尺寸）长屏档。长屏一屏塞得下，更容易露出「吸底栏与长内容
+ * 间距」这类短屏看不见的问题，顺手锁住。 */
+test.describe('390×844 长屏', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test('zh-CN + 390×844 + 200% 字号：全部应用首层无溢出', async ({ page }) => {
+    test.setTimeout(300000);
+    await installLayoutProbe(page);
+    const { issues, zoomMode } = await scanLayout(page, 'zh-CN');
+    expect(zoomMode === 'text-size-adjust' || zoomMode === 'inline-font-doubling').toBe(true);
+    expect(issues, `zh-CN（${zoomMode}）390 长屏布局问题：\n${issues.join('\n')}`).toEqual([]);
+  });
+});
+
 /* ===== 自检：纵向判定必须真的抓得住「屏外且滚不到」的控件（v0.9.244）=====
  * 纵向判定很容易写成空转（比如只判「有没有可滚祖先」就放过，或者量的是被浮层盖住的屏），
  * 全绿但什么都没测。这条用例自己往屏里塞两个按钮：一个在不可滚的容器里越界（必须报红），
