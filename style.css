@@ -541,6 +541,9 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .music-playlist{flex:1;min-height:160px;overflow-y:auto;padding:0 16px 16px;}
 .music-item{
   padding:10px 12px;display:flex;gap:12px;align-items:center;cursor:pointer;
+  /* v0.9.251：360/390 常规档实测歌单每行只有 40px 高，低于 44×44 触摸下限，
+   * 手指点歌容易落到相邻行（放大档因为字形撑高反而不暴露，所以只有常规档报）。 */
+  min-height:44px;
   border-radius:8px;transition:background .15s;
   /* v0.9.173：原生按钮重置，保持原列表项外观 */
   width:100%;background:transparent;border:0;color:inherit;font:inherit;text-align:left;
@@ -1451,6 +1454,14 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
     font:10px/1.4 inherit;cursor:pointer;
   }
   .card-toggle:active{opacity:.65;}
+  /* v0.9.251：360/390 实测这个「查看详情」胶囊只有 68×25，低于 44×44 触摸下限。
+   * 和返回键一样用透明伪元素补热区，视觉尺寸不变（上下扩出去的 9px 落在卡片内边距里，
+   * 上下邻居是 .aff-dim-total 这类纯文本、不是可点元素，不会抢点击）。 */
+  .card-toggle{position:relative;}
+  .card-toggle::after{
+    content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+    width:max(100%,44px);height:max(100%,44px);
+  }
 }
 
 /* ===== v0.0.15 约会 App ===== */

@@ -1,7 +1,7 @@
 {
   "name": "neon-heart-game",
   "private": true,
-  "version": "0.9.250",
+  "version": "0.9.251",
   "scripts": {
     "backup:list": "node tools/pull_backup.mjs --list",
     "backup:pull": "node tools/pull_backup.mjs",
@@ -114,6 +114,8 @@
     "test:hit-scan": "node tools/hit-test-scan.mjs --strict --viewport 390x844 --viewport 320x480",
     "test:hit-scan:zoom": "node tools/hit-test-scan.mjs --strict --viewport 320x568 --zoom 200",
     "test:touch-target": "node tools/touch-target-scan.mjs --strict --viewport 320x568 --zoom 200",
+    "test:touch-target:360": "node tools/touch-target-scan.mjs --strict --viewport 360x640",
+    "test:touch-target:390": "node tools/touch-target-scan.mjs --strict --viewport 390x844",
     "test:touch-target:selftest": "node tools/touch-target-scan.mjs --selftest --viewport 320x568 --zoom 200",
     "test:hit-scan:selftest": "node tools/hit-test-scan.mjs --selftest",
     "test:i18n": "node test_i18n.js",
