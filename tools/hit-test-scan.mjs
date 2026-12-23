@@ -51,9 +51,9 @@ const SELFTEST = has('--selftest');
  * `--zoom 200` 时先尝试 text-size-adjust（iOS/部分 Chromium 生效），不支持就逐元素翻倍。
  * 逐元素翻倍**必须可重复调用**：切屏后新渲染的 DOM 不带内联放大，只在 boot 后调一次等于没测。 */
 const ZOOM = (() => {
-  const raw = Number(val('--zoom', '1'));
+  const raw = Number(val('--zoom', '100'));   // v0.9.250 修：默认值曾误写成 '1'，不带 --zoom 时第 12 步直接判失败
   if(!Number.isFinite(raw) || raw < 100 || raw > 300){
-    process.stdout.write(`HIT SCAN | FAIL | --zoom 应为 100~300 的百分数（例如 200），收到「${val('--zoom', '1')}」\n`);
+    process.stdout.write(`HIT SCAN | FAIL | --zoom 应为 100~300 的百分数（例如 200），收到「${val('--zoom', '100')}」\n`);
     process.exit(1);
   }
   return raw;

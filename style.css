@@ -209,6 +209,10 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
   position:relative;background:transparent;border:none;cursor:pointer;
   display:flex;flex-direction:column;align-items:center;gap:5px;
   transition:transform .15s ease;
+  /* v0.9.250：320 宽 + 200% 字号实测「🗺️出行」按钮被撑到 73×129，
+   * 宽出列宽（56）后压住左右邻居，点邻居四角会落到它的 emoji 上。
+   * 下面三行让名称在格内折行、不撑宽，emoji 超出圆角方块的部分裁掉。 */
+  min-width:0;
 }
 .app-icon:active{transform:scale(0.92);}
 .app-emoji{
@@ -217,8 +221,9 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
   display:flex;align-items:center;justify-content:center;font-size:26px;
   box-shadow:0 4px 16px rgba(0,0,0,0.3);
   border:0.5px solid rgba(255,255,255,0.1);
+  overflow:hidden;   /* v0.9.250：字号放大后 emoji 字形会溢出盒子压到邻居，裁在圆角内 */
 }
-.app-name{font-size:11px;color:#fff;letter-spacing:0.05em;}
+.app-name{font-size:11px;color:#fff;letter-spacing:0.05em;max-width:100%;overflow-wrap:anywhere;}
 .app-badge{
   position:absolute;top:-2px;right:8px;
   min-width:18px;height:18px;padding:0 5px;
@@ -272,12 +277,24 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
   background:transparent;border:none;color:var(--accent);
   font-size:28px;cursor:pointer;padding:0 8px;line-height:1;
   min-width:32px;
+  position:relative;   /* v0.9.250：给 ::after 热区扩展做定位参照 */
 }
 .back-btn:active{opacity:.6;}
+/* v0.9.250 触摸热区：320 宽 + 200% 字号下实测「返回」只有 35×56、
+ * 朋友圈发帖 ✎ 只有 37×51、「全部已读」只有 118×37 —— 都低于 44×44 的可点下限。
+ * 这里用透明伪元素把可点区域补到 44×44，视觉尺寸一律不变（不撑高标题栏、不移动图标）。
+ * 伪元素属于按钮自身的渲染盒，点击落在扩出来的部分仍然算命中按钮。 */
+.back-btn::after,
+.moments-post-btn::after,
+.mark-all-read::after{
+  content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:max(100%,44px);height:max(100%,44px);
+}
 /* v0.9.123：一键已读按钮自 v0.9.6 上线起一直没有任何样式，会退化成浏览器原生白色方钮，
  * 在深色标题栏里非常突兀；这里补成与「重试」等次级按钮一致的胶囊样式，并靠右对齐。 */
 .mark-all-read{
   margin-left:auto;flex:0 0 auto;white-space:nowrap;
+  position:relative;   /* v0.9.250：同上，供 ::after 热区扩展定位 */
   min-height:28px;padding:0 10px;border-radius:999px;
   border:1px solid rgba(255,95,168,0.45);background:rgba(255,95,168,0.12);
   color:var(--accent);font-size:12px;font-family:var(--sans);cursor:pointer;
@@ -588,7 +605,10 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 }
 .notif:hover, .notif:focus-visible{animation-play-state:running, paused;}
 @keyframes notifSlide{from{opacity:0;transform:translateY(-20px) scale(0.95)}to{opacity:1;transform:translateY(0) scale(1)}}
-@keyframes notifFade{to{opacity:0;transform:translateY(-10px);max-height:0;padding-top:0;padding-bottom:0;margin:0;overflow:hidden;}}
+/* v0.9.250：终态补 visibility:hidden —— 淡出那 0.4s 里横幅已压到 ~2px 高但仍是可点按钮，
+ * 玩家点顶部区域会命中一条看不见的通知（JS 要 5s 才 remove）。visibility 为离散动画，
+ * 只在终态生效，不影响淡出过程。 */
+@keyframes notifFade{to{opacity:0;visibility:hidden;transform:translateY(-10px);max-height:0;padding-top:0;padding-bottom:0;margin:0;overflow:hidden;}}
 .notif .n-icon{
   width:32px;height:32px;border-radius:8px;flex-shrink:0;
   display:flex;align-items:center;justify-content:center;font-size:16px;color:#fff;
@@ -630,7 +650,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 /* ===== 朋友圈 ===== */
 .moments-list{min-height:0;flex:1;overflow-y:auto;padding:0 0 80px;}
 .moments-post-btn{
-  position:absolute;right:16px;top:36px;
+  position:absolute;right:16px;top:36px;   /* 已是定位元素，::after 以它为参照 */
+
   background:transparent;border:none;font-size:22px;cursor:pointer;
 }
 .moment-item{
