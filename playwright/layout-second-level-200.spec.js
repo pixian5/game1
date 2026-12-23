@@ -385,10 +385,14 @@ test('frontLayer 自检：20vh 底部小抽屉要认，40px 窄横条不能认',
   const r = await page.evaluate(async () => {
     const wait = () => new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)));
     const phone = document.getElementById('phone');
-    // ① 20vh 小抽屉（z-index 很低，面积 20% 视口）
+    /* ① 20vh 小抽屉。这条只测「面积边界」这一个变量，所以 z-index 用真实浮层级别（180），
+     * 不顺手再测低 z-index——低 z-index 已由下一条「低 z-index 半屏浮层」覆盖。
+     * 为什么不能两个变量一起测：首页底部有 home-dock / app-emoji 等定位层，z-index 取 3 或 20 时
+     * firefox 与 webkit 的 elementFromPoint 会把底部那一行判给 dock（chromium 判给抽屉），
+     * 自检就变成「测浏览器堆叠差异」，红得没有信息量（v0.9.248 实测过）。 */
     const drawer = document.createElement('div');
     drawer.id = 'probe-small-drawer';
-    drawer.style.cssText = 'position:fixed;left:0;right:0;bottom:0;height:20vh;z-index:3;background:rgba(0,0,0,.5)';
+    drawer.style.cssText = 'position:fixed;left:0;right:0;bottom:0;height:20vh;z-index:180;background:rgba(0,0,0,.5)';
     phone.appendChild(drawer);
     await wait();
     const gotDrawer = window.__layoutProbe.frontLayer();
