@@ -46,6 +46,18 @@ const BASE = val('--base', process.env.HIT_SCAN_BASE || 'http://127.0.0.1:4187')
 const LANG = val('--lang', 'zh-CN');
 const STRICT = has('--strict');
 const SELFTEST = has('--selftest');
+/* v0.9.249：字号档。小屏 + 系统 200% 字号是最容易「按钮被邻居挡住点击」的真实场景
+ * （放大后按钮高度翻倍、底栏挤在一起），而此前这档从未被命中测试覆盖。
+ * `--zoom 200` 时先尝试 text-size-adjust（iOS/部分 Chromium 生效），不支持就逐元素翻倍。
+ * 逐元素翻倍**必须可重复调用**：切屏后新渲染的 DOM 不带内联放大，只在 boot 后调一次等于没测。 */
+const ZOOM = (() => {
+  const raw = Number(val('--zoom', '1'));
+  if(!Number.isFinite(raw) || raw < 100 || raw > 300){
+    process.stdout.write(`HIT SCAN | FAIL | --zoom 应为 100~300 的百分数（例如 200），收到「${val('--zoom', '1')}」\n`);
+    process.exit(1);
+  }
+  return raw;
+})();
 
 // 视口：--viewport 可重复出现，也允许逗号分隔（390x844,320x480）；默认只是 390×844
 const VIEWPORTS = (() => {
@@ -78,7 +90,50 @@ function log(line) {
   process.stdout.write(`${line}\n`);
 }
 
-const vpLabel = (vp) => `${vp.width}x${vp.height}`;
+const vpLabel = (vp) => `${vp.width}x${vp.height}` + (ZOOM > 100 ? `@${ZOOM}%` : '');
+
+/** 按 ZOOM 放大页面字号；幂等，可在每次切屏/开浮层后重复调用 */
+async function applyZoom(page){
+  if(ZOOM <= 100) return 'off';
+  return await page.evaluate((pct) => {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;left:-9999px;font-size:16px;';
+    probe.textContent = 'x';
+    document.body.appendChild(probe);
+    const before = parseFloat(getComputedStyle(probe).fontSize);
+    document.documentElement.style.textSizeAdjust = pct + '%';
+    document.documentElement.style.webkitTextSizeAdjust = pct + '%';
+    const after = parseFloat(getComputedStyle(probe).fontSize);
+    probe.remove();
+    if(after >= before * (pct / 100) * 0.95) return 'text-size-adjust';   // 浏览器自己放大
+    document.documentElement.style.textSizeAdjust = '';
+    document.documentElement.style.webkitTextSizeAdjust = '';
+    // 先撤上一轮内联覆盖再按原生字号重新放大，否则叠加成 4×
+    for(const el of document.querySelectorAll('[data-hs-zoom]')){
+      el.style.fontSize = '';
+      delete el.dataset.hsZoom;
+    }
+    const items = [];
+    for(const el of document.body.querySelectorAll('*')){
+      const size = parseFloat(getComputedStyle(el).fontSize);
+      if(Number.isFinite(size) && size > 0) items.push([el, size]);
+    }
+    for(const [el, size] of items){ el.style.fontSize = (size * pct / 100) + 'px'; el.dataset.hsZoom = '1'; }
+    return 'inline-doubling';
+  }, ZOOM);
+}
+
+/** 档位生效证明：200% 档下量一次首页可见文本的字号，必须大于 1.6 倍基准，否则这一档等于没测 */
+async function assertZoomApplied(page){
+  if(ZOOM <= 100) return true;
+  return await page.evaluate((pct) => {
+    const el = [...document.querySelectorAll('.screen.active span, .screen.active div')]
+      .find((n) => n.childElementCount === 0 && (n.textContent || '').trim().length > 0 && n.getBoundingClientRect().width > 0);
+    if(!el) return false;
+    const size = parseFloat(getComputedStyle(el).fontSize);
+    return Number.isFinite(size) && size >= 20 * (pct / 100) * 0.8;   // 基准按 20px 估，留 20% 余量
+  }, ZOOM);
+}
 
 async function boot(page) {
   await page.goto(`${BASE}/?debug=1&lang=${LANG}`, { waitUntil: 'domcontentloaded' });
@@ -151,8 +206,13 @@ async function scanViewport(browser, vp) {
   page.on('pageerror', (e) => pageErrors.push(String(e)));
   const candidates = [];
   const counts = new Map();
+  let zoomMode = 'off';
 
   await boot(page);
+  zoomMode = await applyZoom(page);
+  if(!(await assertZoomApplied(page))){
+    pageErrors.push(`字号档 ${ZOOM}% 没有真正生效（mode=${zoomMode}），这一档的命中结果不可信`);
+  }
 
   // v0.9.235：先把全部应用解锁再扫。
   // 旧实现在新档（day1）直接 openApp 遍历，而 APP_UNLOCK_RULES 里 map/profile/contacts/shop/tarot/mood/… 二十多个
@@ -170,6 +230,7 @@ async function scanViewport(browser, vp) {
   const scannedScreens = new Set();
   for (const app of apps) {
     await page.evaluate((id) => { window.openApp(id); }, app);
+    await applyZoom(page);   // 内联翻倍模式：切屏后新渲染的 DOM 需要重新放大
     // 等控件数量稳定两拍：有的卡片要等一次异步渲染才长出按钮
     await page.waitForFunction(() => {
       const n = document.querySelectorAll('button:not([disabled]), [data-action]:not([disabled]), [data-back]').length;
@@ -200,6 +261,7 @@ async function scanViewport(browser, vp) {
     if (first) viewPhoto(first.dataset.photo);
   });
   await page.waitForTimeout(300);
+  await applyZoom(page);
   {
     const r = await probe(page, 'photoView');
     counts.set('photoView', r.count);
@@ -226,6 +288,7 @@ async function scanViewport(browser, vp) {
     if (id && typeof openGiftSendModal === 'function') openGiftSendModal(id);
   });
   await page.waitForTimeout(300);
+  await applyZoom(page);
   {
     const r = await probe(page, 'modal:gift-send', '#gift-send-modal');
     counts.set('modal:gift-send', r.count);
@@ -237,6 +300,7 @@ async function scanViewport(browser, vp) {
     showNarratorChoice({ prompt: '命中巡检用决策弹窗', options: [{ text: '选项一' }, { text: '选项二' }, { text: '选项三' }] });
   });
   await page.waitForTimeout(300);
+  await applyZoom(page);
   {
     const r = await probe(page, 'modal:narrator', '#narrator-choice-modal');
     counts.set('modal:narrator', r.count);
@@ -272,6 +336,7 @@ async function scanViewport(browser, vp) {
     if (btn) btn.click();
   });
   await page.waitForTimeout(350);
+  await applyZoom(page);
   {
     const r = await probe(page, 'vm-sheet', '#vm-overlay');
     counts.set('vm-sheet', r.count);
@@ -345,7 +410,7 @@ async function scanViewport(browser, vp) {
   }
 
   await page.close();
-  return { apps: apps.length, candidates, counts, pageErrors };
+  return { apps: apps.length, candidates, counts, pageErrors, zoomMode };
 }
 
 async function main() {
@@ -389,7 +454,7 @@ async function main() {
   let failed = false;
   for (const vp of VIEWPORTS) {
     const label = vpLabel(vp);
-    const { apps, candidates, counts, pageErrors } = await scanViewport(browser, vp);
+    const { apps, candidates, counts, pageErrors, zoomMode } = await scanViewport(browser, vp);
 
     const minExpect = { ...MIN_EXPECT };
     // 展开按钮只在 CSS 断点 ≤360px 才 display:inline-block（宽屏 .card-toggle{display:none}）
@@ -400,7 +465,7 @@ async function main() {
       .map(([k, min]) => `${k}(扫到 ${counts.get(k) || 0} < 期望 ${min})`);
     const unregistered = candidates.filter((c) => !allowed(c));
 
-    log(`HIT SCAN | ${LANG} | ${label} | apps ${apps} | candidates ${candidates.length} | 未登记 ${unregistered.length} | pageErrors ${pageErrors.length}`);
+    log(`HIT SCAN | ${LANG} | ${label} | apps ${apps} | candidates ${candidates.length} | 未登记 ${unregistered.length} | pageErrors ${pageErrors.length}${ZOOM > 100 ? ` | 放大方式 ${zoomMode}` : ''}`);
     log(`  浮层覆盖：${[...counts.entries()].map(([k, v]) => `${k}=${v}`).join(' / ')}`);
     for (const c of candidates) log(`  · [${label}] ${c.scope} | ${c.label} ← 被 ${c.covering}（${c.coveringText}）挡住${allowed(c) ? ' (已登记)' : ''}`);
     for (const e of pageErrors.slice(0, 5)) log(`  pageError(${label}): ${e.slice(0, 160)}`);
