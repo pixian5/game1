@@ -30,7 +30,11 @@
 [hidden]{display:none !important;}
 html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink);font-family:var(--sans);user-select:none;}
 #phone-frame{
-  width:100vw;height:100vh;display:flex;align-items:center;justify-content:center;
+  /* v0.9.260：iOS Safari 的 100vh 是「大视口」——把折叠起来的地址栏也算进高度，
+     首屏渲染时 #phone 比可见区域高出一截，底部 dock 直接被地址栏/工具栏盖住，玩家点不到图标。
+     100dvh（动态视口）随工具栏实时伸缩，与 html,body{height:100%} 的口径一致；
+     仍保留 100vh 作旧内核回退（不认 dvh 的浏览器忽略后一行）。 */
+  width:100vw;height:100vh;height:100dvh;display:flex;align-items:center;justify-content:center;
   background:radial-gradient(ellipse at center,#1a0a2e 0%,#000 70%);
   perspective:1200px;
   position:relative;
@@ -44,7 +48,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 }
 #phone-frame > #phone{ position:relative; z-index:1; }
 #phone{
-  width:min(420px,100vw);height:min(900px,100vh);
+  width:min(420px,100vw);height:min(900px,100vh);height:min(900px,100dvh);
   background:#000;border-radius:42px;overflow:hidden;position:relative;
   box-shadow:0 30px 80px rgba(0,0,0,0.8), 0 0 0 10px #1a1a1a, 0 0 0 12px #2a2a2a;
   border:1px solid rgba(255,255,255,0.05);

@@ -83,6 +83,26 @@ if(!/touch-callout\s*:\s*none/.test(cssText)){
 }else{
   ok('style.css 已禁用长按菜单（-webkit-touch-callout:none）');
 }
+// 视口高度必须用动态单位：iOS Safari 的 100vh 是「大视口」（含折叠的地址栏），
+// 整屏布局用 100vh 会让底部 dock 被地址栏/工具栏盖住；100dvh 才会跟着工具栏伸缩。
+// v0.9.260 起 #phone-frame / #phone 都写成「100vh 回退 + 100dvh 覆盖」，这里只校验 dvh 没被删回去。
+if(!/100dvh/.test(cssText)){
+  failures.push('✗ style.css 缺 100dvh（iOS Safari 的 100vh 是大视口，底部 dock 会被地址栏盖住）');
+}else{
+  // 只校验两条装机的整屏高度声明：每处都必须是「100vh 回退 + 100dvh 覆盖」成对出现。
+  // 用具体声明匹配而不是数 100vh/100dvh 出现次数——注释里也会写这两个词，计数必被污染。
+  const pairs = [
+    ['#phone-frame', 'height:100vh;height:100dvh'],
+    ['#phone',       'height:min(900px,100vh);height:min(900px,100dvh)'],
+  ];
+  const missingPair = pairs.filter(([, decl]) => !cssText.includes(decl));
+  if(missingPair.length){
+    failures.push('✗ style.css 的整屏高度缺 dvh 覆盖: ' + missingPair.map(x => x[0]).join(', ')
+      + '（iOS 大视口会让底部 dock 落在地址栏下面）');
+  }else{
+    ok('style.css 整屏高度 dvh 覆盖到位（#phone-frame / #phone，100vh 仅作旧内核回退）');
+  }
+}
 
 // ---------- 3.5) story/ 脚本顺序必须等于目录字典序（2026-11-30 加，起因：01_events.js 拆成 8 份） ----------
 // 浏览器按 index.html 的 <script> 顺序执行（词法全局逐文件扩展）；
