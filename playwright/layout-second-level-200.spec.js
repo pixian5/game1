@@ -1,4 +1,6 @@
 const { test, expect } = require('@playwright/test');
+// v0.9.246：可达性判定/最上层探测/遮挡过滤统一走公共探针
+const { installLayoutProbe } = require('./helpers/layout-probe');
 
 /* ===== 小屏 + 200% 字号：二级界面与浮层的布局体检（v0.9.240）=====
  * 已有 layout-apps-200.spec.js 只覆盖「应用首层」。本轮用临时探针扫了 31 个二级界面/浮层状态
@@ -142,65 +144,12 @@ const scan = (page) => page.evaluate(() => {
 const scanVertical = (page) => page.evaluate(() => {
   const out = [];
   const vh = window.innerHeight;
-  const labelOf = el => (el.id ? '#' + el.id : el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''));
-  // v0.9.244：不只看「有没有可滚祖先」，而是真的把元素滚进视口再量一次。
-  // 只拨动用户真能滚的祖先（overflow auto/scroll 且内容超出）；overflow:hidden 容器程序滚动也能动，
-  // 所以不能用 scrollIntoView，否则「玩家滚不到」的阻塞缺陷会被判成可达；滚不动即「看得见摸不着」。
-  const reachable = el => {
-      const chain = [];
-      for(let p = el.parentElement; p && p !== document.body; p = p.parentElement) chain.push(p);
-      const saved = chain.map(p => p.scrollTop);
-      const sy = window.scrollY;
-      // 只拨动「用户真能滚」的祖先：overflow auto/scroll 且内容确实超出。
-      // 关键：不能用 scrollIntoView——它连 overflow:hidden 的容器也能程序滚动，
-      // 会把「玩家根本滚不到」的阻塞缺陷判成可达（v0.9.244 自检两次踩这个坑）。
-      for(const p of chain){
-        const cs = getComputedStyle(p);
-        if(!/(auto|scroll)/.test(cs.overflowY)) continue;
-        if(p.scrollHeight <= p.clientHeight + 2) continue;
-        const pr = p.getBoundingClientRect();
-        const er = el.getBoundingClientRect();
-        const delta = er.top < pr.top ? er.top - pr.top : (er.bottom > pr.bottom ? er.bottom - pr.bottom : 0);
-        if(delta) p.scrollTop += delta;
-      }
-      const htmlCanScroll = document.documentElement.scrollHeight > window.innerHeight + 2;
-      if(htmlCanScroll && window.getComputedStyle(document.documentElement).overflowY !== 'hidden'){
-        const er = el.getBoundingClientRect();
-        if(er.top < 0 || er.bottom > vh) window.scrollBy(0, er.top < 0 ? er.top : er.bottom - vh);
-      }
-      const r = el.getBoundingClientRect();
-      let ok = r.bottom > 1 && r.top < vh - 1;
-      if(ok){
-        let cTop = 0, cBottom = vh, cLeft = 0, cRight = window.innerWidth;
-        for(const p of chain){
-          const cs = getComputedStyle(p);
-          if(!/(hidden|auto|scroll|clip)/.test(cs.overflowY + cs.overflowX)) continue;
-          const pr = p.getBoundingClientRect();
-          cTop = Math.max(cTop, pr.top); cBottom = Math.min(cBottom, pr.bottom);
-          cLeft = Math.max(cLeft, pr.left); cRight = Math.min(cRight, pr.right);
-        }
-        const visH = Math.min(r.bottom, cBottom) - Math.max(r.top, cTop);
-        const visW = Math.min(r.right, cRight) - Math.max(r.left, cLeft);
-        ok = visH >= Math.min(8, r.height * 0.5) && visW >= Math.min(8, r.width * 0.5);
-      }
-      chain.forEach((p, i) => { p.scrollTop = saved[i]; });
-      window.scrollTo(0, sy);
-      return ok;
-    };
+  const labelOf = window.__layoutProbe.labelOf;
+  // v0.9.246：判定与「最上层/遮挡」全部来自公共探针（见 playwright/helpers/layout-probe.js）
+  const reachable = window.__layoutProbe.reachable;
+  const layer = window.__layoutProbe.frontLayer();
+  const occluded = window.__layoutProbe.occluded;
   const sel = '#phone-frame button, #phone-frame [data-app], #phone-frame [data-route], #phone-frame .opt, #phone-frame .dream-opt, #phone-frame input, #phone-frame a[href]';
-  // 只量最上层：决策弹窗是内联 z-index:160 的绝对定位块（不是 .overlay-screen），
-  // 老写法找不到它，就会把背后主屏的图标也算进来——它们在视口外、又被弹窗盖住，纯属误报。
-  const topOverlay = [...document.querySelectorAll('.overlay-screen.open')].pop();
-  const blocking = [...document.querySelectorAll('#phone-frame > *, #phone-frame *')].filter(el => {
-    if(el === topOverlay) return true;
-    const cs = getComputedStyle(el);
-    const z = parseInt(cs.zIndex, 10);
-    if(!(z >= 100)) return false;
-    if(cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
-    const r = el.getBoundingClientRect();
-    return r.width > window.innerWidth * 0.6 && r.height > vh * 0.4;
-  }).sort((a, b) => (parseInt(getComputedStyle(a).zIndex, 10) || 0) - (parseInt(getComputedStyle(b).zIndex, 10) || 0));
-  const layer = blocking.length ? blocking[blocking.length - 1] : topOverlay;
   for(const el of document.querySelectorAll(sel)){
     if(layer ? !layer.contains(el) : (el.closest('.screen') && !el.closest('.screen').classList.contains('active'))) continue;
     const st = getComputedStyle(el);
@@ -211,19 +160,8 @@ const scanVertical = (page) => page.evaluate(() => {
     const inView = r.bottom > 1 && r.top < vh - 1;
     if(inView) continue;
     if(reachable(el)) continue;
-    // 被别的层盖住的别报：送礼弹窗是半屏浮层（盖不满视口），背后的主屏图标会被算成「屏外控件」。
-    // 用「中心点命中的元素是否属于另一个界面根」来判遮挡——吸顶栏同屏同根，不算遮挡。
-    const rootOf = n => (n.closest && (n.closest('.screen, .overlay-screen, .vm-overlay, #home-screen, [id$="-screen"]') || document.getElementById('phone')));
-    {
-      const rr = el.getBoundingClientRect();
-      const cx = Math.min(Math.max(rr.left + rr.width / 2, 0), window.innerWidth - 1);
-      const cy = Math.min(Math.max(rr.top + rr.height / 2, 0), vh - 1);
-      const hit = document.elementFromPoint(cx, cy);
-      if(hit && hit !== el && !el.contains(hit)){
-        const a = rootOf(el), b = rootOf(hit);
-        if(a && b && a !== b) continue;
-      }
-    }
+    // 被别的层盖住的别报：送礼弹窗是半屏浮层（盖不满视口），背后的主屏图标会被算成「屏外控件」
+    if(occluded(el)) continue;
     out.push(`${labelOf(el)} 在视口外且没有可滚容器 top=${r.top.toFixed(0)} bottom=${r.bottom.toFixed(0)} vh=${vh}`);
   }
   return [...new Set(out)];
@@ -392,14 +330,29 @@ async function scanAll(page, lang){
 
 test('320×568 + 200% 字号：二级界面与浮层无溢出（英文，v0.9.240）', async ({ page }) => {
   test.setTimeout(240000);   // 29 个场景、每个都要等一次进场动画，机器负载高时按 120 秒会撞超时
+  await installLayoutProbe(page);
   const { issues, zoomMode } = await scanAll(page, 'en-US');
   expect(issues, `二级界面布局问题（en-US，${zoomMode}）：\n${issues.join('\n')}`).toEqual([]);
 });
 
 // v0.9.241：中文再跑一遍。中文字更短，但按钮内换行行为不同（中文可逐字断行），且 i18n 切换后
 // 有显式重排的文案（如语音信箱「共 N 条 · 未听 M」）只有中文分支会走到。
+// v0.9.246：360×640（常见安卓宽度）再跑一轮中文。决策弹窗这类「刚好塞满」的层最容易在 +40px 宽度时换行错位。
+// viewport 只能在 describe 层用 test.use 定（Firefox 不支持 isMobile，运行时 setViewportSize 会挂住）。
+test.describe('360×640 常见安卓宽度', () => {
+  test.use({ viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
+
+  test('360×640 + 200% 字号：二级界面与浮层无溢出（中文）', async ({ page }) => {
+    test.setTimeout(300000);
+    await installLayoutProbe(page);
+    const { issues, zoomMode } = await scanAll(page, 'zh-CN');
+    expect(issues, `二级界面布局问题（360 宽，zh-CN，${zoomMode}）：\n${issues.join('\n')}`).toEqual([]);
+  });
+});
+
 test('320×568 + 200% 字号：二级界面与浮层无溢出（中文，v0.9.241）', async ({ page }) => {
   test.setTimeout(240000);
+  await installLayoutProbe(page);
   const { issues, zoomMode } = await scanAll(page, 'zh-CN');
   expect(issues, `二级界面布局问题（zh-CN，${zoomMode}）：\n${issues.join('\n')}`).toEqual([]);
 });

@@ -1,4 +1,6 @@
 const { test, expect } = require('@playwright/test');
+// v0.9.246：可达性判定/最上层探测/遮挡过滤统一走公共探针，不再在两份 spec 里各抄一份
+const { installLayoutProbe } = require('./helpers/layout-probe');
 
 /* ===== 小屏 + 200% 字号：全部应用首层的布局体检（v0.9.160）=====
  * 起因：英文 + 320×568 + 200% 字号下，消息页右上角的「Mark all read」被挤出屏幕右侧 17.9px，
@@ -152,49 +154,9 @@ async function scanLayout(page, lang){
        * 可见交互控件完全落在视口上下之外、且没有任何「overflowY 可滚且确实溢出」的祖先 → 玩家点不到。
        */
       const vh = window.innerHeight;
-      // v0.9.244：不只看「有没有可滚祖先」，而是真的把元素滚进视口再量一次（scrollIntoView 会自动
-      // 选方向和最近的祖先）。滚不动（overflow:hidden / 无可滚容器）就仍然是「看得见摸不着」。
-      const reachable = el => {
-          const chain = [];
-          for(let p = el.parentElement; p && p !== document.body; p = p.parentElement) chain.push(p);
-          const saved = chain.map(p => p.scrollTop);
-          const sy = window.scrollY;
-          // 只拨动「用户真能滚」的祖先：overflow auto/scroll 且内容确实超出。
-          // 关键：不能用 scrollIntoView——它连 overflow:hidden 的容器也能程序滚动，
-          // 会把「玩家根本滚不到」的阻塞缺陷判成可达（v0.9.244 自检两次踩这个坑）。
-          for(const p of chain){
-            const cs = getComputedStyle(p);
-            if(!/(auto|scroll)/.test(cs.overflowY)) continue;
-            if(p.scrollHeight <= p.clientHeight + 2) continue;
-            const pr = p.getBoundingClientRect();
-            const er = el.getBoundingClientRect();
-            const delta = er.top < pr.top ? er.top - pr.top : (er.bottom > pr.bottom ? er.bottom - pr.bottom : 0);
-            if(delta) p.scrollTop += delta;
-          }
-          const htmlCanScroll = document.documentElement.scrollHeight > window.innerHeight + 2;
-          if(htmlCanScroll && window.getComputedStyle(document.documentElement).overflowY !== 'hidden'){
-            const er = el.getBoundingClientRect();
-            if(er.top < 0 || er.bottom > vh) window.scrollBy(0, er.top < 0 ? er.top : er.bottom - vh);
-          }
-          const r = el.getBoundingClientRect();
-          let ok = r.bottom > 1 && r.top < vh - 1;
-          if(ok){
-            let cTop = 0, cBottom = vh, cLeft = 0, cRight = window.innerWidth;
-            for(const p of chain){
-              const cs = getComputedStyle(p);
-              if(!/(hidden|auto|scroll|clip)/.test(cs.overflowY + cs.overflowX)) continue;
-              const pr = p.getBoundingClientRect();
-              cTop = Math.max(cTop, pr.top); cBottom = Math.min(cBottom, pr.bottom);
-              cLeft = Math.max(cLeft, pr.left); cRight = Math.min(cRight, pr.right);
-            }
-            const visH = Math.min(r.bottom, cBottom) - Math.max(r.top, cTop);
-            const visW = Math.min(r.right, cRight) - Math.max(r.left, cLeft);
-            ok = visH >= Math.min(8, r.height * 0.5) && visW >= Math.min(8, r.width * 0.5);
-          }
-          chain.forEach((p, i) => { p.scrollTop = saved[i]; });
-          window.scrollTo(0, sy);
-          return ok;
-        };
+      // v0.9.246：判定实现收敛到 playwright/helpers/layout-probe.js（v0.9.244 两份 spec 各抄一份，
+      // 改口径时漏改自检那份导致假绿，这里统一取 window.__layoutProbe.reachable）。
+      const reachable = window.__layoutProbe.reachable;
       const interSel = '#phone-frame button, #phone-frame [data-app], #phone-frame [data-route], #phone-frame .opt, #phone-frame .dream-opt, #phone-frame input, #phone-frame a[href]';
       for(const el of document.querySelectorAll(interSel)){
         const st = getComputedStyle(el);
@@ -220,11 +182,31 @@ for(const lang of ['en-US', 'zh-CN']){
     // 机器负载高（三内核并发 / 其它浏览器进程）时实测会撞 30 秒默认超时，
     // 报出来的是 `settleScreen` 超时而不是布局问题——纯假红。放宽到 120 秒。
     test.setTimeout(120000);
+    await installLayoutProbe(page);
     const { issues, zoomMode } = await scanLayout(page, lang);
     expect(zoomMode === 'text-size-adjust' || zoomMode === 'inline-font-doubling').toBe(true);
     expect(issues, `${lang}（${zoomMode}）布局问题：\n${issues.join('\n')}`).toEqual([]);
   });
 }
+/* ===== 360×640 + 200% 字号：常见安卓宽度（v0.9.246）=====
+ * 320 是「最窄的 iPhone SE 一代」，360 才是安卓主力宽度（dp）。两者不是等比缩放：
+ * 360 宽能多放两个字，反而更容易把「本来就刚好塞满」的按钮挤到换行、把底栏顶出屏幕。
+ * 只跑中文一轮，控制耗时（英文长词问题 320 已覆盖）。
+ */
+test.describe('360×640 常见安卓宽度', () => {
+  // 必须在 describe 里改 viewport（上下文创建时就定），不能在用例里 setViewportSize：
+  // Firefox 不支持 isMobile 仿真，运行时改视口会直接挂住直到超时（报成 setViewportSize 假红）。
+  test.use({ viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
+
+  test('zh-CN + 360×640 + 200% 字号：全部应用首层无溢出', async ({ page }) => {
+    test.setTimeout(240000);
+    await installLayoutProbe(page);
+    const { issues, zoomMode } = await scanLayout(page, 'zh-CN');
+    expect(zoomMode === 'text-size-adjust' || zoomMode === 'inline-font-doubling').toBe(true);
+    expect(issues, `zh-CN（${zoomMode}）360 宽布局问题：\n${issues.join('\n')}`).toEqual([]);
+  });
+});
+
 /* ===== 自检：纵向判定必须真的抓得住「屏外且滚不到」的控件（v0.9.244）=====
  * 纵向判定很容易写成空转（比如只判「有没有可滚祖先」就放过，或者量的是被浮层盖住的屏），
  * 全绿但什么都没测。这条用例自己往屏里塞两个按钮：一个在不可滚的容器里越界（必须报红），
@@ -232,6 +214,7 @@ for(const lang of ['en-US', 'zh-CN']){
  */
 test('纵向可达判定自检：不可滚容器里的屏外控件会被抓到，可滚列表里的不会误报', async ({ page }) => {
   test.setTimeout(60000);
+  await installLayoutProbe(page);
   await page.goto('/?debug=1');
   await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
   await page.evaluate(() => { try { localStorage.clear(); } catch (_) {} });
@@ -269,48 +252,8 @@ test('纵向可达判定自检：不可滚容器里的屏外控件会被抓到�
     list.appendChild(inListBtn);
     host.appendChild(list);
 
-    // 与 scanLayout 里同一份判定（测试内自检必须和被测规则一模一样，否则自检没意义）
-    const reachable = el => {
-          const chain = [];
-          for(let p = el.parentElement; p && p !== document.body; p = p.parentElement) chain.push(p);
-          const saved = chain.map(p => p.scrollTop);
-          const sy = window.scrollY;
-          // 只拨动「用户真能滚」的祖先：overflow auto/scroll 且内容确实超出。
-          // 关键：不能用 scrollIntoView——它连 overflow:hidden 的容器也能程序滚动，
-          // 会把「玩家根本滚不到」的阻塞缺陷判成可达（v0.9.244 自检两次踩这个坑）。
-          for(const p of chain){
-            const cs = getComputedStyle(p);
-            if(!/(auto|scroll)/.test(cs.overflowY)) continue;
-            if(p.scrollHeight <= p.clientHeight + 2) continue;
-            const pr = p.getBoundingClientRect();
-            const er = el.getBoundingClientRect();
-            const delta = er.top < pr.top ? er.top - pr.top : (er.bottom > pr.bottom ? er.bottom - pr.bottom : 0);
-            if(delta) p.scrollTop += delta;
-          }
-          const htmlCanScroll = document.documentElement.scrollHeight > window.innerHeight + 2;
-          if(htmlCanScroll && window.getComputedStyle(document.documentElement).overflowY !== 'hidden'){
-            const er = el.getBoundingClientRect();
-            if(er.top < 0 || er.bottom > vh) window.scrollBy(0, er.top < 0 ? er.top : er.bottom - vh);
-          }
-          const r = el.getBoundingClientRect();
-          let ok = r.bottom > 1 && r.top < vh - 1;
-          if(ok){
-            let cTop = 0, cBottom = vh, cLeft = 0, cRight = window.innerWidth;
-            for(const p of chain){
-              const cs = getComputedStyle(p);
-              if(!/(hidden|auto|scroll|clip)/.test(cs.overflowY + cs.overflowX)) continue;
-              const pr = p.getBoundingClientRect();
-              cTop = Math.max(cTop, pr.top); cBottom = Math.min(cBottom, pr.bottom);
-              cLeft = Math.max(cLeft, pr.left); cRight = Math.min(cRight, pr.right);
-            }
-            const visH = Math.min(r.bottom, cBottom) - Math.max(r.top, cTop);
-            const visW = Math.min(r.right, cRight) - Math.max(r.left, cLeft);
-            ok = visH >= Math.min(8, r.height * 0.5) && visW >= Math.min(8, r.width * 0.5);
-          }
-          chain.forEach((p, i) => { p.scrollTop = saved[i]; });
-          window.scrollTo(0, sy);
-          return ok;
-        };
+    // 与 scanLayout 用的是同一份实现（公共探针），自检才有意义
+    const reachable = window.__layoutProbe.reachable;
     const flagged = el => {
       const r = el.getBoundingClientRect();
       if(r.bottom > 1 && r.top < vh - 1) return false;
