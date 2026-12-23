@@ -154,6 +154,9 @@ if(MODE !== 'hook'){
   // v0.9.258：此前全项目没有任何 popstate 处理，手机返回手势会直接退出游戏。
   // 这一档验三层：App 屏返回回首页、浮层返回只关浮层、首页返回不拦截（不能做成返回陷阱）。
   npm('返回键守护（App 返回回首页 / 浮层返回只关浮层 / 首页允许退出）', 'test:back-guard');
+  // v0.9.258 测试轮：用户要求「choice.timeout 不接邀约」。锁死契约：邀约 choice 不带 timeout，
+  // 超时由引擎判 missed（好感 -3 + missEvent），绝不可能变成 accepted。
+  npm('邀约超时结算（必须是错过而非接受）', 'test:invitation-timeout');
   // v0.9.55：三条产品性能硬门。任一红都让总闸失败；只跑 dist 产物，不用源码测试服务器。
   npm('性能门：首屏 core ≤500KB/请求数硬门 + 冷启读档 P95 ≤800ms', 'perf:gate:cold');
   npm('性能门：320 图鉴+统计滚动合计 ≤900px', 'perf:gate:layout');
