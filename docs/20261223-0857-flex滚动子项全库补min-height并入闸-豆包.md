@@ -56,9 +56,11 @@ EXIT=1
 | 新巡检 | `FLEX SCROLL MIN-HEIGHT \\| PASS \\| 规则 1038 条`；负例退出码 1 |
 | 布局用例（补丁后） | `check:layout:apps` **9 passed**（1.6 分钟）、`check:layout:screens` **15 passed**（2.4 分钟），chromium |
 | 总闸 `npm run gate` | **15/15**（离线检查集 148.9 秒；`check:ui` 已含新巡检） |
-| 三内核全量 | 见下（回填） |
-| 账号/云存档 | 见下（回填） |
-| 发布 | 见下（回填） |
+| 三内核全量 | **479 passed / 0 failed / 21 skipped / 49.0 分钟**（chromium / firefox / webkit） |
+| 账号/云存档 | Instabox 预检 `remote-main 71bcb5d \| synced y`、**125 通过 / 0 失败**、云存档 1 passed |
+| 发布链 | **7/7**；`RELEASE GATE OK \| version 0.9.245 \| files 77 \| precheck 16/16 \| verify 77/77 \| diff 9/9`；预览冒烟 6/6 |
+| 线上 | `/VERSION` = `/health.json` = **0.9.245**（commit `71bcb5d`）；线上 `style.css` 含 43 处 `min-height`（含 `.conv-list{min-height:0;flex:1;overflow-y:auto;...}`） |
+| 回滚干跑（发布后） | `--target 0.9.244` 命中 `site-backup-before-v0.9.245-20261223095242.tgz`（0.9.244），`touches-online n` |
 
 ## 四、经验
 
