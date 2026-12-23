@@ -13,3 +13,17 @@
 - `html,body{user-select:none}` 只阻止「选文字」；`<img>` 长按弹「存储图像 / 拷贝」是另一套机制，
   要 `-webkit-touch-callout: none`（挂在 `*` 上最稳）。
 - 这条在桌面上完全看不出来（桌面右键菜单不受影响），只在 iOS 真机长按时出现。
+
+## 整屏高度别用 `100vh`：iOS 上它是「大视口」（0.9.260）
+- iOS Safari 的 `100vh` **包含已折叠的地址栏高度**；整屏布局（`html,body{overflow:hidden}`）用它，
+  底部一整条（本例是 dock 图标栏）会落到地址栏/工具栏下面，而玩家**滚不动**，等于入口消失。
+- 正确写法是两条并列：`height:100vh;height:100dvh;` —— 旧内核吃 vh，新内核被 dvh 覆盖。
+- `-webkit-fill-available` 只在老 Safari 有意义，在 Flex 容器里行为不统一，已被 dvh（Safari 15.4+）取代。
+- 桌面 Chromium/Firefox/WebKit 里 `100vh === 100dvh === innerHeight`，所以**这类缺陷桌面永远测不出来**；
+  本机能验的只有「dvh 写法没搞坏布局」（四档视口 frame=phone=innerHeight、纵向溢出 0），差异必须真机。
+
+## 写 CSS 断言时别按「关键词出现次数」判（0.9.260）
+- 我在 CSS 注释里写了 `100vh`/`100dvh` 两个词，若断言按出现次数统计（要求 dvh 数 ≥ vh 数），
+  注释会把计数撑成假绿。
+- 改成匹配**具体声明串**（`height:100vh;height:100dvh`、`height:min(900px,100vh);height:min(900px,100dvh)`），
+  再用「删掉 dvh 必须报红」证伪一次，才是真断言。
