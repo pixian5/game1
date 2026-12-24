@@ -165,6 +165,10 @@ if(MODE !== 'hook'){
   // 心情/策略选项点完后整块保持高亮。判据两头钉：check_ui 静态（hover 必须关在 @media (hover:hover) 内）
   // + 这条动态（桌面 hover 仍生效、hover:none 上下文收到 mousemove 也不该生效），约 17 秒。
   npm('鼠标悬停只在有鼠标的设备生效（触摸屏不粘 hover 态）', 'test:hover:gate');
+  // v0.9.265：iOS 10 起故意忽略 viewport 的 user-scalable=no，双击照样放大整页；
+  // 拦法只能是 touch-action:manipulation（外加 overscroll-behavior:none 关掉整页橡皮筋）。
+  // 同时回归一条：加了 touch-action 之后单指滚动不能死（首页列表仍要能滚到末项）。
+  npm('整页手势锁（双击不缩放 / 无橡皮筋 / 滚动未受影响）', 'test:touch-gesture');
   // v0.9.55：三条产品性能硬门。任一红都让总闸失败；只跑 dist 产物，不用源码测试服务器。
   npm('性能门：首屏 core ≤500KB/请求数硬门 + 冷启读档 P95 ≤800ms', 'perf:gate:cold');
   npm('性能门：320 图鉴+统计滚动合计 ≤900px', 'perf:gate:layout');

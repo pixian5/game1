@@ -1,7 +1,7 @@
 {
   "name": "neon-heart-game",
   "private": true,
-  "version": "0.9.264",
+  "version": "0.9.265",
   "scripts": {
     "backup:list": "node tools/pull_backup.mjs --list",
     "backup:pull": "node tools/pull_backup.mjs",
@@ -157,7 +157,8 @@
     "test:sw-update": "playwright test playwright/sw-update.spec.js --project=chromium",
     "validate:story": "node validate_story.js",
     "verify:offline": "npm run check:i18n-syntax && npm run check:version && npm run check:true-choices && npm run check:unwritten-flags && npm run validate:story && npm run check:ui && npm run test:regressions && npm run test:story && npm run test:route && npm run matrix:route && npm run probe:choice && npm run test:i18n && npm run check:i18n-choices && npm run check:i18n-literals && npm run test:oldsave && npm run test:save-import && npm run test:save-offline && npm run test:save-cloud-slot && npm run test:smoke-allow && npm run test:ci-deploy-summary && npm run test:ending-gallery && npm run test:stats && npm run test:ending-assertions && npm run test:stats-real-saves && npm run check:ending-paths && npm run test:monitor-lease && npm run test:instabox-keepalive && npm run release:auto-rollback:test && npm run release:retry:test && npm run release:rollback:test && npm run release:force:test && npm run release:backup:prune:test && npm run release:previous-rollback:test && npm run test:ci-auto-deploy && npm run test:neon-entry && npm run test:neon-entry-deploy && npm run check:precheck-order && npm run test:daily-catchup && npm run test:cutover-sim",
-    "test:hover:gate": "playwright test playwright/hover-touch.spec.js"
+    "test:hover:gate": "playwright test playwright/hover-touch.spec.js",
+    "test:touch-gesture": "playwright test playwright/touch-gesture.spec.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.52.0",

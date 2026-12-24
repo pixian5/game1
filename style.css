@@ -31,7 +31,13 @@
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;}
 [hidden]{display:none !important;}
-html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink);font-family:var(--sans);user-select:none;}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink);font-family:var(--sans);user-select:none;
+  /* v0.9.265：iOS 10 以后**故意忽略** index.html 里的 user-scalable=no / maximum-scale=1（无障碍理由），
+     那行 meta 在 iPhone 上拦不住双击放大——玩家在按钮上连点两下，整页放大 2 倍，之后 UI 全部错位。
+     touch-action:manipulation 允许单指平移与双指缩放，只禁 double-tap zoom，是唯一有效的拦法。
+     overscroll-behavior:none 关掉 iOS 的整页橡皮筋：否则在列表顶部继续下拉，整页被拉下去露出黑底。
+     （iOS 16+ 才认 overscroll-behavior，旧版忽略，无副作用。） */
+  touch-action:manipulation;overscroll-behavior:none;}
 #phone-frame{
   /* v0.9.260：iOS Safari 的 100vh 是「大视口」——把折叠起来的地址栏也算进高度，
      首屏渲染时 #phone 比可见区域高出一截，底部 dock 直接被地址栏/工具栏盖住，玩家点不到图标。

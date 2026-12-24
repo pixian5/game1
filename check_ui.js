@@ -140,6 +140,27 @@ if(!/100dvh/.test(cssText)){
   }
 })();
 
+// ---------- 3.57) 移动端整页手势：双击缩放与下拉橡皮筋（v0.9.265 加） ----------
+// iOS 10 以后**故意忽略** viewport 里的 user-scalable=no / maximum-scale=1（无障碍理由），
+// 所以 index.html 那行 meta 在 iPhone 上拦不住双击放大：玩家在按钮上连点两下，整页放大 2 倍、
+// 之后 UI 全部错位，得手动双指缩回去。唯一有效的拦法是 CSS `touch-action: manipulation`
+// （允许单指平移与双指缩放，只禁 double-tap zoom）。
+// 另：html,body 是 overflow:hidden，但 iOS 仍有整页橡皮筋——在列表顶部继续下拉，整页被拉下去露出黑底。
+// `overscroll-behavior:none` 关掉它（iOS 16+ 生效，旧版忽略，无副作用）。
+(function checkTouchGesture(){
+  // 先剥注释：这条断言的说明文字里就写着 touch-action:manipulation，按原文匹配会被自己的注释骗成假绿
+  const cssNoComment = cssText.replace(/\/\*[\s\S]*?\*\//g, '');
+  const bodyRule = (cssNoComment.match(/(?:^|\})\s*html,body\{[^}]*\}/) || [''])[0];
+  const missing = [];
+  if(!/touch-action\s*:\s*manipulation/.test(bodyRule)) missing.push('touch-action:manipulation（iOS 忽略 user-scalable=no，双击会放大整页）');
+  if(!/overscroll-behavior\s*:\s*none/.test(bodyRule)) missing.push('overscroll-behavior:none（列表顶部下拉会拉走整页露出黑底）');
+  if(missing.length){
+    failures.push('✗ style.css 的 html,body 缺整页手势声明: ' + missing.join('；'));
+  }else{
+    ok('style.css 整页手势已锁（touch-action:manipulation 禁双击缩放 + overscroll-behavior:none 禁橡皮筋）');
+  }
+})();
+
 // ---------- 3.5) story/ 脚本顺序必须等于目录字典序（2026-11-30 加，起因：01_events.js 拆成 8 份） ----------
 // 浏览器按 index.html 的 <script> 顺序执行（词法全局逐文件扩展）；
 // Node 测试侧 story/index.mjs 按 fs.readdirSync().sort() 的字典序用 vm 逐个加载。
