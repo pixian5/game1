@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<link rel="preload" as="script" href="bundle.e2604138.js?v=0.9.280" crossorigin fetchpriority="high">
+<link rel="preload" as="script" href="bundle.e9052935.js?v=0.9.281" crossorigin fetchpriority="high">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-3XS6/kTwiB/eNCmVA4J6vGCiK5L0E84PdVc/YN3cBvI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'">
-<title>霓虹心事 · 林夏的手机 · v0.9.280</title>
-<meta name="version" content="v0.9.280">
+<title>霓虹心事 · 林夏的手机 · v0.9.281</title>
+<meta name="version" content="v0.9.281">
 <script>
 (function(){
   'use strict';
@@ -321,6 +321,8 @@
         </div>
       </header>
       <div class="chat-body" id="chat-body" role="log" aria-live="polite" aria-label="消息记录"></div>
+      <!-- v0.9.281：「有新消息 ↓」胶囊——玩家上翻读旧消息期间到达的新消息，不打断阅读但要看得见 -->
+      <button type="button" class="chat-newmsg-pill" id="chat-newmsg-pill" hidden>↓ 新消息</button>
       <!-- v0.9.167：读屏播报区——新回复选项出现时播报提示语（放在吸底栏外层，栏 hidden 时也能播报） -->
       <div class="sr-only" id="chat-choice-sr" role="status" aria-live="polite"></div>
       <div class="chat-input-bar" id="chat-input-bar" hidden>
@@ -507,6 +509,8 @@
         </div>
       </header>
       <div class="chat-body" id="group-chat-body" role="log" aria-live="polite" aria-label="消息记录"></div>
+      <!-- v0.9.281：群聊同款「有新消息 ↓」胶囊 -->
+      <button type="button" class="chat-newmsg-pill" id="group-chat-newmsg-pill" hidden>↓ 新消息</button>
       <!-- v0.9.167：群聊读屏播报区（同单聊） -->
       <div class="sr-only" id="group-chat-choice-sr" role="status" aria-live="polite"></div>
       <div class="chat-input-bar" id="group-chat-input-bar" hidden>
@@ -872,6 +876,6 @@
   </div>
 </div>
 
-<script src="bundle.e2604138.js?v=0.9.280" crossorigin></script>
+<script src="bundle.e9052935.js?v=0.9.281" crossorigin></script>
 </body>
 </html>
