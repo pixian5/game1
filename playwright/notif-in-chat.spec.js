@@ -80,6 +80,47 @@ test('停在这个人的聊天里，收到他的消息不再弹同源横幅，�
   ).toHaveLength(0);
 });
 
+test('停在聊天里，系统类通知（新收集）仍然要提醒且点了能进图鉴', async ({ page }) => {
+  // 0.9.276 的去重判据是「有没有传 onClick」。这条钉住判据本身：
+  // 若有人把 `typeof onClick !== 'function'` 改成无脑静默（或给系统通知补错判据），
+  // 玩家在聊天里就再也收不到「新收集/礼物/节日」这些提示，而且没人会发现横幅为什么不来了。
+  await bootIntoChat(page, 'shenyan');
+
+  const unlocked = await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    e.state.day = 25;
+    e.state.affection = { shenyan: 60, luci: 60, jiangyu: 60, susu: 60 };
+    e.state.collected = ['notif-in-chat-a', 'notif-in-chat-b'];
+    e.emit('stateChange', e.state);
+    return [...window.__neonAppUnlock.compute(e.state)];
+  });
+  expect(unlocked, '前置不成立：collection 未解锁，点了会被拦成 toast').toContain('collection');
+
+  await page.evaluate(() => {
+    window.__neonTest.engine.emit('itemCollected', { item: { name: '霓城夜景明信片' }, itemId: 'notif-in-chat-1' });
+  });
+  await page.waitForFunction(
+    () => {
+      const stack = document.getElementById('notif-stack');
+      return stack && [...stack.querySelectorAll('.notif')].some((n) => n.innerText.includes('新收集'));
+    },
+    null,
+    { timeout: 8000 }
+  );
+
+  const clicked = await page.evaluate(async () => {
+    const stack = document.getElementById('notif-stack');
+    const target = [...stack.querySelectorAll('.notif')].find((n) => n.innerText.includes('新收集'));
+    if (!target) return { clicked: false };
+    target.click();
+    await new Promise((r) => setTimeout(r, 700));
+    return { clicked: true, screen: (document.querySelector('.screen.active') || {}).id || '' };
+  });
+
+  expect(clicked.clicked, '系统类通知在聊天屏内被静默了（去重判据写错）').toBe(true);
+  expect(clicked.screen, '点「新收集」应进图鉴').toBe('collection-app');
+});
+
 test('停在别人的聊天里，收到另一个人的消息仍然要提醒', async ({ page }) => {
   await bootIntoChat(page, 'shenyan');
 
