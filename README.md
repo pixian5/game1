@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.271**（源码与线上一致；`/health.json` = `version 0.9.271` / commit `dca8bf7` / bundle `8df53338`）。本轮改动见 [中英双语窄屏溢出判据入闸](docs/20261224-1445-中英双语窄屏溢出判据入闸-豆包.md)。
+- 当前版本：**v0.9.272**（源码与线上一致；`/health.json` = `version 0.9.271` / commit `dca8bf7` / bundle `8df53338`）。本轮改动见 [中英双语窄屏溢出判据入闸](docs/20261224-1445-中英双语窄屏溢出判据入闸-豆包.md)。
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2026-12-24 16:05 v0.9.272**：补上两个证据缺口。①**真 WebKit 全量回归第一次零失败**：游戏是手机 PWA、绝大多数玩家在 iOS（即 WebKit），但此前"iOS 判据全绿"一直只有 Chromium 支撑（0.9.168 修好 `browserName` 后 WebKit 只跑过定向）——本轮 `--project=webkit --grep-invert 账号与云存档` **182 用例 / 165 passed / 17 skipped / 0 failed / 19.8 分钟**，真 Firefox 151 同样 **165 passed / 0 failed / 18.7 分钟**（17 skipped 全是设计内跳过：CDP 用例只在 Chromium、账号链路另跑）。②**启动图「页面 ↔ 生成清单」交叉校验**：`check_ui.js` 3.58 原来只验页面侧（link/media/像素/单张体积），而 `tools/generate_startup_images.py` 的 `DEVICES` 与 `index.html` 的 link 靠人眼同步——iOS 只认 media **完全命中**那张，命不中就退回**纯白**，所以新机型（如 iPhone 16 的 402×874）只在清单里加了、忘了补 link，那台机器从主屏启动就白闪一下，而页面侧断言全绿、只有真机看得见。现在双向比对（清单有页面没引用 / media 三段与清单不符 / 页面引用了清单外的图，三种都红），**负例做过**：删掉 `iphone-se` 那条 link → `EXIT=1` 且报出具体机型，恢复后通过；顺手修掉"✗ 缺机型"旁边还打印"✓ 与生成清单一一对应"的自相矛盾输出。本版**不动产品运行代码**，玩家可见行为不变。详见 [三内核全量回归与启动图清单交叉校验](docs/20261224-1605-三内核全量回归与启动图清单交叉校验-豆包.md)。
 
 **2026-12-24 14:45 v0.9.271**：把上一轮"英文窄屏会不会把字撑破"这个**没有结论**的问题做成有护栏的结论。前两轮扫这条连吃两次假绿：①用 `offsetParent !== null` 判可见——而 `#phone` 在 `position:fixed` 里，子元素 `offsetParent` **恒为 null**，所有 App 屏幕都被判成不可见，"0 处缺陷"是假象；②就算改对可见性，只点 dock 的 `[data-app]` 也只覆盖 36 个入口里的一部分（另外 28 个要走二级入口）。这轮改成 `display/visibility` 判可见 + 照抄 `tools/touch-target-scan.mjs` 的 `window.openApp(id)`/`goHome()` 进入方式，实测**四档全绿：320 中文 / 320 英文 / 360 中文 / 360 英文，各 36 个 App 首层，溢出 0**——即可确认当前双语窄屏**没有**被撑破的缺陷。判据 `playwright/i18n-overflow.spec.js` 入闸（`test:i18n-overflow`，总闸 **31 → 32 步**），口径排除 `overflow:hidden`/`ellipsis`、跳过 <3 字符的图标类文本。**负例自检是这轮最关键的一步**：第一版负例用 `display:inline-block` 写，盒子会自己长到内容宽度、`scrollWidth===clientWidth`，根本抓不到（负例红）；改成 `display:block` 把宽度锁死在 80px 容器里才成立——空扫描永远绿，没有负例的溢出判据等于没判据。总闸 32 步全绿 0 红（途中 `public-sw` 偶发红一次，单跑 2 passed 复跑即过，非回归）；三内核绑定 6 passed；线上 0.9.271 / `dca8bf7` / bundle `8df53338`，发布链 7/7、`POSTCHECK pass`、`ROLLBACK not-needed`，备份 `site-backup-before-v0.9.271-20261224143540.tgz`；回滚干跑 `--target 0.9.270`（eta 53s）。本版**无产品代码改动**（只加判据与版本号），线上 bundle 尺寸与 0.9.270 相同。详见 [中英双语窄屏溢出判据入闸](docs/20261224-1445-中英双语窄屏溢出判据入闸-豆包.md)。
 

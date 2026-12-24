@@ -206,6 +206,48 @@ if(!/100dvh/.test(cssText)){
   if(oversized.length){
     failures.push(`✗ 单张启动图超 120KB：${oversized.join(', ')}`);
   }
+  // v0.9.272：页面这一侧校验完，还要和「生成脚本里的机型清单」对一遍。
+  // 只验页面是不够的：新机型（例如 iPhone 16 逻辑 402x874）如果只在 DEVICES 里加了、忘了往
+  // index.html 补 link，那台机器上仍旧白闪，而页面自身所有断言都是绿的——真机上才看得出来。
+  // 反向同理：页面加了 link 但清单里没有，说明图不是用生成脚本出的（渐变/尺寸口径不受控）。
+  (function crossCheckDeviceList(){
+    const pyPath = path.join(root, 'tools/generate_startup_images.py');
+    if(!fs.existsSync(pyPath)) return;
+    const py = fs.readFileSync(pyPath, 'utf8');
+    // 只认 DEVICES 里那种四元组：('xxx.png', 逻辑宽, 逻辑高, 像素比)
+    const listed = [...py.matchAll(/\(\s*'([^']+\.png)'\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/g)]
+      .map(m => ({ name: m[1], w: Number(m[2]), h: Number(m[3]), r: Number(m[4]) }));
+    if(!listed.length) return;
+    const pageMap = new Map();   // 文件名 -> 页面 media 里的三段
+    for(const t of tags){
+      const href = (t.match(/href=["']([^"']+)["']/) || [])[1];
+      if(!href) continue;
+      const mm = t.match(/device-width:\s*(\d+)px[\s\S]*device-height:\s*(\d+)px[\s\S]*device-pixel-ratio:\s*([\d.]+)/);
+      if(!mm) continue;
+      pageMap.set(href.split('/').pop(), { w: Number(mm[1]), h: Number(mm[2]), r: Number(mm[3]) });
+    }
+    const noLink = listed.filter(d => !pageMap.has(d.name)).map(d => d.name);
+    if(noLink.length){
+      failures.push(`✗ 启动图清单里有、index.html 没引用（这些机型仍会白闪）：${noLink.join(', ')}`);
+    }
+    const mismatch = [];
+    for(const d of listed){
+      const p = pageMap.get(d.name);
+      if(!p) continue;
+      if(p.w !== d.w || p.h !== d.h || Math.abs(p.r - d.r) > 1e-6){
+        mismatch.push(`${d.name} 页面 ${p.w}x${p.h}@${p.r} ≠ 清单 ${d.w}x${d.h}@${d.r}`);
+      }
+    }
+    if(mismatch.length){
+      failures.push(`✗ 启动图 media 与生成清单不一致（真机命不中就看白屏）：${mismatch.join('；')}`);
+    }
+    const orphan = [...pageMap.keys()].filter(n => !listed.some(d => d.name === n));
+    if(orphan.length){
+      failures.push(`✗ index.html 引用了清单外的启动图（不是生成脚本产出的）：${orphan.join(', ')}`);
+    }
+  })();
+  // 注意：这句只陈述「页面这一侧」的事实。清单一致性由上面的 ✗ 负责——
+  // 不能在这里宣城「一一对应」，否则漏了机型时会出现「✓ 一一对应 + ✗ 缺机型」的自相矛盾输出。
   ok(`iOS 主屏启动图 ${tags.length} 张齐备（三段 media 全对、文件存在、像素与 media 相符、单张最大 ${(startupTotal.max/1024).toFixed(0)}KB）`);
 })();
 
