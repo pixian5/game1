@@ -60,7 +60,12 @@ const AudioSys = (() => {
     if(ctx.state === 'suspended'){
       try {
         const p = ctx.resume();
-        if(p && typeof p.catch === 'function') p.catch(() => { audioBroken = true; });
+        // v0.9.269：`ctx.resume()` 的 Promise 被拒**不等于设备坏了**。
+        // iOS 切后台时 AudioContext 会被系统挂起，回到前台首次 resume 可能因为"没有用户手势"被拒；
+        // 0.9.244 把这一次拒绝记成永久损坏（audioBroken），结果一次偶发就让整个会话**永久静音**，
+        // 玩家切出去回个微信，回来游戏就再也没声音，只能刷新。这里改成静默忽略，下次播放再试。
+        // 真正结构性的失败（拿不到 AudioContext / 构造函数抛错 / 建总线抛错）仍然置位，避免每次播放都炸。
+        if(p && typeof p.catch === 'function') p.catch(() => {});
       } catch(_) {
         audioBroken = true;
         return null;
@@ -364,6 +369,20 @@ const AudioSys = (() => {
     if(!(bgmOn || currentTrack) || !unlocked) return;
     scheduleBar();
     startAmbience(ambience);
+  }
+
+  // v0.9.269：切后台回来给音频一次重试机会。
+  // iOS 会把挂起后的 AudioContext 一直留在 suspended，若之前在后台期间 resume 被拒过，
+  // 回到前台就再也不会尝试——表现是"游戏没声音了，但设置里开关都是开的"。
+  // 这里在页面重新可见时清掉损坏标记，并让正在播的 BGM 重新调度。
+  if(typeof document !== 'undefined' && document.addEventListener){
+    document.addEventListener('visibilitychange', () => {
+      if(document.visibilityState !== 'visible') return;
+      if(audioBroken) audioBroken = false;
+      if(bgmOn && unlocked){
+        try { startMusic(); } catch(_) {}
+      }
+    }, { passive: true });
   }
 
   // 首次手势解锁（浏览器自动播放策略）
