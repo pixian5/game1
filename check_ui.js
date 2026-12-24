@@ -467,6 +467,37 @@ else notes.push('✓ 资源预算通过（图片共 ' + (assetsTotal/1024/1024).
   notes.push(`✓ 剧情英译覆盖 ${done}/${total} 条（100%）`);
 })();
 
+// ---------- 英文译名一致性（v0.9.274 加） ----------
+// 同一角色在英文版里出现两种拼法，英文读者会当成两个人——女性向剧情里角色认错等于情节读崩。
+// 译名表（见 i18n/story-en-translations.js 文件头）：Lin Xia / Shen Yanzhi / Lu Ci / Jiang Yu / Su Su / Xiaxia / Nicheng / Wugang。
+// 0.9.273 之前实测混用：Shen Yan（漏 zhi）/ Susu / Luci 共 7 处，已统一；这条断言防再退化。
+(function checkEnglishNameConsistency(){
+  const dir = path.join(root, 'i18n');
+  const files = ['en-US.js'].concat(
+    fs.readdirSync(dir).filter(f => /^story-en-translations(-\d+)?\.js$/.test(f))
+  ).map(f => path.join(dir, f)).filter(p => fs.existsSync(p));
+  const VARIANTS = [
+    { re: /Shen Yan(?![zhi])/g, hint: '应为 Shen Yanzhi（漏了 zhi）' },
+    { re: /\bSusu\b/g, hint: '应为 Su Su' },
+    { re: /\bLuci\b(?! )/g, hint: '应为 Lu Ci' },
+    { re: /\bJiangyu\b/g, hint: '应为 Jiang Yu' },
+    { re: /\bLinxia\b/g, hint: '应为 Lin Xia' },
+  ];
+  const bad = [];
+  for(const p of files){
+    const txt = fs.readFileSync(p, 'utf8');
+    for(const v of VARIANTS){
+      const n = (txt.match(v.re) || []).length;
+      if(n) bad.push(`${path.basename(p)}: ${n} 处 ${v.re.source} → ${v.hint}`);
+    }
+  }
+  if(bad.length){
+    failures.push('✗ 英文译名混用（同一角色两种拼法，读者会当成两个人）：' + bad.join('；'));
+  } else {
+    notes.push('✓ 英文译名一致（Shen Yanzhi / Lu Ci / Su Su / Jiang Yu / Lin Xia 无变体）');
+  }
+})();
+
 for(const line of notes) console.log(line);
 if(failures.length){
   console.error('\n' + failures.join('\n'));

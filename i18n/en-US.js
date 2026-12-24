@@ -425,7 +425,7 @@
     '语音信箱备份': 'Voicemail Backup',
     '雾港首杯券': 'Wugang First-Drink Voucher',
     '开幕式工作证': 'Opening Pass',
-    '陆辞的胶卷': "Luci's Film Roll",
+    '陆辞的胶卷': "Lu Ci's Film Roll",
     '雨天限定明信片': 'Rainy-Day Postcard',
     '闺蜜暗号邮戳': 'Bestie Secret Stamp',
     '冬至饺子券': 'Winter Solstice Dumpling Voucher',
