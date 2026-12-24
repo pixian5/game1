@@ -1,7 +1,7 @@
 {
   "name": "neon-heart-game",
   "private": true,
-  "version": "0.9.282",
+  "version": "0.9.283",
   "scripts": {
     "backup:list": "node tools/pull_backup.mjs --list",
     "backup:pull": "node tools/pull_backup.mjs",
@@ -170,7 +170,8 @@
     "test:group-vote": "playwright test playwright/group-vote.spec.js --project=chromium",
     "test:chat-scroll-anchor": "playwright test playwright/chat-scroll-anchor.spec.js --project=chromium",
     "test:rollback-dry-guard": "node tools/test-rollback-dry-guard.mjs",
-    "test:engine-identity": "playwright test playwright/engine-identity.spec.js --project=chromium --project=firefox --project=webkit",
+    "test:cross-kernel": "playwright test playwright/kernel-identity.spec.js playwright/chat-newmsg-pill.spec.js playwright/chat-scroll-anchor.spec.js playwright/choice-queue.spec.js playwright/saves-load-entry.spec.js playwright/notif-in-chat.spec.js --project=firefox --project=webkit",
+    "test:kernel-identity": "playwright test playwright/kernel-identity.spec.js --project=chromium --project=firefox --project=webkit",
     "test:chat-newmsg-pill": "playwright test playwright/chat-newmsg-pill.spec.js --project=chromium"
   },
   "devDependencies": {

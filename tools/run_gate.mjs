@@ -200,10 +200,13 @@ if(MODE !== 'hook'){
   // 这一档钉住会话内「↓ N 条新消息」胶囊：计数=离开底部后到达的条数、点回底部、贴底不弹、群聊同款、
   // 320×568+200% 字号下 44×44 且在屏内不被选项栏盖住。
   npm('会话内「有新消息 ↓」胶囊（计数准确/点回底部/群聊同款/200% 不遮挡）', 'test:chat-newmsg-pill');
-  // v0.9.282：内核绑定实证。v0.9.168 之前 firefox/webkit 两个 project 漏写 browserName，配置看着正常、
-  // 实际三个 project 全跑 Chromium（另两个内核等于从没测过）。这一档只问「真跑起来的是谁」：
-  // 用 UA-CH（只有 Chromium 系有）区分三内核，并确认首屏不白屏、引擎挂上。
-  npm('三内核绑定实证（Chromium/Firefox/WebKit 各自真内核 + 首屏不白屏）', 'test:engine-identity');
+  // 内核绑定实证。v0.9.168 之前 firefox/webkit 漏写 browserName、三个 project 全跑 Chromium；
+  // v0.9.283 又把三份重复用例（kernel-identity / engines-binding / engine-identity，此前都没进总闸）合并成一份。
+  // 这一档只问「真跑起来的是谁」：browserType().name() + UA-CH + UA 正则三刀，再验首屏不白屏、引擎挂上。
+  npm('三内核绑定实证（Chromium/Firefox/WebKit 各自真内核 + 首屏不白屏）', 'test:kernel-identity');
+  // v0.9.283：跨内核回归（Firefox + WebKit 各跑一遍主链路：胶囊/滚动锚点/选项排队/读档/通知同源去重）。
+  // 背景：这些用例历史上只在 chromium 跑，「三浏览器全绿」其实只是单内核证据。
+  npm('跨内核回归（Firefox/WebKit：胶囊·滚动锚点·选项排队·读档·通知）', 'test:cross-kernel');
   // v0.9.282：回滚脚本「不加 --go 不许写线上」守卫。2026-12-25 真踩过：想 dry 检查，
   // 预览分支却不看 --go 直接推 gh-pages，把当时唯一可用的线上地址降级了。
   npm('回滚 dry 守卫（不带 --go 只打印计划，不许推线上）', 'test:rollback-dry-guard');

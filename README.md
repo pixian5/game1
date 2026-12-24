@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.282**（三内核绑定已实证 + 回滚演练；预览站一致 0.9.282；正式站宿主箱被 Instabox 锁定至 2026-12-26 01:18，整站 409，见 [发布受阻说明](docs/20261225-0235-发布0.9.281受阻与预览发布-豆包.md)）。本轮改动见 [三内核实证与回滚演练](docs/20261225-0256-三内核实证与回滚演练-豆包.md)。
+- 当前版本：**v0.9.283**（三内核绑定已实证 + 回滚演练；预览站一致 0.9.282；正式站宿主箱被 Instabox 锁定至 2026-12-26 01:18，整站 409，见 [发布受阻说明](docs/20261225-0235-发布0.9.281受阻与预览发布-豆包.md)）。本轮改动见 [跨内核回归与重复编排清理](docs/20261225-0433-跨内核回归与重复编排清理-豆包.md)。
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2026-12-25 04:33 v0.9.283**：这轮先纠了一个**自己上一轮造成的重复**——内核身份用例在仓库里其实有**三份**（`kernel-identity` v0.9.168、`engines-binding` v0.9.217、我上轮加的 `engine-identity` v0.9.282），而且**三份都没在 `package.json` 脚本里、也没进总闸**，日常没有任何命令会跑它们——这正是 v0.9.168「三个 project 全跑 Chromium」的假绿能潜伏多轮的根因。处置：合并成一份 `playwright/kernel-identity.spec.js`（断言取三者最强项：`browser.browserType().name() === project 名` + UA 正则 + **UA-CH 硬判别**（`navigator.userAgentData` 只有 Chromium 系有）+ 首屏不白屏/引擎挂载/localStorage 可用），删掉另两份，npm 脚本改名 `test:kernel-identity`，仍占总闸第 40 步，实测 **6 passed / 11.5s**。②把**五条玩家主链路**真正放到 Firefox + WebKit 上跑：新增 `npm run test:cross-kernel`（内核身份 / 会话内新消息胶囊 / 滚动锚点 / 选项排队 / 读档落脚 / 通知同源去重），实测 **30 passed / 3.3 分钟**、一次通过、**0 个内核特有缺陷**——即「在 Chromium 上绿的主链路，在另外两个内核上也是真的绿」。已入总闸**第 41 步**（原 dry 守卫顺延为第 42 步），总闸 41 → **42 步**，`npm run gate` **42/42 全绿**。正式站仍被 Instabox 冷却锁整站 409（解锁本地 2026-12-26 01:18），`test:db:instabox` / POSTCHECK / 正式站回滚 dry 仍等解锁。详见 [跨内核回归与重复编排清理](docs/20261225-0433-跨内核回归与重复编排清理-豆包.md)、[当前开发进度](docs/20261225-0433-当前开发进度-豆包.md)、[下一步待实现](docs/20261225-0433-下一步待实现-豆包.md)。
 
 **2026-12-25 02:56 v0.9.282**：这轮不做业务功能，做的是**验证基础设施**——因为「三个内核都在测」这件事以前只是配置上写着。①**三内核绑定实证**：新增 `playwright/engine-identity.spec.js`（2 支 × 3 project = 6 支）入总闸，用 **UA-CH**（`navigator.userAgentData` 只有 Chromium 系有）+ UA 正则三刀切清，实测 Chromium `HeadlessChrome/149.0.7827.55`、Firefox `rv:151.0 … Firefox/151.0`、WebKit `AppleWebKit/605.1.15 … Version/26.5 Safari/605.1.15`——**确实分别绑定，不是假绿**（v0.9.168 之前 firefox/webkit 漏写 `browserName`，三个 project 全跑 Chromium，另两个内核从没被测过）。②**关键回归上双内核**：`chat-newmsg-pill` 4 + `chat-scroll-anchor` 3 × firefox + webkit = **14 passed**；途中踩到 `TouchEvent is not defined` 让 Firefox 假红 6 支（Playwright 桌面 Firefox 无触屏），用例改成「有就发、没有只靠 wheel」，**没有为过测去改产品**。③**回滚演练**（靶子 = 预览站，目标 0.9.280）：通道通——复用 `release/0.9.280/site.tar.gz`、push 4.4s、`/VERSION` 与 `/index.html` 11.1s 内切到旧版、冷启读到旧版，全程 42s。④演练顺手揪出一个**危险默认**：`scripts/rollback-online.sh` 头注释写「默认 dry，只打印」，但**预览分支根本不看 `--go`，照样推 gh-pages**，于是「想安全检查一下」= 把当时**唯一可用地址**（正式站被 Instabox 锁着 409）降级成 0.9.280；已 3 分钟内推回 0.9.281 并核对。修法：预览分支同样要求 `--go`、透传时剔掉脚本自有参数、头注释与 `--help` 写清两种用法，并新增 `tools/test-rollback-dry-guard.mjs` 入总闸**第 41 步**（断言不带 `--go` 时**绝不出现** `ROLLBACK PUSH`/`ROLLBACK DEPLOY`）。⑤**仍被阻断**：Instabox 箱 `hqlak47` 被平台自动滥用检测锁定至本地 2026-12-26 01:18，整站 409 `machine_cooldown`，`test:db:instabox` / 正式站 POSTCHECK / 正式站回滚 dry 均未跑。总闸 39 → **41 步**。详见 [三内核实证与回滚演练](docs/20261225-0256-三内核实证与回滚演练-豆包.md)、[当前开发进度](docs/20261225-0256-当前开发进度-豆包.md)、[下一步待实现](docs/20261225-0256-下一步待实现-豆包.md)、[发布 0.9.281 受阻](docs/20261225-0235-发布0.9.281受阻与预览发布-豆包.md)。
 
