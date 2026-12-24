@@ -1042,6 +1042,9 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .shop-item-name{font-size:14px;font-weight:600;color:var(--ink);margin-bottom:3px;}
 .shop-item-desc{font-size:11px;color:var(--ink-mute);line-height:1.4;}
 .shop-item-price{font-size:13px;color:#fbbf24;font-weight:600;margin-bottom:6px;}
+/* v0.9.278：塔罗「好运」当日的折后价。折后数字用配色强调，原价划掉但保持 4.5:1 以上对比（#9aa0b5 on #1a1d2e ≈ 5.5:1）。 */
+.shop-price-luck{color:#fbbf24;}
+.shop-price-was{margin-left:6px;font-size:11px;font-weight:500;color:#9aa0b5;text-decoration:line-through;}
 /* v0.9.254：原 52x29，四角只中 1/5。购买是商店核心操作，直接加高到 44（列表可滚动，变长无妨）。
  * v0.9.255：border-radius:8px 仍会把 44×44 的四角裁掉（实测 4/5），补居中方形命中层补回四角。 */
 .shop-buy-btn{position:relative;padding:6px 14px;min-height:44px;min-width:44px;font-size:12px;border-radius:8px;background:var(--accent-strong);color:#fff;border:none;cursor:pointer;flex-shrink:0;}

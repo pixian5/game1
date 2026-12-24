@@ -14,13 +14,20 @@
     if(shopCurrentTab === 'store'){
       const items = Object.values(STORY.shop.items);
       content.innerHTML = items.map(item=>{
-        const canAfford = engine.state.coins >= item.price;
+        // v0.9.278：标价与 canAfford 都取 engine.giftPrice()（今日实际价，含塔罗「好运」折扣），
+        // 与 buyGift 的结算同源。修前这里用 item.price 原价：好运日金币落在原价与折后价之间时
+        // 按钮显示「金币不足」且 disabled，玩家明明买得起却买不了；能买时又出现「标价 350、实扣 245」。
+        const quote = engine.giftPrice(item.id) || { price: item.price, basePrice: item.price, discounted: false };
+        const canAfford = engine.state.coins >= quote.price;
+        const priceHtml = quote.discounted
+          ? `<span class="shop-price-luck" title="${escapeHtml(window.t('好运价'))}">💰 ${quote.price}</span> <s class="shop-price-was">${quote.basePrice}</s>`
+          : `💰 ${quote.price}`;
         return `<div class="shop-item">
           <div class="shop-item-icon">${item.icon}</div>
           <div class="shop-item-info">
             <div class="shop-item-name">${escapeHtml(window.t(item.name))} <span style="font-size:10px;color:var(--ink-mute)">·${window.t(item.cat)}</span></div>
             <div class="shop-item-desc">${escapeHtml(window.t(item.desc))}</div>
-            <div class="shop-item-price">💰 ${item.price}</div>
+            <div class="shop-item-price" data-price="${quote.price}">${priceHtml}</div>
           </div>
           <button class="shop-buy-btn" data-buy="${item.id}" ${canAfford?'':'disabled'}>${canAfford?'购买':'金币不足'}</button>
         </div>`;

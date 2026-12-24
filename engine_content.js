@@ -803,12 +803,26 @@ Object.assign(PhoneEngine.prototype, {
     return true;
   },
 
+  // v0.9.278：商品「今日实际价」的唯一出口——商店 UI 的可买判定、标价与结算必须同源。
+  // 修前 ui/12_shop_mood.js 用原价 item.price 判 canAfford 并直接显示原价，
+  // 而 buyGift 按塔罗「好运」折后价结算：好运日玩家金币落在两者之间时，
+  // 按钮显示「金币不足」且 disabled —— 明明买得起却买不了（功能损失），
+  // 能买时又出现「标价 350、实扣 245」的账目错位。
+  giftPrice(itemId){
+    const item = this.story.shop?.items?.[itemId];
+    if(!item) return null;
+    const luck = this._fortuneValue('luck');
+    const base = item.price;
+    const price = luck ? Math.max(1, Math.round(base * Math.max(0.1, 1 - luck * 0.1))) : base;
+    return { itemId, basePrice: base, price, discounted: price !== base, luck };
+  },
   buyGift(itemId){
     const item = this.story.shop.items[itemId];
     if(!item) return {ok:false, reason:'物品不存在'};
     // v0.2.0: 塔罗「好运」hint 落地——今日每件立减 hint 值×10%（下限 10% 折）
-    const luck = this._fortuneValue('luck');
-    const price = luck ? Math.max(1, Math.round(item.price * Math.max(0.1, 1 - luck * 0.1))) : item.price;
+    // v0.9.278：折扣计算收进 giftPrice()，UI 与结算共用一份，避免两边各算一遍走偏。
+    const quote = this.giftPrice(itemId);
+    const price = quote ? quote.price : item.price;
     if(this.state.coins < price) return {ok:false, reason:'金币不足'};
     this.state.coins -= price;
     this.state.inventory.push({id:itemId, ts:Date.now()});

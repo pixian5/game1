@@ -345,6 +345,7 @@
     // —— JS copy gap fill ——
     '暂无消息': 'No messages yet',
     '通话中': 'In Call',   // v0.7.8: call status labels
+    '好运价': 'Lucky price',
     '通话结束': 'Call Ended',
     // —— v0.8.7 双语长尾 ——
     '🔊 音效：开': '🔊 Sound: On',
