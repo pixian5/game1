@@ -207,13 +207,18 @@ Object.assign(PhoneEngine.prototype, {
   },
 
   addCallLog(from, type, duration){
-    this.state.callLog.unshift({
+    // v0.9.277：返回刚插入的那条记录，好让来电界面在通话结束时把真实时长回填进去。
+    // 修前接听瞬间就 `addCallLog(from,'incoming','03:24')` 写死 3 分 24 秒——玩家聊 8 秒和聊 5 分钟，
+    // 通话记录里显示的都是 03:24。
+    const rec = {
       from, type, duration,
       name: this.story.characters[from]?.name || '未知',
       time: this.getTime().time,
       day: this.state.day
-    });
+    };
+    this.state.callLog.unshift(rec);
     this.emit('stateChange', this.state);
+    return rec;
   },
 
   checkGroups(){

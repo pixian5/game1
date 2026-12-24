@@ -3,6 +3,65 @@
  */
 
   // ===== 来电 =====
+  /* v0.9.277：通话计时与真实时长
+   * 修前两处玩家可见的假数据：
+   *   1) 接听后 `#call-timer` 只是 `hidden=false`，从来没写过文本，也没有任何计时——
+   *      玩家看到「通话中」下面一块空白，不知道自己聊了多久；
+   *   2) `addCallLog(from,'incoming','03:24')` 写死 3 分 24 秒，聊 8 秒和聊 5 分钟记录都一样。
+   * 现在接听时按墙钟计时、每秒刷新 mm:ss，结束时把真实时长回填到通话记录那一条。
+   * 计时器走 setUiTimeout 并按秒续排（不引入 interval），读档/重置时随 uiTimers 一起清掉。
+   */
+  let callTimerHandle = null;
+  let callStartedAt = 0;
+
+  function formatCallElapsed(ms){
+    const total = Math.max(0, Math.floor(ms / 1000));
+    const mm = String(Math.floor(total / 60)).padStart(2, '0');
+    const ss = String(total % 60).padStart(2, '0');
+    return `${mm}:${ss}`;
+  }
+
+  function stopCallTimer(){
+    if(callTimerHandle){
+      window.clearTimeout(callTimerHandle);
+      if(typeof uiTimers !== 'undefined' && uiTimers && uiTimers.delete) uiTimers.delete(callTimerHandle);
+      callTimerHandle = null;
+    }
+  }
+
+  function tickCallTimer(){
+    callTimerHandle = null;
+    const el = $('call-timer');
+    if(!el || el.hidden) return;
+    if(!callStartedAt) return;
+    el.textContent = formatCallElapsed(Date.now() - callStartedAt);
+    callTimerHandle = setUiTimeout(tickCallTimer, 1000);
+  }
+
+  function startCallTimer(call){
+    stopCallTimer();
+    callStartedAt = Date.now();
+    if(call) call.startedAt = callStartedAt;
+    const el = $('call-timer');
+    if(el){ el.textContent = '00:00'; el.hidden = false; }
+    callTimerHandle = setUiTimeout(tickCallTimer, 1000);
+  }
+
+  function finishCallTimer(call){
+    const startedAt = (call && call.startedAt) || callStartedAt;
+    const elapsed = startedAt ? (Date.now() - startedAt) : 0;
+    const text = formatCallElapsed(elapsed);
+    stopCallTimer();
+    const el = $('call-timer');
+    if(el) el.textContent = text;   // 结束前 1.5 秒仍显示最终时长，别中途跳回空白
+    if(call && call.logRef && typeof call.logRef === 'object'){
+      call.logRef.duration = text;
+      // 直接改引用不会触发重绘，补一次状态广播让通话记录页拿到新时长
+      if(engine && typeof engine.emit === 'function') engine.emit('stateChange', engine.state);
+    }
+    return text;
+  }
+
   function showIncomingCall({from, name, script, eventId}){
     AudioSys.play('ring');  // v0.1.7: 来电铃声
     const char = STORY.characters[from];
@@ -28,7 +87,10 @@
       $('call-label').textContent = window.t('通话中');
       $('call-timer').hidden = false;
       $('call-script').hidden = false;
-      engine.addCallLog(call.from, 'incoming', '03:24');
+      // v0.9.277：先记一条 "00:00" 占位（接听即落记录，玩家中途退出也不丢），
+      // 通话结束时按真实时长回填；同时把计时器跑起来。
+      call.logRef = engine.addCallLog(call.from, 'incoming', '00:00');
+      startCallTimer(call);
       runCallScript(call);
     } else if(action === 'decline'){
       engine.declineCall(call.eventId);
@@ -51,6 +113,7 @@
       if(call.step >= call.script.length){
         // 通话结束：触发后续事件（通过 engine 的 afterEvent 链）
         $('call-label').textContent = window.t('通话结束');
+        finishCallTimer(call);
         const evt = engine.story.events[call.eventId];
         setUiTimeout(()=>{
           showScreen('home');
