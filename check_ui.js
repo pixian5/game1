@@ -438,6 +438,35 @@ for(const f of fs.readdirSync(root)){
 if(assetsTotal > BUDGET.assetsTotal) failures.push('✗ 图片资产总量超预算: ' + (assetsTotal/1024/1024).toFixed(2) + 'MB > 3.3MB');
 else notes.push('✓ 资源预算通过（图片共 ' + (assetsTotal/1024/1024).toFixed(2) + 'MB / 3.3MB，单图≤420KB，单脚本≤160KB）');
 
+// ---------- 剧情英译 100% 门禁（v0.9.273 加） ----------
+// 英文玩家（本作主要受众在海外）读到中文原句等于剧情断裂。剧情文本 1202 条现已 100% 有英译，
+// 这条断言防止「新加剧情但忘了翻译就发版」——那是最容易被漏、也最伤体验的一类回归。
+// 注：统计口径在 tools/extract_story_strings.mjs；它在 0.9.272 之前只合并前 4 个译包，
+// 把 13 个译包的真实 100% 低报成 66%，差点让一轮翻译工作白做——所以这里以它的输出为准。
+(function checkStoryEnglishComplete(){
+  let out = '';
+  try {
+    out = require('child_process').execFileSync(process.execPath, [path.join(root, 'tools/extract_story_strings.mjs')], {
+      cwd: root, encoding: 'utf8', timeout: 120000,
+    });
+  } catch(e){
+    failures.push('✗ 剧情英译覆盖率统计跑不起来：' + (e && e.message ? e.message.slice(0, 120) : 'unknown'));
+    return;
+  }
+  const total = Number((out.match(/剧情文本总量:\s*(\d+)/) || [])[1] || 0);
+  const done = Number((out.match(/已翻译:\s*(\d+)/) || [])[1] || 0);
+  const miss = Number((out.match(/待翻译:\s*(\d+)/) || [])[1] || 0);
+  if(!total){
+    failures.push('✗ 剧情文本统计为 0（抽取管线可能失效，等于这条门禁在空转）');
+    return;
+  }
+  if(miss > 0){
+    failures.push(`✗ 剧情英译缺 ${miss} 条 / 共 ${total} 条（英文玩家会读到中文原句）：先补 i18n/story-en-translations-*.js 再发版`);
+    return;
+  }
+  notes.push(`✓ 剧情英译覆盖 ${done}/${total} 条（100%）`);
+})();
+
 for(const line of notes) console.log(line);
 if(failures.length){
   console.error('\n' + failures.join('\n'));

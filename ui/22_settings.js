@@ -18,7 +18,7 @@
           <label><input type="radio" name="set-lang" value="zh-CN" ${lang==='zh-CN'?'checked':''}> ${window.t('中文')}</label>
           <label><input type="radio" name="set-lang" value="en-US" ${lang==='en-US'?'checked':''}> English</label>
         </div>
-        <div class="set-note">${window.t('剧情文本将随语言逐步补全，未翻译处回退中文。')}</div>
+        <div class="set-note">${window.t('切换语言立即生效，无需刷新。')}</div>
       </div>
       <div class="set-group">
         <div class="set-title">${window.t('声音')}</div>

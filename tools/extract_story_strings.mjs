@@ -81,7 +81,17 @@ collect(STORY.dateScenes);
 
 // 读取现有 story-en 译文（合并保留）
 const existing = {};
-for (const f of ['i18n/story-en-translations.js', 'i18n/story-en-translations-2.js', 'i18n/story-en-translations-3.js', 'i18n/story-en-translations-4.js']) {
+// v0.9.273：以前这里硬编码了前四个文件，而译包实际已拆到 13 个（-5 … -13 完全没被算进去），
+// 于是覆盖率报告长期低报（0.9.272 时打印 66%，真实已接近 100%），"待翻译 410 条"里
+// 有大量其实早就译好的条目——按它排期会白做一遍。改成按目录实际文件全量合并。
+const storyEnFiles = fs.readdirSync(path.join(ROOT, 'i18n'))
+  .filter(f => /^story-en-translations(-\d+)?\.js$/.test(f))
+  .sort((a, b) => {
+    const na = Number((a.match(/-(\d+)\.js$/) || [])[1] || 1);
+    const nb = Number((b.match(/-(\d+)\.js$/) || [])[1] || 1);
+    return na - nb;
+  });
+for (const f of storyEnFiles.map(f => 'i18n/' + f)) {
   const p = path.join(ROOT, f);
   if (!fs.existsSync(p)) continue;
   const sb2 = { window: {} };
