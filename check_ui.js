@@ -163,7 +163,50 @@ if(!/100dvh/.test(cssText)){
     failures.push(`✗ ${missingFile.length} 条 apple-touch-startup-image 指向的文件不存在`);
     return;
   }
-  ok(`iOS 主屏启动图 ${tags.length} 张齐备（都带精确 media，文件都在）`);
+  // 每条 media 必须三段齐全：iOS 匹配用的是 device-width + device-height + device-pixel-ratio，
+  // 少任何一段都不会命中（退回白屏），而 device-width/height 齐全但缺 ratio 时很容易被漏看。
+  const noRatio = tags.filter(t => !/-webkit-device-pixel-ratio\s*:/.test(t));
+  if(noRatio.length){
+    failures.push(`✗ ${noRatio.length} 条 apple-touch-startup-image 没带 -webkit-device-pixel-ratio（iOS 三段全对才命中）`);
+  }
+  // 同一个文件不能被两条 link 引用：说明某个机型的图漏了（两张图叠到一条 href 上，那个机型仍然白闪）。
+  const hrefs = tags.map(t => (t.match(/href=["']([^"']+)["']/) || [])[1]).filter(Boolean);
+  const dupHref = [...new Set(hrefs.filter((h, i) => hrefs.indexOf(h) !== i))];
+  if(dupHref.length){
+    failures.push(`✗ 启动图被重复引用（有机型缺图）：${dupHref.join(', ')}`);
+  }
+  // 像素尺寸必须等于 media 里的 (width × ratio, height × ratio)：三者错位在桌面上完全看不出来，
+  // 真机只会表现为图被拉伸/裁切（不会白屏，所以更隐蔽）。直接读 PNG 的 IHDR，不依赖任何图像库。
+  const badSize = [];
+  const startupTotal = { bytes: 0, max: 0, maxName: '' };
+  for(const t of tags){
+    const href = (t.match(/href=["']([^"']+)["']/) || [])[1];
+    const mm = t.match(/device-width:\s*(\d+)px[\s\S]*device-height:\s*(\d+)px[\s\S]*device-pixel-ratio:\s*([\d.]+)/);
+    if(!href || !mm) continue;
+    const p = path.join(root, href);
+    const size = fs.statSync(p).size;
+    startupTotal.bytes += size;
+    if(size > startupTotal.max){ startupTotal.max = size; startupTotal.maxName = href; }
+    const buf = fs.readFileSync(p);
+    const isPng = buf.length > 24 && buf.readUInt32BE(0) === 0x89504e47 && buf.toString('ascii', 12, 16) === 'IHDR';
+    if(!isPng){ badSize.push(`${href}（不是 PNG）`); continue; }
+    const w = buf.readUInt32BE(16), h = buf.readUInt32BE(20);
+    const ratio = parseFloat(mm[3]);
+    const wantW = Math.round(parseInt(mm[1], 10) * ratio), wantH = Math.round(parseInt(mm[2], 10) * ratio);
+    if(w !== wantW || h !== wantH) badSize.push(`${href} 实际 ${w}x${h} ≠ media 期望 ${wantW}x${wantH}`);
+  }
+  if(badSize.length){
+    failures.push(`✗ 启动图像素尺寸与 media 不一致（真机会被拉伸）：${badSize.join('；')}`);
+  }
+  // 单张上限：启动图不进 PRECACHE、不进页面加载路径，iOS 只在启动前取命中那一张，
+  // 所以这里管的是「别把单张做成几百 KB」，不管总量（总量口径见第 5 段预算的说明）。
+  const oversized = tags
+    .map(t => (t.match(/href=["']([^"']+)["']/) || [])[1])
+    .filter(h => h && fs.existsSync(path.join(root, h)) && fs.statSync(path.join(root, h)).size > 120*1024);
+  if(oversized.length){
+    failures.push(`✗ 单张启动图超 120KB：${oversized.join(', ')}`);
+  }
+  ok(`iOS 主屏启动图 ${tags.length} 张齐备（三段 media 全对、文件存在、像素与 media 相符、单张最大 ${(startupTotal.max/1024).toFixed(0)}KB）`);
 })();
 
 // ---------- 3.57) 移动端整页手势：双击缩放与下拉橡皮筋（v0.9.265 加） ----------
@@ -273,12 +316,17 @@ try {
 const BUDGET = { singleImage: 420*1024, singleJs: 160*1024, assetsTotal: 3.3*1024*1024 };
 const imgExts = /\.(png|jpg|jpeg)$/i;
 let assetsTotal = 0;
+// v0.9.267：assets/startup/ 是 iOS 主屏启动图，**不进任何页面的加载路径**——iOS 只在从主屏幕启动、
+// WebView 起来之前按 media 取**一张**，我们也没把它们放进 sw.js 的 PRECACHE。把它们算进「图片资产总量」
+// 等于把 12 张（约 0.6MB）当成每个用户都要下的量，口径不准；单张体积另设独立上限（12KB→120KB）防失控。
+const STARTUP_DIR = path.join(root, 'assets', 'startup');
+const inStartup = p => p.startsWith(STARTUP_DIR + path.sep);
 const walkBudget = dir => {
   for(const name of fs.readdirSync(dir)){
     const p = path.join(dir, name);
     const st = fs.statSync(p);
     if(st.isDirectory()) walkBudget(p);
-    else if(imgExts.test(name)) assetsTotal += st.size;
+    else if(imgExts.test(name) && !inStartup(p)) assetsTotal += st.size;
   }
 };
 walkBudget(path.join(root, 'assets'));
@@ -287,7 +335,7 @@ const walkImgs = dir => {
   for(const name of fs.readdirSync(dir)){
     const p = path.join(dir, name);
     if(fs.statSync(p).isDirectory()) walkImgs(p);
-    else if(imgExts.test(name)) imgFiles.push(p);
+    else if(imgExts.test(name) && !inStartup(p)) imgFiles.push(p);
   }
 };
 walkImgs(path.join(root, 'assets'));
