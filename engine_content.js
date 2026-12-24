@@ -459,6 +459,21 @@ Object.assign(PhoneEngine.prototype, {
     }
   },
 
+  // v0.9.270：页面在后台的这段时间不该算进邀约的"响应窗口"。
+  // 本来邀约超时按真实时间（Date.now - ts）判 missed，可玩家切出去回微信、锁屏过夜时根本
+  // 看不到屏幕——回来第一次推进时间，所有 pending 邀约被一起判 missed，一次掉 N×3 好感，
+  // 还连弹多条"错过"通知（通知栈上限 3，多的直接丢）。玩家体验不是"我错过了"，是"游戏冤枉我"。
+  // 修法：UI 侧在 visibilitychange 记前后台时间差，回前台调用本方法把 pending 邀约的 ts 往后推。
+  compensateHiddenTime(ms){
+    const delta = Math.max(0, Number(ms) || 0);
+    if(!delta || !this.state || !Array.isArray(this.state.invitations)) return 0;
+    let n = 0;
+    for(const p of this.state.invitations){
+      if(p && p.status === 'pending' && typeof p.ts === 'number'){ p.ts += delta; n++; }
+    }
+    return n;
+  },
+
   checkInvitations(){
     if(!this.story.invitations) return;
     for(const [id, inv] of Object.entries(this.story.invitations)){

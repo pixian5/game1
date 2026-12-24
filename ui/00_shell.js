@@ -6,6 +6,20 @@
   const engine = new PhoneEngine(window.STORY);
   // v0.9.61：debug.js 改为首帧后懒加载，先暴露引擎；debug.js onload 后由加载器补 attach。
   window.__neonEngine = engine;
+  // v0.9.270：切后台的时间不算邀约响应窗口（详见 engine_content.js compensateHiddenTime）。
+  // 只在前后台切换时补偿一次，不干预其他基于真实时间的判定（每日任务、动态等仍按真实时间走）。
+  (function(){
+    let hiddenAt = 0;
+    document.addEventListener('visibilitychange', () => {
+      if(document.visibilityState === 'hidden'){ hiddenAt = Date.now(); return; }
+      if(!hiddenAt) return;
+      const delta = Date.now() - hiddenAt;
+      hiddenAt = 0;
+      if(delta > 1000){
+        try { engine.compensateHiddenTime(delta); } catch(_) {}
+      }
+    }, { passive: true });
+  })();
   // v0.6.4：调试日志挂接（?debug=1 启用；默认零开销）
   if(typeof NeonDebug !== 'undefined') NeonDebug.attach(engine);  // v0.5.6（F2.1）：story 已 ESM 化，从 window 取
   const $ = id => document.getElementById(id);
