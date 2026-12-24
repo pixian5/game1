@@ -708,6 +708,21 @@
     if(currentGroupId === id && screens.groupChat.classList.contains('active')){
       renderGroupChatBody(id);
       $('group-chat-members').textContent = window.t('{n} 位成员', {n: group.members.length});
+      /* v0.9.279：玩家正停在这个群里时，新挂起的选项要立刻亮出。
+       * 此前选项只在 openGroupChat 时延迟 400ms 亮一次，停留期间到达的投票/选择题完全不显示——
+       * 实测 day6 聚餐投票：消息已进群、pendingChoice 已挂上，但 #group-chat-input-bar 仍 hidden、
+       * #group-chat-options 里 0 个按钮，玩家必须退出再进才能作答。
+       * 这里延迟读一次真实状态（groupUpdate 早于 _setPendingChoice 触发，当场读会读不到）。 */
+      const bar0 = $('group-chat-input-bar');
+      if(bar0 && bar0.hidden){
+        setUiTimeout(()=>{
+          const g = engine.state.groups[id];
+          if(!g || !g.pendingChoice) return;
+          if(currentGroupId !== id || !screens.groupChat.classList.contains('active')) return;
+          if(!$('group-chat-input-bar').hidden) return;   // 已经亮了（例如玩家点了别的选项后队列推进）
+          showGroupChoice(id, g.pendingChoice);
+        }, 400);
+      }
     }
   });
   engine.on('groupMessageReceived', ({groupId, from})=>{

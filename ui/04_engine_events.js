@@ -40,6 +40,36 @@
   });
 
   engine.on('choicePrompt', ({convId, choice, conv})=>{
+    /* v0.9.279：群聊选项（convId 形如 'group:<gid>'，conv 是群对象）必须先分流。
+     * 此前群选项也掉进下面的单聊逻辑：
+     *   ① 观赏模式走 engine.sendMessage('group:xxx') → conversations 里没有这个 key → 静默 return，
+     *      效果与 thenEvent 全丢。实测 day6 聚餐投票：pendingChoice 被清、群内无「我」的消息、
+     *      group_dinner_* flag 一个都没写，结果消息 group_neon_wave2_after 永不派发，
+     *      day7 的三种聚餐现场（按 flag 分歧）整段不触发 —— 观赏模式下主线断链。
+     *   ② 非观赏模式走 else 分支 showNotif('group:xxx')，而通知栈按 STORY.characters[from] 取头像，
+     *      群 id 不是角色 → 直接 return，玩家一条提示都收不到。
+     * 现在：观赏模式改用 sendGroupMessage 真结算；非观赏且正停在该群则立刻亮选项，其余交给群未读角标。 */
+    const groupIdOf = (typeof convId === 'string' && convId.indexOf('group:') === 0) ? convId.slice('group:'.length) : null;
+    if(groupIdOf){
+      if(engine.state.watchMode && choice.options && choice.options.length > 0 && !choice.isInvitation){
+        const autoOpt = choice.options[engine.pickAutoChoice(choice.options)];
+        const delay = STORY.watchMode?.autoAdvanceDelay || 1500;
+        engine._setTimeout(()=>{
+          if(!engine.state.watchMode) return;
+          const g = engine.state.groups[groupIdOf];
+          if(!g) return;
+          if(g.pendingChoice && g.pendingChoice !== choice) return;   // 已换成别的选择，不动
+          engine.sendGroupMessage(groupIdOf, autoOpt.text, engine.normalizeOptionEffects(autoOpt));
+          toast('🎬 ' + t('观赏自动选：{opt}', {opt: t(autoOpt.text)}));
+        }, delay);
+        return;
+      }
+      // 选项文字/提示由 showGroupChoice 自己渲染；玩家不在这群时只留角标，不打扰
+      if(currentGroupId === groupIdOf && screens.groupChat.classList.contains('active')){
+        showGroupChoice(groupIdOf, choice);
+      }
+      return;
+    }
     // v0.0.13 观赏模式：自动选择（用 engine._setTimeout 集中管理，读档/关闭时清理）
     if(engine.state.watchMode && choice.options && choice.options.length > 0 && !choice.isInvitation){
       const autoIdx = engine.pickAutoChoice(choice.options);
