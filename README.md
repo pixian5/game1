@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.269**（源码与线上一致；`/health.json` = `version 0.9.268` / commit `4fe1534` / bundle `5d329e33`）。本轮改动见 [iOS 输入框聚焦放大整页](docs/20261224-1059-iOS输入框聚焦放大整页-豆包.md)、[发布验证](docs/20261224-1203-发布0.9.268线上验证-豆包.md)。
+- 当前版本：**v0.9.269**（源码与线上一致；`/health.json` = `version 0.9.269` / commit `e2959be` / bundle `f02f7260`）。本轮改动见 [iOS 切后台回来永久静音](docs/20261224-1230-iOS切后台回来永久静音-豆包.md)、[发布验证](docs/20261224-1230-发布0.9.269线上验证-豆包.md)。
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2026-12-24 12:30 v0.9.269**：修一条**iPhone 上切出去回个微信、回来就再也没声音**的缺陷，根因是一行"永久损坏"标记。`audio.js` 原把一次 `ctx.resume()` 的 Promise 被拒写成 `audioBroken = true`，而 `ensure()` 第一行就是 `if(audioBroken) return null;`——等于**一次偶发拒绝就让整个会话永久静音**，设置里音效/环境音开关还都是开的，只能刷新页面。iOS 恰恰是这个场景的高发区：AudioContext 被系统挂起后，回前台首次 resume 若当前栈里没有真实用户手势，会被 `NotAllowedError` 拒掉；0.9.244 引入这个标记本是为了压住开屏时的 unhandledrejection 刷屏，问题在于把"暂时被拒"和"设备起不来"当成了同一等级。修法两处：① resume 被拒只静默忽略（仍然 catch，不会再冒到页面级），下次播放继续重试，只有结构性失败（拿不到 `AudioContext` / 构造函数抛错 / `ensureBus()` 抛错）才置永久标记；② 新增 `visibilitychange → visible`：清掉标记，且 `bgmOn && unlocked` 时重新 `startMusic()`，兜住"设备后来恢复"的场景。判据 `playwright/audio-resume-recovery.spec.js` 2 条，用 `addInitScript` 手写 `AudioContext` stub（`gain/frequency/connect/start/stop` 全空实现）复现"resume 永远 reject"，只看调用次数：一次拒绝后关开 BGM 必须让 `resumeCalls` 增长；构造抛错后切 hidden→visible 必须 `ctorCalls ≥ 2` 且 `resumeCalls ≥ 1`（切前后台靠 `Object.defineProperty(document,'visibilityState')` + `dispatchEvent`）。**证伪已做**：`git stash push audio.js` → 2 条全红，`pop` → 全绿。总闸新增 `test:audio-resume`（**29 → 30 步**），30 步全绿、0 红；三内核绑定 6 passed；线上 0.9.269 / `e2959be` / bundle `f02f7260`，7 步发布链全过（`POSTCHECK pass`、`ROLLBACK not-needed`），线上 `audio.js` 单独抓取确认含两处改动（它**不在 bundle 里**，bundle 只有 stub 占位）；回滚干跑命中 `site-backup-before-v0.9.269-20261224123343.tgz`（877 entries，eta 53s）。详见 [iOS 切后台回来永久静音](docs/20261224-1230-iOS切后台回来永久静音-豆包.md)。
 
 **2026-12-24 10:59 v0.9.268**：修一条**只要在 iPhone 上点一下输入框就必然发生、桌面自动化永远测不出**的缺陷——Safari 对 `input`/`textarea` 有一条独立于 viewport 的规则：computed `font-size` < 16px 时，聚焦就**把整页放大**（zoom-on-focus），而且**收起键盘不缩回**。它和 0.9.265 修的 double-tap zoom 是两条独立机制（`touch-action:manipulation` 只管双击），viewport 里的 `maximum-scale=1` 从 iOS 10 起也被系统忽略。本项目 `html,body{overflow:hidden}` 定高布局，一放大 dock 直接跑出屏幕，玩家得先双指缩回去才能继续玩。实测 5 类入口不达标：单聊自由输入 14px、发动态 14px、心情日记 13px、档案编辑 13px、账号表单（注册/登录/找回）13px（谜题答案 18px 合规）。修法：`@media (pointer: coarse)` 内把这 5 类提到 16px，**桌面设计字号一点不变**；`.pd-input` 故意不进这条规则（等宽居中数字，改字号会破坏视觉）。判据两侧都上了：`check_ui.js` 3.59 段静态（必须存在 coarse 块、5 类选择器齐全、`font-size` **解析成数值**后 ≥16，且**先剥注释**）+ `playwright/input-focus-zoom.spec.js` 2 条（粗指针 6 个真实类名探针必须 ≥16；细指针必须一个都不被抬上去）。三条静态证伪全验过，动态改前红/改后绿。总闸新增 `test:input-zoom` 一步（**28 → 29 步**）。详见 [iOS 输入框聚焦放大整页](docs/20261224-1059-iOS输入框聚焦放大整页-豆包.md)。
 
