@@ -660,6 +660,11 @@
     const char = STORY.characters[from];
     if(!char) return;
     if(Date.now() < notifMuteUntil) return;   // 静默窗口内不打扰
+    // v0.9.276：玩家正停在这个人的聊天里时，消息已经由 conversationUpdate 直接渲染进对话，
+    // 再弹一条同源横幅只会盖住玩家正在读的内容（实测 3 条横幅叠起来约 240px，正好压住消息区）。
+    // 判据：系统类通知（礼物/收集/节日/新 App/新动态）都带 onClick，消息类不带；只对消息类做去重。
+    const isMessageNotif = typeof onClick !== 'function';
+    if(isMessageNotif && currentConvId === from && screens.chat && screens.chat.classList.contains('active')) return;
     AudioSys.play('msg');  // v0.1.7: 消息提示音
     const stack = $('notif-stack');
     positionNotifStack();

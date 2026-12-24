@@ -1,7 +1,7 @@
 {
   "name": "neon-heart-game",
   "private": true,
-  "version": "0.9.275",
+  "version": "0.9.276",
   "scripts": {
     "backup:list": "node tools/pull_backup.mjs --list",
     "backup:pull": "node tools/pull_backup.mjs",
@@ -163,7 +163,8 @@
     "test:audio-resume": "playwright test playwright/audio-resume-recovery.spec.js",
     "test:invitation-hidden": "playwright test playwright/invitation-hidden-window.spec.js",
     "test:i18n-overflow": "playwright test playwright/i18n-overflow.spec.js",
-    "test:notif-routing": "playwright test playwright/notif-routing.spec.js --project=chromium"
+    "test:notif-routing": "playwright test playwright/notif-routing.spec.js --project=chromium",
+    "test:notif-in-chat": "playwright test playwright/notif-in-chat.spec.js --project=chromium"
   },
   "devDependencies": {
     "@playwright/test": "^1.52.0",
