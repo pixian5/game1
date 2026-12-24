@@ -209,6 +209,51 @@ if(!/100dvh/.test(cssText)){
   ok(`iOS 主屏启动图 ${tags.length} 张齐备（三段 media 全对、文件存在、像素与 media 相符、单张最大 ${(startupTotal.max/1024).toFixed(0)}KB）`);
 })();
 
+// ---------- 3.59) 触摸设备输入框字号 ≥16px（v0.9.268 加） ----------
+// Safari 在 input / textarea 的 computed font-size < 16px 时，一聚焦就把**整页**放大（zoom-on-focus），
+// 收起键盘也不缩回；`touch-action` 管不了这个，viewport 的 maximum-scale 从 iOS 10 起被忽略。
+// 本项目定高布局，放大后 dock 跑出屏幕。规矩：粗指针设备上这些控件必须 ≥16px。
+(function checkCoarsePointerInputSize(){
+  const css = (() => {
+    try { return fs.readFileSync(path.join(root, 'style.css'), 'utf8'); } catch(e) { return ''; }
+  })();
+  if(!css) return;
+  // 先剥注释：否则注释里出现的「16px」「pointer: coarse」会把断言骗成假绿（0.9.260/0.9.265 两次同类坑）
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  // 按花括号配对取出 @media (pointer: coarse) 的块体
+  const start = clean.search(/@media\s*\(\s*pointer\s*:\s*coarse\s*\)\s*\{/);
+  if(start < 0){
+    failures.push('✗ style.css 缺 @media (pointer: coarse) 块（触摸设备输入框字号没有兜底，iOS 聚焦会放大整页）');
+    return;
+  }
+  const open = clean.indexOf('{', start);
+  let depth = 0, end = -1;
+  for(let i = open; i < clean.length; i++){
+    if(clean[i] === '{') depth++;
+    else if(clean[i] === '}'){ depth--; if(depth === 0){ end = i; break; } }
+  }
+  if(end < 0){
+    failures.push('✗ style.css 的 @media (pointer: coarse) 块花括号不配对');
+    return;
+  }
+  const body = clean.slice(open + 1, end);
+  const required = ['.chat-free-input input', '.post-moment-text', '.mood-diary-input', '.player-edit-input', '.acct-form input'];
+  const missing = required.filter(sel => !body.includes(sel));
+  if(missing.length){
+    failures.push(`✗ @media (pointer: coarse) 块里缺这些输入控件（iOS 聚焦仍会放大整页）：${missing.join('、')}`);
+  }
+  // 块里声明的 font-size 必须 ≥16px（解析数值，不是看有没有写 16px 这几个字）
+  const sizes = [...body.matchAll(/font-size\s*:\s*([\d.]+)px/g)].map(m => parseFloat(m[1]));
+  if(!sizes.length){
+    failures.push('✗ @media (pointer: coarse) 块里没有任何 font-size 声明（输入框字号没被提升到 16px）');
+  } else if(Math.min(...sizes) < 16){
+    failures.push(`✗ @media (pointer: coarse) 块里有 font-size < 16px（${Math.min(...sizes)}px），iOS 聚焦仍会放大整页`);
+  }
+  if(!missing.length && sizes.length && Math.min(...sizes) >= 16){
+    ok(`触摸设备输入框字号已提升（${required.length} 类控件，最小 ${Math.min(...sizes)}px）`);
+  }
+})();
+
 // ---------- 3.57) 移动端整页手势：双击缩放与下拉橡皮筋（v0.9.265 加） ----------
 // iOS 10 以后**故意忽略** viewport 里的 user-scalable=no / maximum-scale=1（无障碍理由），
 // 所以 index.html 那行 meta 在 iPhone 上拦不住双击放大：玩家在按钮上连点两下，整页放大 2 倍、

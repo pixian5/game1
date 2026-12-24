@@ -169,6 +169,7 @@ if(MODE !== 'hook'){
   // 拦法只能是 touch-action:manipulation（外加 overscroll-behavior:none 关掉整页橡皮筋）。
   // 同时回归一条：加了 touch-action 之后单指滚动不能死（首页列表仍要能滚到末项）。
   npm('整页手势锁（双击不缩放 / 无橡皮筋 / 滚动未受影响）', 'test:touch-gesture');
+  npm('触摸设备输入框 ≥16px（iOS 聚焦不放大整页）', 'test:input-zoom');
   // v0.9.55：三条产品性能硬门。任一红都让总闸失败；只跑 dist 产物，不用源码测试服务器。
   npm('性能门：首屏 core ≤500KB/请求数硬门 + 冷启读档 P95 ≤800ms', 'perf:gate:cold');
   npm('性能门：320 图鉴+统计滚动合计 ≤900px', 'perf:gate:layout');

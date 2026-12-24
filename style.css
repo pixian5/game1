@@ -1862,3 +1862,26 @@ html[lang="en-US"] .dream-opt, html[lang="en-US"] .chat-choice-btn{ overflow-wra
   .nightmare-opt:hover{background:rgba(255,95,168,0.12);border-color:var(--accent);}
   .moment-reply-opt:hover{background:rgba(255,95,168,0.08);}
 }
+
+/* ===== v0.9.268：触摸设备上的输入框一律 ≥16px，避免 iOS 聚焦放大整页 =====
+ * Safari 有一条独立于 viewport 的规则：input / textarea 的 **computed font-size < 16px** 时，
+ * 一聚焦就把**整页**放大（zoom-on-focus），收起键盘后**不会自动缩回**。
+ * 这和 v0.9.265 修的 double-tap zoom 不是一回事：`touch-action:manipulation` 只管双击；
+ * viewport 里的 `maximum-scale=1, user-scalable=no` 从 iOS 10 起就被系统忽略。
+ * 本项目是 `html,body{overflow:hidden}` 的定高布局，放大后 dock 直接跑出屏幕，
+ * 玩家必须先双指缩回去才能继续玩——聊天、写动态、记心情、改档案、登录账号五个入口都会撞上。
+ *
+ * 修法只提升**可输入文本控件**的字号，且只在粗指针设备（手机/平板）生效，桌面设计一点不变。
+ * 16px 是这个手机 UI 里正文偏大的字号，视觉上不突兀，换来的是"点输入框不会把游戏弄坏"。
+ * check_ui.js 3.59 段静态钉住；playwright/input-focus-zoom.spec.js 在粗/细指针两种环境下双向验证。 */
+@media (pointer: coarse){
+  .chat-free-input input,
+  .post-moment-text,
+  .mood-diary-input,
+  .player-edit-input,
+  .acct-form input[type="text"],
+  .acct-form input[type="password"],
+  .acct-form input:not([type]){
+    font-size:16px;
+  }
+}
