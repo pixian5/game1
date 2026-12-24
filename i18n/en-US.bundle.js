@@ -1,4 +1,4 @@
-/* neon-heart 英文译包 v0.9.272 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
+/* neon-heart 英文译包 v0.9.273 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
 
 /* ===== i18n/en-US.js ===== */
 /* ===== 霓虹心事 · English pack (en-US, v0.4.7 全量补完) =====
@@ -477,6 +477,7 @@
     '语言 Language': 'Language',
     '中文': 'Chinese',
     '剧情文本将随语言逐步补全，未翻译处回退中文。': 'Story text is completed per language; untranslated lines fall back to Chinese.',
+    '切换语言立即生效，无需刷新。': 'Language switches take effect immediately — no reload needed.',
     '声音': 'Sound',
     '音效': 'Sound FX',
     '画面与辅助': 'Display & Assistance',

@@ -474,6 +474,7 @@
     '语言 Language': 'Language',
     '中文': 'Chinese',
     '剧情文本将随语言逐步补全，未翻译处回退中文。': 'Story text is completed per language; untranslated lines fall back to Chinese.',
+    '切换语言立即生效，无需刷新。': 'Language switches take effect immediately — no reload needed.',
     '声音': 'Sound',
     '音效': 'Sound FX',
     '画面与辅助': 'Display & Assistance',
