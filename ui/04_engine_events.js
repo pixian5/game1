@@ -183,7 +183,7 @@
       body.style.paddingBottom = Math.min(bar.offsetHeight + 12, cap) + 'px';
       if(stick) body.scrollTop = body.scrollHeight;
       // v0.9.281：选项栏高度变了，「有新消息 ↓」胶囊要跟着抬到栏上方
-      if(typeof positionNewMsgPill === 'function') positionNewMsgPill(bodyId === 'group-chat-body' ? 'group' : 'chat');
+      if(typeof nmPlace === 'function') nmPlace(bodyId === 'group-chat-body' ? 'group' : 'chat');
     };
     if(typeof ResizeObserver === 'function'){
       const barRO = new ResizeObserver(apply);

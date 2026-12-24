@@ -630,7 +630,7 @@
     setUiTimeout(()=>{
       const body = $('group-chat-body');
       body.scrollTop = body.scrollHeight;
-      markNewMsgBottom('group', groupId);   // v0.9.281：打开群聊即视为看到最新
+      nmBottom('group', groupId);   // v0.9.281：打开群聊即视为看到最新
     }, 50);
   }
   function renderGroupChatBody(groupId){
@@ -682,7 +682,7 @@
     } else {
       body.scrollTop = Math.min(Math.max(prevTop, 0), Math.max(0, body.scrollHeight - body.clientHeight));
     }
-    syncNewMsgPill('group', groupId, wasAtBottom);   // v0.9.281：群聊同款「有新消息 ↓」提示
+    nmSync('group', groupId, wasAtBottom);   // v0.9.281：群聊同款「有新消息 ↓」提示
   }
   function showGroupChoice(groupId, choice){
     installChatBarInset('group-chat-input-bar', 'group-chat-body');   // v0.9.163：群聊输入条同样吸底

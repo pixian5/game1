@@ -187,92 +187,62 @@
     setUiTimeout(()=>{
       const body = $('chat-body');
       body.scrollTop = body.scrollHeight;
-      markNewMsgBottom('chat', convId);   // v0.9.281：打开会话即视为看到最新
+      nmBottom('chat', convId);   // v0.9.281：打开会话即视为看到最新
     }, 50);
   }
 
   /* v0.9.281：会话内「有新消息 ↓」胶囊。
-   * 0.9.280 修好「上翻读旧消息不会被拽回底部」之后，暴露出另一半缺口：
-   * 玩家停在会话里上翻期间到达的新消息完全没有提示（只有列表页未读角标），
-   * 只能靠他自己想起来往下翻——新消息等于看不见。
-   * 做法：每个会话记一个「锚点 = 玩家最后一次贴底时的消息条数」，
-   * 重绘时若玩家不在底部且条数变多，就在消息区右下角浮一颗「↓ N 条新消息」；
-   * 点胶囊、或自己滚回底部、或打开会话（会定位到底），锚点前移并收起胶囊。
-   * N 的语义严格是「离开底部之后到达的条数」，不是会话总未读数。 */
-  const newMsgAnchors = { chat: Object.create(null), group: Object.create(null) };
-  function newMsgPillEl(scope){ return $(scope === 'group' ? 'group-chat-newmsg-pill' : 'chat-newmsg-pill'); }
-  function newMsgBodyEl(scope){ return $(scope === 'group' ? 'group-chat-body' : 'chat-body'); }
-  function newMsgBarEl(scope){ return $(scope === 'group' ? 'group-chat-input-bar' : 'chat-input-bar'); }
-  function newMsgTotal(scope, key){
-    if(scope === 'group'){
-      const g = engine.state.groups && engine.state.groups[key];
-      return g ? g.messages.length : 0;
-    }
-    const c = engine.state.conversations[key];
-    return c ? c.messages.length : 0;
+   * 0.9.280 修好「上翻读旧消息不会被拽回底部」后暴露出另一半缺口：玩家停在会话里上翻期间到达的新消息
+   * 完全没有提示（列表页有未读角标，可他正停会话里看不到），等于新消息看不见。
+   * 每个会话记「锚点 = 最后一次贴底时的条数」，重绘时不在底部且条数变多就浮「↓ N 条新消息」；
+   * N 严格是「离开底部后到达的条数」，不是会话未读总数（那会把更早没读的算进去）。
+   * 点胶囊回到底部并收起；自己滚回底部、打开会话也前移锚点。
+   * 首屏 core 体积已贴顶（512000B 上限），所以这段实现按最紧凑写法维护，别加枝节。 */
+  const nmAnchor = { chat: Object.create(null), group: Object.create(null) };
+  const nmId = (scope, kind)=> (scope === 'group' ? 'group-chat-' : 'chat-') + kind;
+  function nmTotal(scope, key){
+    const box = scope === 'group' ? (engine.state.groups || {})[key] : engine.state.conversations[key];
+    return box ? box.messages.length : 0;
   }
-  function hideNewMsgPill(scope){
-    const p = newMsgPillEl(scope);
-    if(!p) return;
-    p.hidden = true;
-    p.dataset.count = '';
-  }
-  // 胶囊抬高到选项栏之上：栏是 position:absolute 吸底浮层，不抬就会被它整块盖住
-  function positionNewMsgPill(scope){
-    const p = newMsgPillEl(scope);
-    if(!p || p.hidden) return;
-    const bar = newMsgBarEl(scope);
-    const h = bar && !bar.hidden ? bar.offsetHeight : 0;
-    p.style.bottom = (h > 0 ? h + 10 : 14) + 'px';
-  }
-  function showNewMsgPill(scope, count){
-    const p = newMsgPillEl(scope);
-    if(!p || !(count > 0)) return;
-    p.dataset.count = String(count);
-    p.textContent = window.t('↓ {n} 条新消息', {n: count});
-    p.setAttribute('aria-label', window.t('有 {n} 条新消息，点一下跳到最新', {n: count}));
+  function nmHide(scope){ const p = $(nmId(scope, 'newmsg-pill')); if(p){ p.hidden = true; p.dataset.count = ''; } }
+  // 选项栏是 position:absolute 吸底浮层，胶囊必须抬到栏上方（栏高度变了由 installChatBarInset 回调重排）
+  function nmShow(scope, n){
+    const p = $(nmId(scope, 'newmsg-pill'));
+    if(!p || !(n > 0)) return;
+    const bar = $(nmId(scope, 'input-bar'));
+    p.dataset.count = n;
+    p.textContent = window.t('↓ {n} 条新消息', {n});
+    p.style.bottom = (bar && !bar.hidden ? bar.offsetHeight + 10 : 14) + 'px';
     p.hidden = false;
-    positionNewMsgPill(scope);
   }
-  function markNewMsgBottom(scope, key){
-    if(!key) return;
-    newMsgAnchors[scope][key] = newMsgTotal(scope, key);
-    hideNewMsgPill(scope);
+  function nmPlace(scope){
+    const p = $(nmId(scope, 'newmsg-pill'));
+    if(p && !p.hidden) nmShow(scope, parseInt(p.dataset.count, 10) || 0);
   }
-  // 重绘后统一收口：贴底→前移锚点并收起；不贴底→按「条数差额」决定显示/隐藏
-  function syncNewMsgPill(scope, key, wasAtBottom){
+  function nmBottom(scope, key){ if(key){ nmAnchor[scope][key] = nmTotal(scope, key); nmHide(scope); } }
+  // 重绘后统一收口：贴底→前移锚点并收起；不贴底→按条数差额显示/隐藏
+  function nmSync(scope, key, atBottom){
     if(!key) return;
-    if(wasAtBottom){ markNewMsgBottom(scope, key); return; }
-    const total = newMsgTotal(scope, key);
-    const anchor = newMsgAnchors[scope][key];
-    if(typeof anchor !== 'number'){ newMsgAnchors[scope][key] = total; hideNewMsgPill(scope); return; }
-    const delta = total - anchor;
-    if(delta > 0) showNewMsgPill(scope, delta);
-    else hideNewMsgPill(scope);
+    if(atBottom) return nmBottom(scope, key);
+    const total = nmTotal(scope, key), anchor = nmAnchor[scope][key];
+    if(typeof anchor !== 'number'){ nmAnchor[scope][key] = total; return nmHide(scope); }
+    if(total > anchor) nmShow(scope, total - anchor); else nmHide(scope);
   }
   function installNewMsgPill(scope, getKey){
-    const body = newMsgBodyEl(scope), pill = newMsgPillEl(scope);
-    if(!body || !pill || pill.dataset.wired === '1') return;
+    const body = $(nmId(scope, 'body')), pill = $(nmId(scope, 'newmsg-pill'));
+    if(!body || !pill || pill.dataset.wired) return;
     pill.dataset.wired = '1';
     // 自己滚回底部（含键盘 End / 惯性滚动）→ 视为已看到最新
     body.addEventListener('scroll', ()=>{
-      if(body.scrollHeight - body.scrollTop - body.clientHeight < 40) markNewMsgBottom(scope, getKey());
+      if(body.scrollHeight - body.scrollTop - body.clientHeight < 40) nmBottom(scope, getKey());
     }, { passive: true });
     pill.addEventListener('click', ()=>{
-      const key = getKey();
       body.scrollTop = body.scrollHeight;
-      markNewMsgBottom(scope, key);
-      // 胶囊点完就藏起来，焦点不能掉回 body：交给消息区（-1 不进入 Tab 序列）
+      nmBottom(scope, getKey());
+      // 胶囊点完就藏，焦点不能掉回 body：交给消息区（-1 不进 Tab 序列）
       try { body.tabIndex = -1; body.focus({ preventScroll: true }); } catch(_) {}
     });
-    // 语言/字号切换会重绘文案
-    window.addEventListener('i18nchange', ()=>{
-      const p = newMsgPillEl(scope);
-      const n = p && p.dataset.count ? parseInt(p.dataset.count, 10) : 0;
-      if(n > 0) showNewMsgPill(scope, n);
-    });
   }
-
   function renderChatBody(convId){
     const conv = engine.state.conversations[convId];
     const body = $('chat-body');
@@ -300,7 +270,7 @@
       // 还原原位置（夹在合法范围内），玩家正在读的那几行不跳
       body.scrollTop = Math.min(Math.max(prevTop, 0), Math.max(0, body.scrollHeight - body.clientHeight));
     }
-    syncNewMsgPill('chat', convId, wasAtBottom);   // v0.9.281：上翻期间到达的新消息给可见提示
+    nmSync('chat', convId, wasAtBottom);   // v0.9.281：上翻期间到达的新消息给可见提示
   }
 
   // v0.9.209：消息发生日。旧存档里的剧情消息没有 day 字段（按 0 处理），

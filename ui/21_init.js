@@ -26,6 +26,6 @@
   if(typeof window !== 'undefined' && (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost')){
     // v0.9.281：新消息胶囊的锚点/总数也暴露给用例，断言「计数 = 离开底部后到达的条数」时不用猜
     window.__neonTest = {engine, restorePendingUi, showEncounter, closeEncounter,
-      newMsgState: (scope, key)=> ({ anchor: newMsgAnchors[scope][key], total: newMsgTotal(scope, key) })};
+      newMsgState: (scope, key)=> ({ anchor: nmAnchor[scope][key], total: nmTotal(scope, key) })};
   }
   init();
