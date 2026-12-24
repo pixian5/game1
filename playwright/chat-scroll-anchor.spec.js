@@ -59,7 +59,9 @@ test('单聊：新消息真实到达时，正在翻旧消息的玩家不被拽�
     const body = document.getElementById('chat-body');
     // 真实手指上翻（解除 stick）
     body.dispatchEvent(new WheelEvent('wheel', { deltaY: -240 }));
-    body.dispatchEvent(new TouchEvent('touchmove', { bubbles: true }));
+    // Firefox project 里 TouchEvent 根本不存在（Playwright 桌面 Firefox 未开触屏），
+    // 直接 new 会抛 ReferenceError 把用例红掉——那不是产品问题。有就发，没有就只靠 wheel。
+    if (typeof TouchEvent !== 'undefined') body.dispatchEvent(new TouchEvent('touchmove', { bubbles: true }));
     body.scrollTop = 1000;
     await new Promise((r) => setTimeout(r, 200));
     const before = body.scrollTop;
@@ -128,7 +130,9 @@ test('群聊：新群消息真实到达时，正在翻旧消息的玩家不被�
     const e = window.__neonTest.engine;
     const body = document.getElementById('group-chat-body');
     body.dispatchEvent(new WheelEvent('wheel', { deltaY: -240 }));
-    body.dispatchEvent(new TouchEvent('touchmove', { bubbles: true }));
+    // Firefox project 里 TouchEvent 根本不存在（Playwright 桌面 Firefox 未开触屏），
+    // 直接 new 会抛 ReferenceError 把用例红掉——那不是产品问题。有就发，没有就只靠 wheel。
+    if (typeof TouchEvent !== 'undefined') body.dispatchEvent(new TouchEvent('touchmove', { bubbles: true }));
     body.scrollTop = 0;
     await new Promise((r) => setTimeout(r, 250));
     const before = body.scrollTop;

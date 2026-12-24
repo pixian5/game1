@@ -76,7 +76,9 @@ test('单聊：上翻读旧消息时到达的新消息弹出胶囊，计数随�
   const before = await page.evaluate(async () => {
     const body = document.getElementById('chat-body');
     body.dispatchEvent(new WheelEvent('wheel', { deltaY: -240 }));
-    body.dispatchEvent(new TouchEvent('touchmove', { bubbles: true }));
+    // Firefox project 里 TouchEvent 根本不存在（Playwright 桌面 Firefox 未开触屏），
+    // 直接 new 会抛 ReferenceError 把用例红掉——那不是产品问题。有就发，没有就只靠 wheel。
+    if (typeof TouchEvent !== 'undefined') body.dispatchEvent(new TouchEvent('touchmove', { bubbles: true }));
     body.scrollTop = 1000;
     await new Promise((r) => setTimeout(r, 250));
     return body.scrollTop;
@@ -101,7 +103,9 @@ test('单聊：点胶囊回到底部并收起，之后贴底看最新时不再�
   await page.evaluate(async () => {
     const body = document.getElementById('chat-body');
     body.dispatchEvent(new WheelEvent('wheel', { deltaY: -240 }));
-    body.dispatchEvent(new TouchEvent('touchmove', { bubbles: true }));
+    // Firefox project 里 TouchEvent 根本不存在（Playwright 桌面 Firefox 未开触屏），
+    // 直接 new 会抛 ReferenceError 把用例红掉——那不是产品问题。有就发，没有就只靠 wheel。
+    if (typeof TouchEvent !== 'undefined') body.dispatchEvent(new TouchEvent('touchmove', { bubbles: true }));
     body.scrollTop = 800;
     await new Promise((r) => setTimeout(r, 250));
   });
@@ -166,7 +170,9 @@ test('群聊：上翻读旧消息时到达的新群消息同样弹出胶囊', as
     const body = document.getElementById('group-chat-body');
     const pill = document.getElementById('group-chat-newmsg-pill');
     body.dispatchEvent(new WheelEvent('wheel', { deltaY: -240 }));
-    body.dispatchEvent(new TouchEvent('touchmove', { bubbles: true }));
+    // Firefox project 里 TouchEvent 根本不存在（Playwright 桌面 Firefox 未开触屏），
+    // 直接 new 会抛 ReferenceError 把用例红掉——那不是产品问题。有就发，没有就只靠 wheel。
+    if (typeof TouchEvent !== 'undefined') body.dispatchEvent(new TouchEvent('touchmove', { bubbles: true }));
     body.scrollTop = 0;
     await new Promise((res) => setTimeout(res, 250));
     const g = e.state.groups['group_neon'];
@@ -206,7 +212,9 @@ test('320×568 + 200% 字号：胶囊在屏内、44 高、不被选项栏盖住'
     const body = document.getElementById('chat-body');
     const pill = document.getElementById('chat-newmsg-pill');
     body.dispatchEvent(new WheelEvent('wheel', { deltaY: -240 }));
-    body.dispatchEvent(new TouchEvent('touchmove', { bubbles: true }));
+    // Firefox project 里 TouchEvent 根本不存在（Playwright 桌面 Firefox 未开触屏），
+    // 直接 new 会抛 ReferenceError 把用例红掉——那不是产品问题。有就发，没有就只靠 wheel。
+    if (typeof TouchEvent !== 'undefined') body.dispatchEvent(new TouchEvent('touchmove', { bubbles: true }));
     body.scrollTop = 300;
     await new Promise((res) => setTimeout(res, 250));
     const conv = e.state.conversations['susu'];
