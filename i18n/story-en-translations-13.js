@@ -459,15 +459,15 @@
     "（你把最后一箱画册封上，胶带的声音在空房间里很响。）":
       "(You seal the last box of catalogs. The tape sounds very loud in the empty room.)",
     "（手机在口袋里震了三次。苏苏一条，陆辞一条，江屿一条，都是昨夜发的。）":
-      "(Your phone buzzes three times in your pocket. One from Susu, one from Lu Ci, one from Jiang Yu — all sent last night.)",
+      "(Your phone buzzes three times in your pocket. One from Su Su, one from Lu Ci, one from Jiang Yu — all sent last night.)",
     "（苏苏：撤完跟我说一声。陆辞：一张照片，空展厅的窗外。江屿：一段十七秒的语音。）":
-      "(Susu: tell me when the takedown's done. Lu Ci: a photo, out the window of the empty gallery. Jiang Yu: a seventeen-second voice message.)",
+      "(Su Su: tell me when the takedown's done. Lu Ci: a photo, out the window of the empty gallery. Jiang Yu: a seventeen-second voice message.)",
     "（你没有点开语音。屏幕自己暗下去。）":
       "(You don't open the voice message. The screen dims on its own.)",
     "你要不要回一条。":
       "Do you answer one.",
     "回苏苏：我没事。":
-      "Reply to Susu: I'm fine.",
+      "Reply to Su Su: I'm fine.",
     "至少回一个人":
       "Answer at least one person",
     "一条都不回，先把钥匙交了。":
@@ -477,7 +477,7 @@
     "（你打了「我没事」三个字，看了很久，才按发送。）":
       "(You type I'm fine, look at it for a long time, then hit send.)",
     "（苏苏几乎立刻回：你在展厅？我过来。）":
-      "(Susu answers almost at once: You're at the gallery? I'm coming.)",
+      "(Su Su answers almost at once: You're at the gallery? I'm coming.)",
     "（你说不用。她回了一个「好」，后面跟着三个点，没有下文。）":
       "(You say there's no need. She replies okay, then three dots, and nothing more.)",
     "（你把手机扣在箱子上，屏幕朝下。）":
@@ -509,7 +509,7 @@
     "（「这画的是谁？」他问。）":
       "(Who is this? he asks.)",
     "（沈砚看了你一眼，没有立刻回答。）":
-      "(Shen Yan glances at you and doesn't answer at once.)",
+      "(Shen Yanzhi glances at you and doesn't answer at once.)",
     "你要不要先开口。":
       "Do you speak first.",
     "让他说。":
@@ -529,7 +529,7 @@
     "她叫林夏。":
       "Her name is Lin Xia.",
     "（老板量了尺寸，问挂在哪面墙。沈砚说，她自己决定。）":
-      "(The owner measures it and asks which wall it will hang on. Shen Yan says, she decides.)",
+      "(The owner measures it and asks which wall it will hang on. Shen Yanzhi says, she decides.)",
     "（你接过单子，在落款那一栏签了自己的名字。）":
       "(You take the slip and sign your own name on the line for the client.)",
     "（第 15 天。画室空出一面墙，钉子还留在上面，画昨天被取走了。）":
