@@ -635,6 +635,11 @@
   function renderGroupChatBody(groupId){
     const g = engine.state.groups[groupId];
     const body = $('group-chat-body');
+    /* v0.9.280：同单聊——重绘不得把正在翻旧消息的玩家拽回底部。
+     * 群聊这条路径尤其频繁：一条 batch 会连发 3~4 条，每条都触发 groupUpdate → 全量重绘，
+     * 实测玩家用真实手势翻到顶部后，一条新群消息就把 scrollTop 从 0 拽到 3606（到底）。 */
+    const wasAtBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
+    const prevTop = body.scrollTop;
     body.innerHTML = '';
     let prevDay = 0;   // v0.9.209：群聊同样按天插分隔
     g.messages.forEach(m=>{
@@ -671,7 +676,11 @@
       t.innerHTML = '<span></span><span></span><span></span>';
       body.appendChild(t);
     }
-    body.scrollTop = body.scrollHeight;
+    if(wasAtBottom){
+      body.scrollTop = body.scrollHeight;
+    } else {
+      body.scrollTop = Math.min(Math.max(prevTop, 0), Math.max(0, body.scrollHeight - body.clientHeight));
+    }
   }
   function showGroupChoice(groupId, choice){
     installChatBarInset('group-chat-input-bar', 'group-chat-body');   // v0.9.163：群聊输入条同样吸底

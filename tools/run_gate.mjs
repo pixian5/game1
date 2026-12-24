@@ -195,6 +195,7 @@ if(MODE !== 'hook'){
   // 修前 UI 用原价判 canAfford，好运日金币落在原价与折后价之间时按钮灰着、玩家买不了。
   npm('商店标价==今日结算价（好运折后价可买、能买时实扣对得上标签）', 'test:shop-luck-price');
   npm('群聊选项能真正作答（停留中即时亮出 + 观赏模式投票落地 flag 与结果消息）', 'test:group-vote');
+  npm('聊天重绘不拽走正在翻旧消息的玩家（单聊/群聊真实到达路径 + 贴底仍跟随）', 'test:chat-scroll-anchor');
   // v0.9.55：三条产品性能硬门。任一红都让总闸失败；只跑 dist 产物，不用源码测试服务器。
   npm('性能门：首屏 core ≤500KB/请求数硬门 + 冷启读档 P95 ≤800ms', 'perf:gate:cold');
   npm('性能门：320 图鉴+统计滚动合计 ≤900px', 'perf:gate:layout');

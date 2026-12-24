@@ -193,6 +193,14 @@
   function renderChatBody(convId){
     const conv = engine.state.conversations[convId];
     const body = $('chat-body');
+    /* v0.9.280：全量重绘必须保住玩家的阅读位置。
+     * 此前这里末尾无条件 scrollTop=scrollHeight，而「新消息到达」走的正是这条全量重绘路径
+     * （conversationUpdate → renderChatBody），于是玩家用手指翻到中间读旧消息时，
+     * 一来新消息就被拽回底部。v0.9.164 的「贴底才跟随」只接在 appendMessage 增量路径上，
+     * 重绘路径没接——既有用例也只覆盖了增量路径，所以一直没被发现。
+     * 现在重绘前记住「是否贴底」和当时的 scrollTop：贴底才跟到最新，否则原位置还原。 */
+    const wasAtBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
+    const prevTop = body.scrollTop;
     body.innerHTML = '';
     // v0.9.209：跨天插日期分隔，避免多天会话里时间戳看起来倒退（13:30 后面接 08:00）
     let prevDay = 0;
@@ -203,7 +211,12 @@
       t.innerHTML = '<span></span><span></span><span></span>';
       body.appendChild(t);
     }
-    body.scrollTop = body.scrollHeight;
+    if(wasAtBottom){
+      body.scrollTop = body.scrollHeight;
+    } else {
+      // 还原原位置（夹在合法范围内），玩家正在读的那几行不跳
+      body.scrollTop = Math.min(Math.max(prevTop, 0), Math.max(0, body.scrollHeight - body.clientHeight));
+    }
   }
 
   // v0.9.209：消息发生日。旧存档里的剧情消息没有 day 字段（按 0 处理），
