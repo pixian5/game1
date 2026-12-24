@@ -1,4 +1,4 @@
-/* neon-heart 英文译包 v0.9.281 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
+/* neon-heart 英文译包 v0.9.280 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
 
 /* ===== i18n/en-US.js ===== */
 /* ===== 霓虹心事 · English pack (en-US, v0.4.7 全量补完) =====
@@ -185,9 +185,6 @@
     '未听': 'Unheard',
     '全部标为已听': 'Mark All Heard',
     '第 {day} 天': 'Day {day}',
-    // v0.9.281 会话内新消息胶囊（key 为 zh-CN 原文，两个包保持同步）
-    '↓ 新消息': '↓ New message',
-    '↓ {n} 条新消息': '↓ {n} new message(s)',
     '共 {n} 条 · 未听 {m}': '{n} total · {m} unplayed',
     '还没有留言': 'No voicemails yet',
     '电话打来却没接的时候，对方会在这里留下几秒钟的话。': 'Miss a call, and they leave a few seconds of their voice here.',
