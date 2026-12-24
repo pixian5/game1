@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.271**（源码与线上一致；`/health.json` = `version 0.9.270` / commit `8f9f219` / bundle `60456e7d`）。本轮改动见 [切后台时间被算进邀约响应窗口](docs/20261224-1355-切后台时间被算进邀约响应窗口-豆包.md)、[发布验证](docs/20261224-1355-发布0.9.270线上验证-豆包.md)。
+- 当前版本：**v0.9.271**（源码与线上一致；`/health.json` = `version 0.9.271` / commit `dca8bf7` / bundle `8df53338`）。本轮改动见 [中英双语窄屏溢出判据入闸](docs/20261224-1445-中英双语窄屏溢出判据入闸-豆包.md)。
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2026-12-24 14:45 v0.9.271**：把上一轮"英文窄屏会不会把字撑破"这个**没有结论**的问题做成有护栏的结论。前两轮扫这条连吃两次假绿：①用 `offsetParent !== null` 判可见——而 `#phone` 在 `position:fixed` 里，子元素 `offsetParent` **恒为 null**，所有 App 屏幕都被判成不可见，"0 处缺陷"是假象；②就算改对可见性，只点 dock 的 `[data-app]` 也只覆盖 36 个入口里的一部分（另外 28 个要走二级入口）。这轮改成 `display/visibility` 判可见 + 照抄 `tools/touch-target-scan.mjs` 的 `window.openApp(id)`/`goHome()` 进入方式，实测**四档全绿：320 中文 / 320 英文 / 360 中文 / 360 英文，各 36 个 App 首层，溢出 0**——即可确认当前双语窄屏**没有**被撑破的缺陷。判据 `playwright/i18n-overflow.spec.js` 入闸（`test:i18n-overflow`，总闸 **31 → 32 步**），口径排除 `overflow:hidden`/`ellipsis`、跳过 <3 字符的图标类文本。**负例自检是这轮最关键的一步**：第一版负例用 `display:inline-block` 写，盒子会自己长到内容宽度、`scrollWidth===clientWidth`，根本抓不到（负例红）；改成 `display:block` 把宽度锁死在 80px 容器里才成立——空扫描永远绿，没有负例的溢出判据等于没判据。总闸 32 步全绿 0 红（途中 `public-sw` 偶发红一次，单跑 2 passed 复跑即过，非回归）；三内核绑定 6 passed；线上 0.9.271 / `dca8bf7` / bundle `8df53338`，发布链 7/7、`POSTCHECK pass`、`ROLLBACK not-needed`，备份 `site-backup-before-v0.9.271-20261224143540.tgz`；回滚干跑 `--target 0.9.270`（eta 53s）。本版**无产品代码改动**（只加判据与版本号），线上 bundle 尺寸与 0.9.270 相同。详见 [中英双语窄屏溢出判据入闸](docs/20261224-1445-中英双语窄屏溢出判据入闸-豆包.md)。
 
 **2026-12-24 13:55 v0.9.270**：修一条**锁屏过夜第二天打开游戏，一睁眼先掉一大截好感**的缺陷。邀约超时一直按真实时间判（`elapsed = (Date.now() - p.ts)/1000 > timeoutSec`），可玩家切后台（回微信、锁屏）时屏幕不在眼前、根本无法回应：回来第一次推进时间，`checkInvitations()` 会把**所有** pending 邀约一起判 `missed`，好感一次掉 `N×3`，而通知栈上限 3，多的"错过"通知直接被丢——玩家连自己错过了哪些都不知道。修法两处：① `engine_content.js` 新增 `compensateHiddenTime(ms)`，把 pending 邀约的 `ts` 往后推，等价"后台不计时"；② `ui/00_shell.js` 在 engine 创建处挂 `visibilitychange`，hidden 记 `hiddenAt`、visible 算差值，`> 1000ms` 才补偿。**只补邀约**——每日任务、朋友圈日常、天气等仍按真实时间走，那些是"该发生的事"，不该因后台不发生；`choice.timeout` 仍是死字段、`showScreen` 兜底未动。判据 `playwright/invitation-hidden-window.spec.js` 2 条，用 `addInitScript` 覆盖 `Date.now`（`realNow()+__clockOffset`）造可控时钟，不必真等 5 分钟：后台 5 分钟不许判 missed；**前台同样时长必须照常判 missed**（这条防"干脆把超时废掉"的假修法）。证伪：`stash` 两处修复 → 第 1 条红第 2 条绿，`pop` → 2 绿。总闸新增 `test:invitation-hidden`（**30 → 31 步**），31 步全绿 0 红；三内核绑定 6 passed；线上 0.9.270 / `8f9f219` / bundle `60456e7d`，7 步发布链全过（`POSTCHECK pass`、`ROLLBACK not-needed`），线上 bundle 内 `compensateHiddenTime` 出现 2 次（方法定义 + UI 调用）；回滚干跑命中 `site-backup-before-v0.9.270-20261224132811.tgz`（878 entries，eta 53s）；DB 回归 125 通过 / 0 失败 + 端到端 1 passed。详见 [切后台时间被算进邀约响应窗口](docs/20261224-1355-切后台时间被算进邀约响应窗口-豆包.md)。
 
