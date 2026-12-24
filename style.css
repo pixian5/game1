@@ -417,6 +417,23 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
   border-top:0.5px solid rgba(255,255,255,0.1);
   padding:12px 16px 20px;
 }
+/* v0.9.281：会话内「有新消息 ↓」胶囊。
+   玩家上翻读旧消息时（0.9.280 起不再被拽回底部），到达的新消息此前毫无提示；
+   这颗胶囊浮在消息区右下角，点一下回到底部。
+   44×44 触控下限：min-height 44；bottom 由脚本按选项栏实际高度抬升（栏可见时不被盖住）。 */
+.chat-newmsg-pill{
+  position:absolute;right:12px;bottom:14px;z-index:6;
+  display:inline-flex;align-items:center;justify-content:center;
+  min-height:44px;padding:0 16px;max-width:calc(100% - 24px);
+  background:var(--accent);color:#fff;border:0;border-radius:22px;
+  font-family:var(--sans);font-size:13px;font-weight:600;letter-spacing:0.02em;
+  box-shadow:0 6px 18px rgba(0,0,0,0.45);
+  cursor:pointer;
+  animation:newMsgPillIn .18s ease-out;
+}
+.chat-newmsg-pill:active{transform:scale(0.96);}
+@keyframes newMsgPillIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@media (prefers-reduced-motion: reduce){.chat-newmsg-pill{animation:none;}}
 .chat-prompt{font-size:12px;color:var(--ink-mute);margin-bottom:8px;letter-spacing:0.05em;}
 .chat-options{display:flex;flex-direction:column;gap:8px;}
 .chat-opt{

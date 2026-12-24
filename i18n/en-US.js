@@ -182,6 +182,9 @@
     '未听': 'Unheard',
     '全部标为已听': 'Mark All Heard',
     '第 {day} 天': 'Day {day}',
+    // v0.9.281 会话内新消息胶囊（key 为 zh-CN 原文，两个包保持同步）
+    '↓ {n} 条新消息': '↓ {n} new message(s)',
+    '有 {n} 条新消息，点一下跳到最新': '{n} new message(s) — tap to jump to the latest',
     '共 {n} 条 · 未听 {m}': '{n} total · {m} unplayed',
     '还没有留言': 'No voicemails yet',
     '电话打来却没接的时候，对方会在这里留下几秒钟的话。': 'Miss a call, and they leave a few seconds of their voice here.',

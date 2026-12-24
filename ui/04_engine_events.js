@@ -182,6 +182,8 @@
       // 新口径：消息区 96px 保底与「不遮最新消息」冲突时优先不遮——下内边距至少 栏高+4px。
       body.style.paddingBottom = Math.min(bar.offsetHeight + 12, cap) + 'px';
       if(stick) body.scrollTop = body.scrollHeight;
+      // v0.9.281：选项栏高度变了，「有新消息 ↓」胶囊要跟着抬到栏上方
+      if(typeof positionNewMsgPill === 'function') positionNewMsgPill(bodyId === 'group-chat-body' ? 'group' : 'chat');
     };
     if(typeof ResizeObserver === 'function'){
       const barRO = new ResizeObserver(apply);
