@@ -104,6 +104,42 @@ if(!/100dvh/.test(cssText)){
   }
 }
 
+// ---------- 3.56) 鼠标 :hover 必须关进 @media (hover:hover)（v0.9.264 加） ----------
+// 触摸屏点一下就进 :hover 且**点了不退**（iOS Safari 尤其明显）。0.9.263 之前 style.css 里
+// 12 处 :hover 全裸写在全局，真实后果：主题页点选壁纸后那张卡一直 scale(1.02)（像"选中放大"），
+// 心情/观赏策略/图标主题点完后整块保持高亮底色，玩家会以为它还处于悬停或选中态。
+// 桌面浏览器永远看不出（鼠标移开就退），Chromium 的 hasTouch 上下文也会立刻清 hover，
+// 所以只能用静态判据：剥掉注释和 @media (hover:hover) 块之后，CSS 里不该再剩 :hover。
+(function checkHoverMediaGate(){
+  const stripComments = cssText.replace(/\/\*[\s\S]*?\*\//g, '');
+  // 逐个挖掉 @media (hover:hover) / @media (hover: hover) 块（按花括号配对，块内可含嵌套规则）
+  let rest = '';
+  let i = 0;
+  const re = /@media\s*\(\s*hover\s*:\s*hover\s*\)\s*\{/gi;
+  while(true){
+    re.lastIndex = i;
+    const m = re.exec(stripComments);
+    if(!m){ rest += stripComments.slice(i); break; }
+    rest += stripComments.slice(i, m.index);
+    let depth = 0;
+    let j = m.index + m[0].length - 1; // 指向 '{'
+    for(; j < stripComments.length; j++){
+      const ch = stripComments[j];
+      if(ch === '{') depth++;
+      else if(ch === '}'){ depth--; if(depth === 0){ j++; break; } }
+    }
+    i = j;
+  }
+  const stray = [...rest.matchAll(/[^{}]*:hover[^{}]*\{/g)].map(m => m[0].replace(/\s+/g, ' ').trim());
+  if(stray.length){
+    failures.push(`✗ style.css 有 ${stray.length} 处 :hover 没包进 @media (hover:hover)：`
+      + stray.slice(0, 6).join(' | ') + (stray.length > 6 ? ' …' : '')
+      + '（触摸屏点一下会粘住悬停态，退到点别处为止）');
+  }else{
+    ok('style.css 的 :hover 全部关在 @media (hover:hover) 内（触摸设备不再粘住悬停态）');
+  }
+})();
+
 // ---------- 3.5) story/ 脚本顺序必须等于目录字典序（2026-11-30 加，起因：01_events.js 拆成 8 份） ----------
 // 浏览器按 index.html 的 <script> 顺序执行（词法全局逐文件扩展）；
 // Node 测试侧 story/index.mjs 按 fs.readdirSync().sort() 的字典序用 vm 逐个加载。

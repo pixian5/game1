@@ -109,7 +109,6 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
   display:inline-flex;align-items:center;min-height:44px;
   padding:0 4px;text-decoration:none;border-bottom:1px solid rgba(255,209,228,.7);
 }
-#maintenance-notice .mn-status:hover{color:#fff;border-bottom-color:#fff;}
 #maintenance-notice .mn-status:focus-visible{outline:2px solid #fff;outline-offset:2px;border-radius:3px;}
 #maintenance-notice .mn-retry{
   /* v0.9.253：原 min-height 28 让热区只有 46x28，四角实测只中 1/5；提到 44 与全局触摸下限一致。
@@ -628,7 +627,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
   width:100%;text-align:left;font:inherit;color:inherit;
   /* v0.9.176：鼠标悬停或键盘聚焦期间只暂停第二段淡出动画（第一段入场滑入照常播完），与 JS 暂停计时同步 */
 }
-.notif:hover, .notif:focus-visible{animation-play-state:running, paused;}
+/* v0.9.264：:hover 那半已移进文件末尾的 @media (hover:hover)，focus-visible 留在全局 */
+.notif:focus-visible{animation-play-state:running, paused;}
 @keyframes notifSlide{from{opacity:0;transform:translateY(-20px) scale(0.95)}to{opacity:1;transform:translateY(0) scale(1)}}
 /* v0.9.250：终态补 visibility:hidden —— 淡出那 0.4s 里横幅已压到 ~2px 高但仍是可点按钮，
  * 玩家点顶部区域会命中一条看不见的通知（JS 要 5s 才 remove）。visibility 为离散动画，
@@ -1065,7 +1065,6 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .mood-section-title{font-size:12px;color:var(--ink-mute);letter-spacing:0.1em;margin-bottom:10px;text-transform:uppercase;}
 .mood-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:24px;}
 .mood-opt{padding:14px 8px;background:rgba(255,255,255,0.04);border-radius:12px;border:1px solid transparent;cursor:pointer;text-align:center;transition:all 0.2s;width:100%;font:inherit;color:inherit;}
-.mood-opt:hover{background:rgba(255,255,255,0.08);}
 .mood-opt.selected{border-color:var(--accent);background:rgba(255,95,168,0.1);}
 .mood-opt-icon{display:block;font-size:28px;margin-bottom:4px;}
 .mood-opt-label{display:block;font-size:12px;color:var(--ink);}
@@ -1197,7 +1196,6 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .persp-card-progress{font-size:11px;color:var(--accent2-ink);margin-top:4px;}
 .persp-card-scenes{margin-top:10px;display:flex;flex-direction:column;gap:6px;}
 .persp-scene-item{padding:8px 10px;background:rgba(255,255,255,0.04);border-radius:8px;font-size:12px;color:var(--ink);display:flex;justify-content:space-between;align-items:center;cursor:pointer;border:0.5px solid transparent;width:100%;font:inherit;text-align:left;}
-.persp-scene-item:hover{background:rgba(255,255,255,0.08);}
 .persp-scene-item.seen{opacity:0.65;}
 .persp-scene-item-title{flex:1;}
 .persp-scene-item-check{font-size:14px;color:#4ade80;}
@@ -1216,7 +1214,6 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .pscene-choice-prompt{font-size:13px;color:var(--ink);margin-bottom:10px;}
 .pscene-options{display:flex;flex-direction:column;gap:8px;}
 .pscene-opt{display:block;width:100%;padding:12px 14px;background:rgba(255,255,255,0.05);border-radius:10px;border:0.5px solid rgba(255,255,255,0.08);cursor:pointer;font:inherit;font-size:13px;color:var(--ink);text-align:left;transition:all 0.2s;}
-.pscene-opt:hover{background:rgba(255,95,168,0.1);border-color:var(--accent);}
 .pscene-opt-inner{font-size:11px;color:var(--accent2-ink);font-style:italic;margin-top:6px;display:block;}
 
 /* 真相结局屏 */
@@ -1275,7 +1272,6 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .player-edit-question-text{font-size:13px;color:var(--ink);margin-bottom:10px;font-family:var(--serif);}
 .player-edit-options{display:flex;flex-direction:column;gap:6px;}
 .player-edit-opt{display:block;width:100%;padding:10px 12px;background:rgba(255,255,255,0.05);border:0.5px solid rgba(255,255,255,0.08);border-radius:10px;font-family:inherit;line-height:inherit;font-size:12px;color:var(--ink);cursor:pointer;transition:all 0.2s;text-align:left;}
-.player-edit-opt:hover{background:rgba(255,95,168,0.1);border-color:var(--accent);}
 .player-edit-opt.selected{background:linear-gradient(135deg,rgba(255,95,168,0.22),rgba(122,92,255,0.12));border-color:var(--accent);}
 .player-edit-opt-label{font-size:10px;color:var(--accent2-ink);margin-top:3px;display:block;}
 .player-edit-actions{display:flex;gap:8px;margin-top:8px;}
@@ -1348,7 +1344,6 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .watch-section-title{font-size:11px;color:var(--ink-mute);letter-spacing:0.12em;margin:18px 0 10px;text-transform:uppercase;}
 .watch-strategy-list{display:flex;flex-direction:column;gap:8px;}
 .watch-strategy-item{padding:12px 14px;background:rgba(255,255,255,0.04);border-radius:12px;border:0.5px solid rgba(255,255,255,0.08);cursor:pointer;transition:all 0.2s;display:flex;align-items:center;gap:10px;width:100%;font:inherit;color:inherit;text-align:left;}
-.watch-strategy-item:hover{background:rgba(255,255,255,0.07);}
 .watch-strategy-item.selected{background:linear-gradient(135deg,rgba(255,95,168,0.18),rgba(122,92,255,0.1));border-color:var(--accent);}
 .watch-strategy-icon{font-size:22px;flex-shrink:0;}
 .watch-strategy-info{flex:1;}
@@ -1405,7 +1400,6 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .themes-section-title:first-child{margin-top:0;}
 .themes-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;}
 .theme-card{position:relative;display:block;width:100%;padding:0;background:transparent;color:inherit;font:inherit;text-align:left;border-radius:14px;overflow:hidden;cursor:pointer;border:2px solid transparent;transition:all 0.2s;aspect-ratio:9/16;}
-.theme-card:hover{transform:scale(1.02);}
 .theme-card.selected{border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,95,168,0.3);}
 .theme-card.locked{opacity:0.5;cursor:not-allowed;}
 .theme-card-bg{position:absolute;inset:0;}
@@ -1423,7 +1417,6 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .theme-card.locked .theme-card-check{display:none;}
 .icon-theme-list{display:flex;flex-direction:column;gap:8px;}
 .icon-theme-item{display:flex;align-items:center;gap:12px;width:100%;padding:12px;background:rgba(255,255,255,0.04);border-radius:12px;border:0.5px solid rgba(255,255,255,0.08);cursor:pointer;transition:all 0.2s;font:inherit;color:inherit;text-align:left;}
-.icon-theme-item:hover{background:rgba(255,255,255,0.07);}
 .icon-theme-item.selected{background:linear-gradient(135deg,rgba(255,95,168,0.18),rgba(122,92,255,0.1));border-color:var(--accent);}
 .icon-theme-preview{width:36px;height:36px;border-radius:8px;background:linear-gradient(135deg,#ff5fa8,#7a5cff);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;}
 .icon-theme-info{flex:1;}
@@ -1522,7 +1515,6 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .date-char-progress{font-size:10px;color:var(--ink-mute);margin-top:2px;}
 .date-scenes-list{display:flex;flex-direction:column;gap:8px;margin-top:10px;}
 .date-scene-item{display:block;width:100%;padding:10px 12px;background:rgba(255,255,255,0.04);border-radius:10px;border:0.5px solid rgba(255,255,255,0.06);cursor:pointer;transition:all 0.2s;font:inherit;color:inherit;text-align:left;}
-.date-scene-item:hover:not(.done):not(.locked){background:rgba(255,95,168,0.08);border-color:var(--accent);}
 .date-scene-item.done{opacity:0.5;background:rgba(74,222,128,0.06);}
 .date-scene-item.locked{opacity:0.4;cursor:not-allowed;}
 .date-scene-name{font-size:13px;color:var(--ink);font-weight:600;display:flex;align-items:center;justify-content:space-between;}
@@ -1567,7 +1559,6 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .nightmare-prompt{font-size:13px;color:var(--accent2-ink);text-align:center;margin:10px 0 6px;letter-spacing:0.05em;}
 .nightmare-options{display:flex;flex-direction:column;gap:8px;}
 .nightmare-opt{padding:12px;background:rgba(255,255,255,0.04);border:0.5px solid rgba(255,255,255,0.1);border-radius:12px;color:var(--ink);font-size:13px;cursor:pointer;transition:all 0.2s;text-align:left;}
-.nightmare-opt:hover{background:rgba(255,95,168,0.12);border-color:var(--accent);}
 
 /* ===== v0.0.16 智能提示 App ===== */
 .hints-content{min-height:0;flex:1;overflow-y:auto;padding:14px;}
@@ -1597,7 +1588,6 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .moment-char-comment-text{color:var(--ink-dim);}
 .moment-reply-options{display:flex;flex-direction:column;gap:4px;margin-top:4px;}
 .moment-reply-opt{padding:5px 8px;background:rgba(255,255,255,0.04);border:0.5px solid rgba(255,255,255,0.08);border-radius:6px;font-size:10px;color:var(--ink);cursor:pointer;text-align:left;}
-.moment-reply-opt:hover{background:rgba(255,95,168,0.08);}
 .moment-reply-opt.sent{background:rgba(74,222,128,0.1);color:#4ade80;border-color:rgba(74,222,128,0.2);}
 
 
@@ -1843,4 +1833,26 @@ html[lang="en-US"] .dream-opt, html[lang="en-US"] .chat-choice-btn{ overflow-wra
 @media (max-width:360px){
   .acct-actions .save-btn{flex:1;}
   .acct-recovery-code{font-size:15px;letter-spacing:1px;}
+}
+
+/* ===== v0.9.264：鼠标悬停统一关进 @media (hover:hover) =====
+ * 触摸屏点一下就进 :hover，而且**点了不退**（iOS Safari 尤其明显，直到点别处才清）。
+ * 真实后果：主题页点选壁纸后那张卡一直保持 scale(1.02)，看起来比别的大一号、像"选中放大"；
+ * 心情 / 观赏策略 / 图标主题 / 主角视角 / 梦魇选项点完后整块保持高亮底色，
+ * 玩家会误以为它还处于悬停或选中态。桌面浏览器永远看不出（鼠标移开就退）。
+ * 所以 hover:none 的设备一律不给悬停样式，桌面鼠标行为完全不变。
+ * check_ui.js 3.56 段静态钉住这条规矩（剥掉本块之后 CSS 里不准再出现 :hover）。 */
+@media (hover: hover){
+  #maintenance-notice .mn-status:hover{color:#fff;border-bottom-color:#fff;}
+  .notif:hover{animation-play-state:running, paused;}
+  .mood-opt:hover{background:rgba(255,255,255,0.08);}
+  .persp-scene-item:hover{background:rgba(255,255,255,0.08);}
+  .pscene-opt:hover{background:rgba(255,95,168,0.1);border-color:var(--accent);}
+  .player-edit-opt:hover{background:rgba(255,95,168,0.1);border-color:var(--accent);}
+  .watch-strategy-item:hover{background:rgba(255,255,255,0.07);}
+  .theme-card:hover{transform:scale(1.02);}
+  .icon-theme-item:hover{background:rgba(255,255,255,0.07);}
+  .date-scene-item:hover:not(.done):not(.locked){background:rgba(255,95,168,0.08);border-color:var(--accent);}
+  .nightmare-opt:hover{background:rgba(255,95,168,0.12);border-color:var(--accent);}
+  .moment-reply-opt:hover{background:rgba(255,95,168,0.08);}
 }
