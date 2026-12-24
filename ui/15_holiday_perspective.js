@@ -52,7 +52,8 @@
     content.innerHTML = html;
   }
   engine.on('holidayTriggered', ({holiday, date})=>{
-    showNotif('susu', `${window.t('今日节日：{name}', {name: optTranslate(holiday.name)})}`);
+    // v0.9.275：节日通知点开进「节日历」（calendar2），此前默认落到苏苏聊天，和节日内容毫无关系
+    showNotif('susu', `${window.t('今日节日：{name}', {name: optTranslate(holiday.name)})}`, ()=>{ if(window.openApp) window.openApp('calendar2'); });
   });
 
   // ===== v0.0.10 男主视角+反向剧情 =====

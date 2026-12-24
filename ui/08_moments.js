@@ -165,7 +165,8 @@
     if(moment.author !== 'me'){
       // v0.9.12：整条动态先翻译再截断（英文比中文长，截断长度也放宽）
       const brief = optTranslate(String(moment.text || '')).replace(/\s+/g, ' ').slice(0, i18nEnglish() ? 48 : 20);
-      showNotif(moment.author, window.t('发了新动态：{text}…', {text: brief}));
+      // v0.9.275：点「发了新动态」进朋友圈（此前默认打开该角色聊天，玩家点开找不到那条动态）
+      showNotif(moment.author, window.t('发了新动态：{text}…', {text: brief}), ()=>{ if(window.openApp) window.openApp('moments'); });
     }
     updateMomentsBadge();
   });

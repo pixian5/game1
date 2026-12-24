@@ -76,7 +76,8 @@
       const app = newly[0];
       const name = APP_NAMES[app] || app;
       el_unlock_pulse(app);
-      showNotif('susu', `📱 新 App 上线：${name}`);
+      // v0.9.275：点「新 App 上线」直接打开这个 App（此前默认落到苏苏聊天，玩家看不到新 App 长什么样）
+      showNotif('susu', `📱 新 App 上线：${name}`, ()=>{ if(window.openApp) window.openApp(app); });
       if(newly.length > 1) console.info('[apps] 本批解锁', newly);
     }
     return newly;

@@ -1,0 +1,108 @@
+const { test, expect } = require('@playwright/test');
+
+/* 系统类通知的点击去向（v0.9.275）
+ *
+ * 背景：showNotif(from, text, onClick) 在不传 onClick 时会 `openConversation(from)`——
+ * 这对「某人发来消息」是对的，但游戏里还有一批**系统通知**也复用了它，只是借某个角色当头像：
+ *   ✦ 新收集 / 今日节日 / 📱 新 App 上线 / 收到礼物 / 发了新动态
+ * 于是玩家点「📱 新 App 上线：成就」，被丢进“苏苏”的聊天；苏苏当时没有消息时就是一片空白，
+ * 玩家既看不到那个新 App，也不知道自己点到了什么。四条链各自补了 onClick 直达对应 App，
+ * 本用例在真实点击路径上钉住这个契约（不传 onClick 就会落进 chat-screen，用例必红）。
+ *
+ * 只跑 chromium：通知跳转与内核无关，三内核各跑一遍纯属浪费。
+ */
+
+const CASES = [
+  {
+    name: '今日节日 → 节日历',
+    emit: ['holidayTriggered', { holiday: { name: '小年' }, date: 'day25' }],
+    keyText: '节日',
+    expectScreen: 'calendar2-app',
+  },
+  {
+    name: '新动态 → 朋友圈',
+    emit: ['momentPosted', { moment: { author: 'luci', text: '今天的光线很适合拍照，可惜好照片都是等出来的。' } }],
+    keyText: '新动态',
+    expectScreen: 'moments-app',
+  },
+  {
+    name: '新收集 → 图鉴',
+    emit: ['itemCollected', { item: { name: '霓城夜景明信片' }, itemId: 'notif-routing-1' }],
+    keyText: '新收集',
+    expectScreen: 'collection-app',
+  },
+  {
+    name: '收到礼物 → 礼店',
+    emit: ['giftGiven', { to: 'shenyan', itemId: 'gift-1', mult: 1, gain: 3, reaction: 'smile' }],
+    keyText: '收到礼物',
+    expectScreen: 'shop-app',
+  },
+];
+
+const activeScreen = (page) => page.evaluate(() => (document.querySelector('.screen.active') || {}).id || '');
+
+test('系统类通知点击直达对应 App（不再落进某个人的聊天）', async ({ page }) => {
+  await page.goto('/?debug=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 30000 });
+  await page.click('#lock-screen');   // 解锁进主屏
+
+  // 把状态推到「这些 App 都已解锁」的阶段：否则 openApp 会被 24_app_unlock 的未解锁拦截挡下，
+  // 用例就变成在测拦截器而不是在测跳转。
+  const unlocked = await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    e.state.day = 25;
+    e.state.minute = 720;
+    e.state.affection = { shenyan: 60, luci: 60, jiangyu: 60, susu: 60 };
+    e.state.collected = ['notif-a', 'notif-b'];   // 图鉴解锁条件：已收集 ≥2
+    e.emit('stateChange', e.state);
+    return [...window.__neonAppUnlock.compute(e.state)];
+  });
+  for (const app of ['collection', 'calendar2', 'moments', 'shop']) {
+    expect(unlocked, `前置条件不成立：${app} 仍未解锁，用例会误判`).toContain(app);
+  }
+
+  // 开局 4 秒是通知静默窗口（21_init 的 muteNotifs(4000)），等过去再触发，否则通知根本不会出现。
+  await page.waitForTimeout(4500);
+
+  for (const c of CASES) {
+    const r = await page.evaluate(async ([evt, payload, keyText]) => {
+      const e = window.__neonTest.engine;
+      const stack = document.getElementById('notif-stack');
+      stack.innerHTML = '';
+      // 回到首页，保证「跳转成功」不是继承了上一轮的屏幕
+      for (let i = 0; i < 4; i++) {
+        const back = document.querySelector('.screen.active .back-btn');
+        if (!back) break;
+        back.click();
+        await new Promise((res) => setTimeout(res, 250));
+      }
+      if ((document.querySelector('.screen.active') || {}).id !== 'home-screen') {
+        // 兜底：某些二级浮层没有 back-btn，直接展示主屏（前置条件，不是被测行为）
+        if (window.showScreen) window.showScreen('home');
+      }
+      await new Promise((res) => setTimeout(res, 350));
+      const before = (document.querySelector('.screen.active') || {}).id || '';
+      e.emit(evt, payload);
+      await new Promise((res) => setTimeout(res, 600));
+      const items = [...stack.querySelectorAll('.notif')];
+      const target = items.find((n) => n.innerText.includes(keyText));
+      const seen = items.map((n) => n.innerText.replace(/\s+/g, ' ').slice(0, 24));
+      if (target) target.click();
+      await new Promise((res) => setTimeout(res, 700));
+      return {
+        before,
+        seen,
+        clicked: !!target,
+        after: (document.querySelector('.screen.active') || {}).id || '',
+      };
+    }, [c.emit[0], c.emit[1], c.keyText]);
+
+    expect(r.clicked, `没找到「${c.name}」的通知横幅，实际横幅：${r.seen.join(' | ') || '（空）'}`).toBe(true);
+    expect(r.before, '前置：点击前应已回到首页').toBe('home-screen');
+    expect(
+      r.after,
+      `点「${c.name}」应进 ${c.expectScreen}，实际停在 ${r.after}`
+        + (r.after === 'chat-screen' ? '（说明这条通知没传 onClick，退回了默认的“打开某人的聊天”）' : '')
+    ).toBe(c.expectScreen);
+  }
+});

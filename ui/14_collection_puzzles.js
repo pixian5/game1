@@ -41,7 +41,9 @@
   }
   engine.on('itemCollected', ({item, itemId})=>{
     AudioSys.play('achieve');  // v0.1.7: 收集提示音
-    showNotif('susu', window.t('✦ 新收集：{name}', {name: window.t(item.name)}));
+    // v0.9.275：点「新收集」直达图鉴。此前不传 onClick，落到默认的 openConversation('susu')——
+    // 玩家点"新收集"却被丢进和苏苏的聊天（苏苏当时没消息时就是一片空白），反馈与预期完全不符。
+    showNotif('susu', window.t('✦ 新收集：{name}', {name: window.t(item.name)}), ()=>{ if(window.openApp) window.openApp('collection'); });
     if(screens.collection && screens.collection.classList.contains('active')){
       renderCollection(collectionCurrentCat);
     }

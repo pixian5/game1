@@ -154,7 +154,8 @@
   }
   engine.on('giftGiven', ({to, itemId, mult, gain, reaction})=>{
     const char = STORY.characters[to];
-    if(char) showNotif(to, `收到礼物 · 好感 +${gain}`);
+    // v0.9.275：点「收到礼物」回礼店（好感/礼物入口）。此前默认打开该角色的聊天，看起来像是角色发的
+    if(char) showNotif(to, `收到礼物 · 好感 +${gain}`, ()=>{ if(window.openApp) window.openApp('shop'); });
   });
 
   // ===== v0.0.9 心情状态+内心独白 =====
