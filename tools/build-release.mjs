@@ -98,6 +98,13 @@ function main() {
   const version = readText('VERSION');
   if (!/^\d+\.\d+\.\d+$/.test(version)) fail(`VERSION 非法：${version}`);
 
+  // v0.9.266：重建 dist 必须排在「读 dist 清单 / 校验 dist 版本」之前。
+  // 原来是先校验 dist/VERSION 再 runBuild()，于是刚 bump 完版本、dist 里还是上一版时，
+  // 第一次 npm run build:release 必失败（dist/VERSION=旧 与 VERSION=新 不一致），
+  // 只有先跑过总闸（性能门会重建 dist）的人才能过——顺序错了，报错信息还把锅甩给 dist。
+  // dry 模式按 CI 口径不重建，只验证现成 dist 的清单，所以保留前置校验。
+  if (!DRY_RUN) runBuild();
+
   const distVersion = readText('dist/VERSION');
   if (distVersion !== version) fail(`dist/VERSION=${distVersion} 与 VERSION=${version} 不一致`);
 
@@ -118,8 +125,7 @@ function main() {
     console.log('说明：CI 口径，仅验证清单；不代表线上 0.9.62 备份存在。');
     return;
   }
-  // 必须在创建 release/ 之前执行总检；dry 模式不跑，避免 CI 重复 precheck。
-  runBuild();
+  // dist 已在 main() 开头重建过（v0.9.266 修顺序），这里只做总检；dry 模式不跑，避免 CI 重复 precheck。
   runPrecheck();
 
   const commit = gitOutput(['rev-parse', 'HEAD']) || 'unknown';

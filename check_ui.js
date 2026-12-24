@@ -140,6 +140,32 @@ if(!/100dvh/.test(cssText)){
   }
 })();
 
+// ---------- 3.58) iOS 主屏启动图（v0.9.266 加） ----------
+// 没有 apple-touch-startup-image 时，iOS 从主屏幕启动会先铺一层**纯白**再渲染页面。
+// 游戏主色是深紫 #0a0416，白闪一下非常扎眼，也直接破掉「这就是一部手机」的沉浸感。
+// iOS 只认 media 完全命中的那张（不命中就退回白屏），所以每条都必须带 media，且 href 必须真实存在。
+(function checkIOSStartupImage(){
+  const tags = [...html.matchAll(/<link[^>]*rel=["']apple-touch-startup-image["'][^>]*>/g)].map(m => m[0]);
+  if(!tags.length){
+    failures.push('✗ index.html 缺 apple-touch-startup-image（iOS 从主屏幕启动会先闪一层白屏）');
+    return;
+  }
+  const noMedia = tags.filter(t => !/media=["'][^"']*device-width[^"']*device-height[^"']*/.test(t));
+  if(noMedia.length){
+    failures.push(`✗ ${noMedia.length} 条 apple-touch-startup-image 没带精确 media（iOS 只认完全命中的那张，缺 media 等于不生效）`);
+    return;
+  }
+  const missingFile = tags.filter(t => {
+    const m = t.match(/href=["']([^"']+)["']/);
+    return !m || !fs.existsSync(path.join(root, m[1]));
+  });
+  if(missingFile.length){
+    failures.push(`✗ ${missingFile.length} 条 apple-touch-startup-image 指向的文件不存在`);
+    return;
+  }
+  ok(`iOS 主屏启动图 ${tags.length} 张齐备（都带精确 media，文件都在）`);
+})();
+
 // ---------- 3.57) 移动端整页手势：双击缩放与下拉橡皮筋（v0.9.265 加） ----------
 // iOS 10 以后**故意忽略** viewport 里的 user-scalable=no / maximum-scale=1（无障碍理由），
 // 所以 index.html 那行 meta 在 iPhone 上拦不住双击放大：玩家在按钮上连点两下，整页放大 2 倍、

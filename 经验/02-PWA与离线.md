@@ -27,3 +27,15 @@
   注释会把计数撑成假绿。
 - 改成匹配**具体声明串**（`height:100vh;height:100dvh`、`height:min(900px,100vh);height:min(900px,100dvh)`），
   再用「删掉 dvh 必须报红」证伪一次，才是真断言。
+
+## 启动图必须逐机型写死 media，且不走 Service Worker（0.9.266）
+iOS 从主屏幕启动时，页面渲染之前先由系统画一张启动图。没声明 `apple-touch-startup-image` 就是**纯白**——
+底色深的 App 会白闪，沉浸感当场破。三条硬规矩：
+1. **只认 media 完全命中的那张**（`device-width` / `device-height` / `-webkit-device-pixel-ratio` 三段全对）。
+   不命中**不会**拿最接近的一张缩放，直接退回白。所以"少写一个机型"= 那个机型白闪，无法靠一两张兜住。
+2. 入口只有 `<link rel="apple-touch-startup-image">`，manifest 里没有对应字段（和图标不同）。
+3. **Service Worker 不参与**（SW 在 WebView 启动后才起），所以不能靠 `sw.js` 预缓存兜底；
+   反过来也别把启动图塞进 PRECACHE——只让首次安装多下几百 KB，收益为零。
+图面别放文字/logo：启动图会被裁切缩放，放字必糊必偏；只铺底色渐变就够达到"不闪白"的目的。
+判据只能静态做：图至少 1 条、每条带 width/height media、`href` 文件真实存在（文件名把 `@2x`/`@3` 写错，
+桌面完全看不出来，只有真机启动才发现白闪）。
