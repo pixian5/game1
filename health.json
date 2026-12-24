@@ -1,8 +1,8 @@
 {
   "service": "neon-static",
   "mode": "static",
-  "version": "0.9.279",
-  "git_commit_short": "5e6792f",
-  "built_at": "2026-12-24T15:57:16.034Z",
+  "version": "0.9.280",
+  "git_commit_short": "ed6c7ec",
+  "built_at": "2026-12-24T16:56:59.408Z",
   "cache_hint": "no-store"
 }
