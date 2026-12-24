@@ -1,9 +1,9 @@
-let shopCurrentTab="store";function renderShop(tab){shopCurrentTab=tab||shopCurrentTab,document.querySelectorAll(".shop-tab").forEach(t2=>{t2.classList.toggle("active",t2.dataset.shopTab===shopCurrentTab)}),$("shop-coins").textContent="💰 "+engine.state.coins;const content=$("shop-content");if(shopCurrentTab==="store"){const items=Object.values(STORY.shop.items);content.innerHTML=items.map(item=>{const canAfford=engine.state.coins>=item.price;return`<div class="shop-item">
+let shopCurrentTab="store";function renderShop(tab){shopCurrentTab=tab||shopCurrentTab,document.querySelectorAll(".shop-tab").forEach(t2=>{t2.classList.toggle("active",t2.dataset.shopTab===shopCurrentTab)}),$("shop-coins").textContent="💰 "+engine.state.coins;const content=$("shop-content");if(shopCurrentTab==="store"){const items=Object.values(STORY.shop.items);content.innerHTML=items.map(item=>{const quote=engine.giftPrice(item.id)||{price:item.price,basePrice:item.price,discounted:!1},canAfford=engine.state.coins>=quote.price,priceHtml=quote.discounted?`<span class="shop-price-luck" title="${escapeHtml(window.t("好运价"))}">💰 ${quote.price}</span> <s class="shop-price-was">${quote.basePrice}</s>`:`💰 ${quote.price}`;return`<div class="shop-item">
           <div class="shop-item-icon">${item.icon}</div>
           <div class="shop-item-info">
             <div class="shop-item-name">${escapeHtml(window.t(item.name))} <span style="font-size:10px;color:var(--ink-mute)">·${window.t(item.cat)}</span></div>
             <div class="shop-item-desc">${escapeHtml(window.t(item.desc))}</div>
-            <div class="shop-item-price">💰 ${item.price}</div>
+            <div class="shop-item-price" data-price="${quote.price}">${priceHtml}</div>
           </div>
           <button class="shop-buy-btn" data-buy="${item.id}" ${canAfford?"":"disabled"}>${canAfford?"购买":"金币不足"}</button>
         </div>`}).join("")}else if(shopCurrentTab==="inventory"){const inv=engine.state.inventory;if(inv.length===0)content.innerHTML='<div class="shop-empty">背包空空如也<br>去商店买点礼物送给他吧</div>';else{const grouped={};inv.forEach(g=>{grouped[g.id]=(grouped[g.id]||0)+1}),content.innerHTML=Object.entries(grouped).map(([itemId,count])=>{const item=STORY.shop.items[itemId];return item?`<div class="shop-item">

@@ -1,4 +1,4 @@
-/* neon-heart 英文译包 v0.9.277 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
+/* neon-heart 英文译包 v0.9.278 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
 
 /* ===== i18n/en-US.js ===== */
 /* ===== 霓虹心事 · English pack (en-US, v0.4.7 全量补完) =====
@@ -348,6 +348,7 @@
     // —— JS copy gap fill ——
     '暂无消息': 'No messages yet',
     '通话中': 'In Call',   // v0.7.8: call status labels
+    '好运价': 'Lucky price',
     '通话结束': 'Call Ended',
     // —— v0.8.7 双语长尾 ——
     '🔊 音效：开': '🔊 Sound: On',
