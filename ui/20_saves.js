@@ -279,6 +279,11 @@
     if(typeof clearNotifQueue === 'function') clearNotifQueue();   // v0.9.285：换档后旧档的待弹通知不要补出来
     afterLoadRefresh();
   });
+  // v0.9.288：重开一局（新游戏/二周目）时上一局的横幅与排队通知一起清，否则玩家在新档里点开旧会话是空的
+  // 只清通知，不调 afterLoadRefresh（那边会重播结局屏/关浮层，重开的刷新由调用方自己负责）
+  engine.on('newGame', ()=>{
+    if(typeof clearAllNotifs === 'function') clearAllNotifs();
+  });
   engine.on('gameDeleted', ()=>{
     updateSavesBadge();
     updateLockContinueBtn();

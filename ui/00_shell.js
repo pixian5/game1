@@ -641,6 +641,15 @@
   // v0.9.285：通知栈满 3 条时不再丢弃最旧一条（原来玩家永远看不到它），改为排队，有空位按序补显示
   const notifQueue = [];
   function clearNotifQueue(){ notifQueue.length = 0; }   // 换档时清（别放进 muteNotifs：静音复用它，会吞掉排队通知）
+  // v0.9.288：重开一局（engine.newGame，不经过 gameLoaded）时，上一局的横幅与排队通知还会留在屏幕上，
+  // 点开会落到新档里已经不存在的旧会话。换局要连可见横幅一起清掉，不能只清队列。
+  function clearAllNotifs(){
+    clearNotifQueue();
+    const st = $('notif-stack');
+    if(st) st.innerHTML = '';
+    const mst = $('milestone-notif-stack');   // 里程碑提示各自 3 秒自动消失，这里只清掉换局那一刻残留在屏上的
+    if(mst) mst.innerHTML = '';
+  }
 
   // v0.9.126：通知横幅原来固定 top:32px，而应用标题栏从屏幕顶部起、高约 77px，正好压住标题行；
   // 玩家在消息页收到推送时，标题、返回键和「全部已读」都被盖住，5 秒内点不到。

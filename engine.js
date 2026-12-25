@@ -449,6 +449,8 @@ class PhoneEngine {
     this._updateWeather();
     // 初始：苏苏发来欢迎消息
     this.scheduleEvent('intro_susu');
+    // v0.9.288：重开一局也要广播（没有走 gameLoaded），UI 靠它清掉上一局残留的通知横幅与排队通知
+    this.emit('newGame', { ngPlus: !!opts.ngPlus });
     this.emit('stateChange', this.state);
     this.emit('timeChange', this.getTime());
     this.emit('ambienceChange', this.getCurrentAmbience());
