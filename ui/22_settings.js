@@ -10,7 +10,13 @@
     const vols = AudioSys.getVolumes();
     const reduce = localStorage.getItem('neon_reduce_motion') === '1';
     const hints = engine.state.showOptionHints !== false;
-    const watch = !!engine.state.watchMode?.enabled;
+    // v0.9.293：引擎里 `watchMode` 是**布尔值**（`setWatchMode` 里 `= !!enabled`），
+    // 这里原来写 `!!engine.state.watchMode?.enabled`——对布尔值取 `.enabled` 恒为 undefined，
+    // 于是观赏模式开着时设置屏永远显示「未勾选」，玩家点一下也只会再「开启」一次，
+    // 从设置屏**根本关不掉**观赏模式（观赏 App 里显示「运行中」，两处状态互相打架）。
+    // 兼容旧存档里可能存在的对象形态 {enabled:true}。
+    const wm = engine.state.watchMode;
+    const watch = (wm && typeof wm === 'object') ? !!wm.enabled : !!wm;
     body.innerHTML = `
       <div class="set-group">
         <div class="set-title">${window.t('语言 Language')}</div>
