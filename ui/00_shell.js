@@ -638,6 +638,9 @@
   // 修复「打开就看到一堆弹窗」：恢复 pending 消息时玩家还没进入状态。
   let notifMuteUntil = 0;
   function muteNotifs(ms){ notifMuteUntil = Date.now() + ms; }
+  // v0.9.285：通知栈满 3 条时不再丢弃最旧一条（原来玩家永远看不到它），改为排队，有空位按序补显示
+  const notifQueue = [];
+  function clearNotifQueue(){ notifQueue.length = 0; }   // 换档时清（别放进 muteNotifs：静音复用它，会吞掉排队通知）
 
   // v0.9.126：通知横幅原来固定 top:32px，而应用标题栏从屏幕顶部起、高约 77px，正好压住标题行；
   // 玩家在消息页收到推送时，标题、返回键和「全部已读」都被盖住，5 秒内点不到。
@@ -656,28 +659,30 @@
     }
   }
 
-  function showNotif(from, text, onClick){
+  // 有空位就按先后顺序补显示
+  function flushNotifQueue(){
+    const st = $('notif-stack');
+    while(st && notifQueue.length && st.children.length < 3) showNotif(...notifQueue.shift(), true);
+  }
+
+  // fromQueue=true：这是从队列补显示，不再判静默窗口/同源去重（否则刚被上一条横幅带进会话，补显示那条会被吞）
+  function showNotif(from, text, onClick, fromQueue){
     const char = STORY.characters[from];
-    if(!char) return;
-    if(Date.now() < notifMuteUntil) return;   // 静默窗口内不打扰
-    // v0.9.276：玩家正停在这个人的聊天里时，消息已经由 conversationUpdate 直接渲染进对话，
-    // 再弹一条同源横幅只会盖住玩家正在读的内容（实测 3 条横幅叠起来约 240px，正好压住消息区）。
-    // 判据：系统类通知（礼物/收集/节日/新 App/新动态）都带 onClick，消息类不带；只对消息类做去重。
-    const isMessageNotif = typeof onClick !== 'function';
-    if(isMessageNotif && currentConvId === from && screens.chat && screens.chat.classList.contains('active')) return;
+    if(!char) return;   // 角色不存在（换档），跳过
+    if(!fromQueue){
+      if(Date.now() < notifMuteUntil) return;   // 静默窗口内不打扰
+      // v0.9.276 同源去重：玩家正看着这个人的聊天就不再弹（只在到达时判一次）
+      if(typeof onClick !== 'function' && currentConvId === from && screens.chat && screens.chat.classList.contains('active')) return;
+      const st0 = $('notif-stack');
+      if(st0 && st0.children.length >= 3){
+        if(notifQueue.length < 20) notifQueue.push([from, text, onClick]);   // 满栈：排队而不是丢弃
+        return;
+      }
+    }
     AudioSys.play('msg');  // v0.1.7: 消息提示音
     const stack = $('notif-stack');
     positionNotifStack();
-    // v0.6.3：通知栈上限 3 条，避免一次性涌入叠成一堵墙
-    // v0.9.176：若被挤掉的最旧一条正好带着键盘焦点，先把焦点交给下一条再删，避免焦点掉回 body
-    while(stack.children.length >= 3){
-      const oldest = stack.firstElementChild;
-      if(oldest && (oldest === document.activeElement || oldest.contains(document.activeElement))){
-        const next = oldest.nextElementSibling;
-        if(next && typeof next.focus === 'function') next.focus();
-      }
-      oldest?.remove();
-    }
+    // v0.9.285：满栈由这里拦住，不再需要「挤掉最旧一条」（那条通知玩家永远看不到）
     // v0.9.174：通知横幅改原生按钮，键盘可 Tab 聚焦、Enter/Space 打开会话
     const n = document.createElement('button');
     n.type = 'button';
@@ -693,6 +698,7 @@
       if(typeof onClick === 'function') onClick();
       else openConversation(from);
       n.remove();
+      flushNotifQueue();
     };
     stack.appendChild(n);
     // v0.9.176：自动消失改为「悬停/聚焦时暂停、离开后按剩余时间继续」
@@ -721,6 +727,7 @@
           return;
         }
         n.remove();
+        flushNotifQueue();
       }, notifRemaining);
     };
     n.addEventListener('mouseenter', pauseNotifDismiss);

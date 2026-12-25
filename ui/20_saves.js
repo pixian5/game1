@@ -276,6 +276,7 @@
     if(screens.saves && screens.saves.classList.contains('active')) renderSaves();
   });
   engine.on('gameLoaded', ()=>{
+    if(typeof clearNotifQueue === 'function') clearNotifQueue();   // v0.9.285：换档后旧档的待弹通知不要补出来
     afterLoadRefresh();
   });
   engine.on('gameDeleted', ()=>{

@@ -218,7 +218,10 @@ test('通知横幅悬停或聚焦时暂停自动消失，离开后继续消失�
   await expect(hoverNotif).toHaveCount(0, { timeout: 6500 });
 });
 
-test('通知栈满挤掉最旧一条时，若焦点在其上则先转交下一条（v0.9.176）', async ({ page }) => {
+/* v0.9.285 契约变更：满栈不再「挤掉最旧一条」，改为排队、等空位补显示（v0.9.285 之前
+ * 那条最旧的通知是直接 remove() 掉的，玩家永远看不到，且无任何提示）。因此本支从「焦点被转交」
+ * 改成「焦点完全不被打扰」——因为已经不删任何元素了；同时断言第 4 条确实在排队、点掉一条后会补上来。 */
+test('通知栈满时不再挤掉最旧一条：焦点不被打扰，第 4 条排队等空位（v0.9.285）', async ({ page }) => {
   await bootZh(page);
   await page.evaluate(() => {
     muteNotifs(0);
@@ -240,10 +243,19 @@ test('通知栈满挤掉最旧一条时，若焦点在其上则先转交下一�
     return { isNotif: !!(n && n.classList && n.classList.contains('notif')), activeText: n ? n.textContent : '', list };
   });
   expect(after.list.length).toBe(3);
-  expect(after.list.some(x => x.includes('第一条'))).toBe(false);
-  expect(after.list.some(x => x.includes('第四条'))).toBe(true);
+  // 第一条不再被挤掉（这是本轮改的核心）；第四条在排队，还没有显示
+  expect(after.list.some(x => x.includes('第一条'))).toBe(true);
+  expect(after.list.some(x => x.includes('第四条'))).toBe(false);
+  // 焦点仍停在原来那条（第一条）上，一步都没被惊动——没删元素，就不存在焦点转交
   expect(after.isNotif).toBe(true);
-  expect(after.activeText).toContain('第二条');
+  expect(after.activeText).toContain('第一条');
+  // 队列在 DOM 里看不见：第 4 条此刻既不在栈里，也不能凭「已排队」骗过断言——就等它补上来
+
+  // 点掉第一条，第四条补上来
+  await items.nth(0).click();
+  await expect(items).toHaveCount(3);
+  const afterClick = await page.evaluate(() => [...document.querySelectorAll('#notif-stack .notif')].map(x => x.textContent));
+  expect(afterClick.some(x => x.includes('第四条'))).toBe(true);
 });
 
 /* ===== v0.9.177：给读屏可访问性树补上「真实角色+名称」证据 =====
