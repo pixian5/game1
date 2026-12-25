@@ -83,7 +83,10 @@ test('通知横幅不会盖住照片大图、也不吃关闭按钮的点击（v0
   await second.click();
   await expect(page.locator('#photo-view')).toHaveClass(/active/);
   // 大图还开着时来了条消息通知（横幅固定在顶部，和关闭按钮同一个区域）
-  await page.evaluate(() => showNotif('susu', '新消息：通知不该挡住大图'));
+  // v0.9.291：这条用例原来直接 showNotif，正好撞上开局 4 秒静默窗口——
+  // Firefox 打开相册比 Chromium 快，还在窗口内就被吞掉，横幅数稳定为 0（Chromium 恰好过窗才绿）。
+  // 显式清掉静默窗口再弹，三内核都稳定。
+  await page.evaluate(() => { muteNotifs(0); showNotif('susu', '新消息：通知不该挡住大图'); muteNotifs(60000); });
   await expect(page.locator('#notif-stack .notif')).toHaveCount(1);
 
   // 命中测试：关闭按钮中心点最上层元素必须还是关闭按钮本身
