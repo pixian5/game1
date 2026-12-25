@@ -217,6 +217,7 @@ if(MODE !== 'hook'){
   npm('设置屏触控区 ≥44×44（390 / 320 / 320+200% 字号）', 'test:touch-targets');
   npm('标题栏按钮触控热区 ≥44×44（返回 / 发帖 / 全部已读，四边外 20px 仍命中）', 'test:hitarea');
   npm('观赏模式开关两处一致（设置屏 ↔ 观赏 App，能开也能关）', 'test:watch-toggle');
+  npm('状态字段形态审计（对布尔/数字/字符串/数组取对象字段 = 形态误读）', 'audit:state-shape');
   npm('设置屏在 account chunk（core 不含其标记 / chunk 含 / core 体积回落）', 'test:settings-chunk');
   npm('设置屏三内核 e2e（dist 产物：冷启偏好生效 / 切语言重译 / chunk 按需 / 滑块落盘）', 'test:settings-chunk-e2e');
   // v0.9.282：回滚脚本「不加 --go 不许写线上」守卫。2026-12-25 真踩过：想 dry 检查，
