@@ -1670,10 +1670,14 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .settings-body{flex:1;min-height:0;overflow-y:auto;padding:16px;}
 .set-group{background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:14px;margin-bottom:14px;}
 .set-title{font-size:13px;color:var(--accent,#ff5fa8);margin-bottom:10px;font-weight:600;}
-.set-row{display:flex;gap:14px;align-items:center;padding:6px 0;color:var(--text,#eee);font-size:14px;}
-.set-row label{display:flex;align-items:center;gap:6px;cursor:pointer;}
+/* v0.9.290：设置屏的点击区域原来只有 32px 行高、13px 复选框、16px 滑块，手指在手机上点不准
+ * （项目自己的 44×44 下限此前只在「新消息胶囊」一条用例里断言过）。行与 label 撑到 44，
+ * 视觉上间距没变，只是可点范围变大；滑块把控件盒拉到 44 高，轨道与滑块外观交给浏览器 accent。 */
+.set-row{display:flex;gap:14px;align-items:center;min-height:44px;padding:2px 0;color:var(--text,#eee);font-size:14px;}
+.set-row label{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:44px;padding:0 6px;margin:0 -6px;border-radius:8px;}
+.set-row input[type=checkbox], .set-row input[type=radio]{width:20px;height:20px;margin:0;}
 .set-slider{justify-content:space-between;}
-.set-slider input[type=range]{width:170px;accent-color:var(--accent,#ff5fa8);}
+.set-slider input[type=range]{width:170px;height:44px;margin:0;accent-color:var(--accent,#ff5fa8);}
 .set-note{font-size:11px;color:var(--ink-mute,#999);margin-top:8px;}
 /* 减弱动效（手动开关）：与 prefers-reduced-motion 同规则 */
 body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after{

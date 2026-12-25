@@ -100,3 +100,45 @@ test('Chromium 可访问性树：音量滑块与档案输入框 role+name 成对
   expect(ageAx.role && ageAx.role.value).toBe('spinbutton');
   expect(ageAx.name && ageAx.name.value).toBe('年龄');
 });
+
+/* ===== v0.9.290：设置屏触控区 ≥44×44 =====
+ * 现状（修前）：`.set-row` 行高 32、复选框 13×13、滑块 16 高——项目自己定的 44×44 下限
+ * 此前只在「会话内新消息胶囊」一条用例里被断言过，设置屏这里一直是漏的。
+ * 判据：每个 input 的**有效点击宿主**（label / .set-row / 自身）在 320 宽下高度与宽度都 ≥44。
+ * 320×568 是最窄档，同时验 200% 字号不把行高缩回去。
+ */
+async function expectSettingsTargetsAt(page, width) {
+  await page.setViewportSize({ width, height: 568 });
+  await page.evaluate(() => window.openApp('settings'));
+  await expect(page.locator('#settings-app')).toHaveClass(/active/);
+  const bad = await page.evaluate(() => {
+    const out = [];
+    document.querySelectorAll('#settings-app input').forEach(el => {
+      const host = el.closest('label') || el.closest('.set-row') || el.parentElement;
+      const r = host.getBoundingClientRect();
+      const id = el.id || el.name || el.type;
+      if (r.height < 44 || r.width < 44) out.push(`${id} ${Math.round(r.width)}×${Math.round(r.height)}`);
+    });
+    return out;
+  });
+  expect(bad, `${width} 宽下设置屏可点区域必须 ≥44×44`).toEqual([]);
+}
+
+test('设置屏可点区域 ≥44×44（390 宽 / 320 宽 / 320 宽 + 200% 字号）', async ({ page }) => {
+  await boot(page);
+  await expectSettingsTargetsAt(page, 390);
+  await expectSettingsTargetsAt(page, 320);
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  await page.waitForTimeout(200);
+  await page.evaluate(() => window.openApp('settings'));
+  const badBig = await page.evaluate(() => {
+    const out = [];
+    document.querySelectorAll('#settings-app input').forEach(el => {
+      const host = el.closest('label') || el.closest('.set-row') || el.parentElement;
+      const r = host.getBoundingClientRect();
+      if (r.height < 44 || r.width < 44) out.push(`${el.id || el.name || el.type} ${Math.round(r.width)}×${Math.round(r.height)}`);
+    });
+    return out;
+  });
+  expect(badBig, '200% 字号下也不许缩到 44 以下').toEqual([]);
+});

@@ -213,6 +213,8 @@ if(MODE !== 'hook'){
   // v0.9.285：通知栈满时不再静默丢弃最旧一条，改为排队补显示（最多同时可见 3 条不变）。
   npm('通知满栈不丢（点掉一条补一条 / 静默窗口不入队）', 'test:notif-overflow');
   npm('重开一局清通知（旧局横幅+排队通知不补弹）', 'test:newgame-notifs');
+  // v0.9.290：44×44 触控下限原来只在「新消息胶囊」一条用例里断言过，设置屏一直是漏的。
+  npm('设置屏触控区 ≥44×44（390 / 320 / 320+200% 字号）', 'test:touch-targets');
   npm('设置屏在 account chunk（core 不含其标记 / chunk 含 / core 体积回落）', 'test:settings-chunk');
   npm('设置屏三内核 e2e（dist 产物：冷启偏好生效 / 切语言重译 / chunk 按需 / 滑块落盘）', 'test:settings-chunk-e2e');
   // v0.9.282：回滚脚本「不加 --go 不许写线上」守卫。2026-12-25 真踩过：想 dry 检查，
