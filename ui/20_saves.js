@@ -276,7 +276,10 @@
     if(screens.saves && screens.saves.classList.contains('active')) renderSaves();
   });
   engine.on('gameLoaded', ()=>{
-    if(typeof clearNotifQueue === 'function') clearNotifQueue();   // v0.9.285：换档后旧档的待弹通知不要补出来
+    // v0.9.289：读档也是换档。原来只清队列，屏上那几条旧档横幅照样挂着，
+    // 点开落到新档里对不上的会话（和 v0.9.288 重开那条是同一个洞，漏在另一条换档路径上）。
+    if(typeof clearAllNotifs === 'function') clearAllNotifs();
+    else if(typeof clearNotifQueue === 'function') clearNotifQueue();
     afterLoadRefresh();
   });
   // v0.9.288：重开一局（新游戏/二周目）时上一局的横幅与排队通知一起清，否则玩家在新档里点开旧会话是空的

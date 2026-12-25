@@ -71,3 +71,34 @@ test('重开一局不会把新局自己的通知也一起吞掉', async ({ page 
   await page.waitForFunction(() => [...document.querySelectorAll('#notif-stack .notif')].some(n => n.innerText.includes('新局照常弹')), null, { timeout: 10000 });
   expect((await visible(page)).some(t => t.includes('新局照常弹'))).toBe(true);
 });
+
+// v0.9.289：读档（engine.load → gameLoaded）也是换档。修前只清队列，屏上旧档横幅照样挂着，
+// 点开落到新档里对不上的会话——与重开那条是同一个洞，漏在另一条换档路径上。
+test('读档后，旧档的横幅也不再留在屏幕上', async ({ page }) => {
+  await boot(page);
+  for (let i = 0; i < 5; i += 1) {
+    if (!(await visible(page)).length) break;
+    await page.evaluate(() => document.querySelector('#notif-stack .notif')?.click());
+    await page.waitForTimeout(200);
+  }
+  await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    for (let i = 1; i <= 5; i += 1) e.emit('messageReceived', { from: 'shenyan', text: `读档前遗留 第 ${i} 条` });
+  });
+  await page.waitForFunction(() => document.querySelectorAll('#notif-stack .notif').length === 3, null, { timeout: 10000 });
+
+  const loaded = await page.evaluate(() => window.__neonTest.engine.load('auto'));
+  expect(loaded, '前置条件：自动存档能读回').toBe(true);
+  await page.waitForTimeout(400);
+
+  const seen = [];
+  for (let i = 0; i < 5; i += 1) {
+    const texts = await visible(page);
+    texts.filter(t => t.includes('读档前遗留')).forEach(t => seen.push(t));
+    if (!texts.length) break;
+    await page.evaluate(() => document.querySelector('#notif-stack .notif')?.click());
+    await page.waitForTimeout(260);
+  }
+  (await visible(page)).filter(t => t.includes('读档前遗留')).forEach(t => seen.push(t));
+  expect(seen, '读档后旧档横幅与排队通知都不许再出现').toHaveLength(0);
+});
