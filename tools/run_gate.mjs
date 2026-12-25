@@ -212,6 +212,7 @@ if(MODE !== 'hook'){
   npm('用例接线审计（不存在「写了没人跑」的孤儿 spec）', 'audit:specs');
   // v0.9.285：通知栈满时不再静默丢弃最旧一条，改为排队补显示（最多同时可见 3 条不变）。
   npm('通知满栈不丢（点掉一条补一条 / 静默窗口不入队）', 'test:notif-overflow');
+  npm('设置屏在 account chunk（core 不含其标记 / chunk 含 / core 体积回落）', 'test:settings-chunk');
   // v0.9.282：回滚脚本「不加 --go 不许写线上」守卫。2026-12-25 真踩过：想 dry 检查，
   // 预览分支却不看 --go 直接推 gh-pages，把当时唯一可用的线上地址降级了。
   npm('回滚 dry 守卫（不带 --go 只打印计划，不许推线上）', 'test:rollback-dry-guard');

@@ -188,6 +188,7 @@ const CHUNK_DEFS = {
   ],
   account: [
     'ui/25_account.js',
+    'ui/22_settings.js',   // v0.9.286：设置屏只在打开时渲染，从 core 挪进 account chunk（首屏 core 只剩 27B 余量）
   ],
 };
 // App → chunk：openApp 前先加载；没有映射的 App 全部在 core。
