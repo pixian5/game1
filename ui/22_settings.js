@@ -93,33 +93,5 @@
   }
 
   // 启动时应用持久化的减弱动效与语言
-  (function applyPersistedSettings(){
-    try {
-      if(localStorage.getItem('neon_reduce_motion') === '1') document.body.classList.add('reduce-motion');
-      const lang = localStorage.getItem('neon_lang');
-      if(!lang || typeof I18N === 'undefined' || !I18N.setLang) return;
-      // v0.9.39：英文回归玩家先在中文首屏里正常进入游戏，空闲时预取译包；
-      // 预取完成且用户没有改回中文，才自动切英文。默认中文玩家完全不加载英文包。
-      if(lang === 'en-US' && I18N.hasPack && !I18N.hasPack('en-US') && I18N.prefetchEnglish){
-        I18N.prefetchEnglish().then(ok => {
-          if(ok && localStorage.getItem('neon_lang') === 'en-US') I18N.setLang('en-US');
-        });
-      } else {
-        I18N.setLang(lang);
-      }
-    } catch(_) {}
-  })();
-
-  // v0.5.4（E4）：语言切换后重渲染当前可见文本（已渲染 DOM 不会自动重译）
-  window.addEventListener('i18nchange', () => {
-    try {
-      updateTimeDisplay();   // v0.7.7：主屏日期走 i18n 模板，语言切换后需重算（widget-date/锁屏日期）
-      if(screens.chat && screens.chat.classList.contains('active') && typeof currentConvId === 'string'){
-        renderChatBody(currentConvId);
-        const conv = engine.state.conversations[currentConvId];
-        $('chat-status').textContent = conv && conv.typing ? t('正在输入…') : t('在线');
-      }
-      if(screens.messages && screens.messages.classList.contains('active')) renderConvList();
-      if(screens.settings && screens.settings.classList.contains('active')) renderSettings();
-    } catch(_) {}
-  });
+  // v0.9.287：`applyPersistedSettings()` 与 `i18nchange` 重渲染监听已挪回 core（ui/21_init.js）——
+  // 本文件在 account chunk 里，这两件事必须在启动就生效，跟着文件走会让玩家偏好丢失。

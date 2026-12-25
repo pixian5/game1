@@ -36,7 +36,7 @@ if (!fails.length) {
   const account = readFileSync(path.join(DIST, accountFile), 'utf8');
 
   // 2) 设置屏专属标记（DOM id + localStorage 键），二者在源码里都只出现在 ui/22_settings.js
-  const marks = ['set-vol-master', 'neon_reduce_motion', '设置即时生效并自动保存'];
+  const marks = ['set-vol-master', 'set-watch', '设置即时生效并自动保存'];
   for (const m of marks) {
     if (core.includes(m)) fails.push(`core bundle 里仍有设置屏标记「${m}」——它不该回到首屏`);
     if (!account.includes(m)) fails.push(`account chunk 里没有设置屏标记「${m}」——设置屏没被构建进去（点开会是空屏）`);
