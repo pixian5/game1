@@ -180,6 +180,7 @@ const CHUNK_DEFS = {
     'ui/18_affection_theme_gallery_dates.js',
   ],
   growth: [
+    'ui/06_album_calendar_music.js',   // v0.9.303：相册/日历/音乐随 growth chunk 懒加载，控制键初始化改为 renderMusic 内幂等绑定
     'ui/12_shop_mood.js',
     'ui/13_tarot_achievements.js',
     'ui/14_collection_puzzles.js',
@@ -199,6 +200,7 @@ const APP_CHUNK = {
   shop: 'growth', mood: 'growth', tarot: 'growth', achievements: 'growth',
   collection: 'growth', puzzles: 'growth', calendar2: 'growth', perspective: 'growth',
   player: 'growth',
+  album: 'growth', calendar: 'growth', music: 'growth',
   affection: 'gallery', themes: 'gallery', endings: 'gallery', stats: 'gallery', dates: 'gallery',
   settings: 'account',
 };

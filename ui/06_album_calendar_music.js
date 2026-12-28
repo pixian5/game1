@@ -149,6 +149,9 @@
   }
   function renderMusic(){
     const playlist = $('music-playlist');
+    // v0.9.303：控制键绑定改为 renderMusic 内幂等初始化（随 growth chunk 懒加载后首次渲染生效），
+    // 不再依赖 DOMContentLoaded once——chunk 异步加载时该 once 可能永远不会触发。
+    initMusicControls();
     // v0.9.213：列表会整体重建，先把「键盘焦点在哪首」记下来，重建后还给它——
     // 否则 Enter 点播后重建 DOM，焦点掉回 body，键盘/读屏用户丢失当前位置（v0.9.173 用例会红）。
     const active = document.activeElement;
@@ -279,6 +282,7 @@
     if(engine.state.music.playing === id) return void stopMusicTrack();
     playMusicTrack(id);
   }
+  // 控制键幂等绑定：dataset.bound 防止重复挂监听；由 renderMusic() 在每次渲染时兜底调用
   function initMusicControls(){
     const prev = $('mc-prev'), play = $('mc-play'), next = $('mc-next');
     if(play && !play.dataset.bound){
@@ -293,9 +297,4 @@
       next.dataset.bound = '1';
       next.addEventListener('click', ()=> stepMusicPlayback(1));
     }
-  }
-  if(document.readyState === 'loading'){
-    document.addEventListener('DOMContentLoaded', initMusicControls, { once: true });
-  } else {
-    initMusicControls();
   }
