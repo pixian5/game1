@@ -74,6 +74,24 @@ test('自由输入：输入栏解锁、发送成消息、关键词命中生效�
   expect(after.affection, '关键词 effects 应生效（好感 +1）').toBe(before.affectionBefore + 1);
 });
 
+test('自由输入：回车等价点「发送」并提交（v0.9.304）', async ({ page }) => {
+  const before = await seedFree(page, {
+    placeholder: '想说什么都行…',
+    keywords: [{ words: ['咖啡'], effects: { affection: { luci: 1 } }, reply: '她笑了' }],
+    defaultEffect: { affection: { luci: 0 } },
+  });
+
+  await page.fill('#chat-free-input-field', '再来杯咖啡');
+  await page.press('#chat-free-input-field', 'Enter');
+
+  await expect(page.locator('#chat-input-bar')).toBeHidden();
+  const after = await readLast(page);
+  expect(after.lastText).toBe('再来杯咖啡');
+  expect(after.lastFrom).toBe('me');
+  expect(after.pending).toBeNull();
+  expect(after.affection, '回车提交后关键词 effects 应生效（好感 +1）').toBe(before.affectionBefore + 1);
+});
+
 test('自由输入：未命中关键词走 defaultEffect，好感不被关键词误加（v0.9.299）', async ({ page }) => {
   const before = await seedFree(page, {
     placeholder: '想说什么都行…',

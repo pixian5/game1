@@ -248,6 +248,17 @@
       field.dataset.convId = convId;
       field.dataset.keywords = JSON.stringify(choice.freeInput.keywords || []);
       field.dataset.defaultEffect = JSON.stringify(choice.freeInput.defaultEffect || {});
+      // v0.9.304：回车等价点「发送」（与其它单行输入框的键盘对称性保持一致）；
+      // 监听只挂一次，用 enterBound 标记去重，避免重复绑导致重复提交。
+      if(!field.dataset.enterBound){
+        field.dataset.enterBound = '1';
+        field.addEventListener('keydown', (ev)=>{
+          if(ev.key === 'Enter'){
+            ev.preventDefault();
+            handleFreeSend(false);
+          }
+        });
+      }
       // 限时
       if(choice.timeout){
         if(expired){ setUiTimeout(()=> handleFreeSend(true), 0); return; }
