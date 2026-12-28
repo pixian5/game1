@@ -169,6 +169,8 @@ async function scanIn(page, scope, min, rootSelector) {
     let checked = 0;
     for (const el of list) {
       const st = getComputedStyle(el);
+      // 与首层 scan() 一致：先滚到视口中间再量，避免内层可滚容器里靠下的按钮被漏掉
+      if (el.scrollIntoView) el.scrollIntoView({ block: 'center', inline: 'center' });
       let r = el.getBoundingClientRect();
       // 整屏浮层（如结局图鉴）内容比视口长，200% 字号下底部按钮会被推出视口。
       // 不滚就量等于没测，这里先滚到视口中间再取矩形；固定定位的小浮层本来就在视口内，不会触发滚动。
@@ -497,6 +499,51 @@ async function main() {
     const count = document.getElementById('maintenance-countdown');
     if (count) { count.hidden = false; count.textContent = '05:00'; }
     await new Promise((r) => setTimeout(r, 100));
+  });
+
+  /* ===== v0.9.296：二级/剧情屏补扫 =====
+   * 此前只量首页 + App 首层 + 7 个浮层。发动态、结局/真相/来电、档案编辑、约会、
+   * 梦魇、梦境、偶遇、闪回这些独立屏里的小按钮从未被量过，320×568@200% 实测出
+   * 发表(32 高)、配图 emoji(36×36)、底色圆钮(30×30)、称谓钮(37 高)、真相收口(41 高)
+   * 五处热区不足。这里按既有 overlay 流程逐屏补扫，每层独立干净页面。 */
+  // 发动态浮层：取消 / 发表 / 三枚配图 emoji
+  await overlay('post-moment', '#post-moment-screen', () => { showScreen('postMoment'); });
+  // 真相结局屏：「合上这页」收口钮
+  await overlay('truth-ending', '#truth-ending-screen', () => { showScreen('truthEnding'); });
+  // 结局屏：再过一天 / 重新开始 / 二周目
+  await overlay('ending', '#ending-screen', () => { showScreen('ending'); });
+  // 来电屏：挂断 / 接听
+  await overlay('incoming-call', '#incoming-call', () => { showScreen('incomingCall'); });
+  // 主角档案编辑弹窗：底色 ×8 / 称谓 ×3 / 问卷选项 / 保存取消
+  await overlay('player-edit', '#player-edit-screen', () => { openPlayerEdit(); });
+  // 约会场景屏：先离开 / 完成约会
+  await overlay('date-scene', '#date-scene-screen', () => {
+    const e = window.__neonTest.engine;
+    const cid = Object.keys(e.story.dateScenes || {})[0];
+    const sc = e.story.dateScenes[cid] && e.story.dateScenes[cid][0];
+    if (sc) openDateScene(sc.id);
+  });
+  // 梦魇屏：梦魇选项
+  await overlay('nightmare', '#nightmare-screen', () => {
+    const e = window.__neonTest.engine;
+    const nm = Object.values(e.story.nightmares || {})[0];
+    if (nm) openNightmareScreen(nm);
+  });
+  // 梦境屏：梦境选项
+  await overlay('dream', '#dream-screen', () => {
+    const e = window.__neonTest.engine;
+    const id = Object.keys(e.story.dreams || {})[0];
+    if (id) openDreamScreen(id, e.story.dreams[id]);
+  });
+  // 偶遇屏：选项 + 右上关闭
+  await overlay('encounter', '#encounter-screen', () => {
+    showEncounter({ title: '触摸巡检偶遇', desc: '探针描述', choice: { options: [{ text: '选项一' }, { text: '选项二' }] } });
+  });
+  // 闪回屏：前传选项
+  await overlay('flashback', '#flashback-screen', () => {
+    const e = window.__neonTest.engine;
+    const id = Object.keys(e.story.flashbacks || {})[0];
+    if (id) showFlashback(id, e.story.flashbacks[id]);
   });
 
   await browser.close();

@@ -891,6 +891,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .post-moment-publish{
   background:var(--accent);border:none;border-radius:8px;
   padding:6px 16px;color:#fff;font-size:14px;cursor:pointer;font-weight:600;
+  position:relative;
 }
 .post-moment-text{
   width:100%;margin-top:12px;padding:12px;
@@ -906,8 +907,18 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .pm-art-opt{
   width:36px;height:36px;border-radius:8px;background:rgba(255,255,255,0.06);
   border:0.5px solid rgba(255,255,255,0.1);font-size:18px;cursor:pointer;
+  position:relative;
 }
 .pm-art-opt.selected{border-color:var(--accent);background:rgba(255,95,168,0.15);}
+/* v0.9.296：二级屏小按钮视觉盒不足 44×44，用透明伪元素把可点区域补到 44×44（视觉尺寸不变，不撑排版） */
+.post-moment-publish::after,
+.pm-art-opt::after,
+.truth-close-btn::after,
+.player-edit-color-opt::after,
+.player-edit-pronoun-opt::after{
+  content:'';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:max(100%,44px);height:max(100%,44px);border-radius:0;
+}
 
 /* ===== 出行/地图 ===== */
 .map-current{
@@ -1250,7 +1261,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .truth-content{position:relative;z-index:1;padding:32px 24px;display:flex;flex-direction:column;height:100%;align-items:center;justify-content:center;text-align:center;}
 .truth-title{font-size:22px;color:#e8d8b8;font-family:var(--serif);font-weight:600;margin-bottom:24px;letter-spacing:0.1em;}
 .truth-text{font-family:var(--serif);font-size:14px;line-height:2.2;color:#d8c8b8;white-space:pre-line;max-width:340px;margin-bottom:32px;}
-.truth-close-btn{padding:10px 24px;background:rgba(255,255,255,0.08);color:var(--ink);border:0.5px solid rgba(255,255,255,0.15);border-radius:24px;font-size:13px;cursor:pointer;}
+.truth-close-btn{padding:10px 24px;background:rgba(255,255,255,0.08);color:var(--ink);border:0.5px solid rgba(255,255,255,0.15);border-radius:24px;font-size:13px;cursor:pointer;position:relative;}
 
 /* 通用彩蛋解锁通知（与成就类似） */
 .egg-notif{position:fixed;top:80px;left:50%;transform:translateX(-50%);background:linear-gradient(135deg,#7a5cff,#4ade80);color:#fff;padding:10px 18px;border-radius:24px;font-size:13px;font-weight:600;z-index:2000;box-shadow:0 6px 24px rgba(122,92,255,0.4);animation:achNotifSlide 0.4s ease;}
@@ -1290,11 +1301,11 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
 .player-edit-label{font-size:11px;color:var(--ink-mute);letter-spacing:0.08em;}
 .player-edit-input{padding:10px 12px;background:rgba(255,255,255,0.06);border:0.5px solid rgba(255,255,255,0.12);border-radius:10px;color:var(--ink);font-size:13px;font-family:inherit;}
 .player-edit-input:focus{outline:none;border-color:var(--accent);}
-.player-edit-color-row{display:flex;gap:8px;flex-wrap:wrap;}
-.player-edit-color-opt{width:30px;height:30px;border-radius:50%;cursor:pointer;border:2px solid transparent;transition:all 0.2s;padding:0;}
+.player-edit-color-row{display:flex;gap:14px;flex-wrap:wrap;}
+.player-edit-color-opt{width:30px;height:30px;border-radius:50%;cursor:pointer;border:2px solid transparent;transition:all 0.2s;padding:0;position:relative;}
 .player-edit-color-opt.selected{border-color:#fff;box-shadow:0 0 0 2px var(--accent);}
 .player-edit-pronoun-row{display:flex;gap:8px;}
-.player-edit-pronoun-opt{flex:1;padding:8px;background:rgba(255,255,255,0.06);border:0.5px solid rgba(255,255,255,0.1);border-radius:10px;color:var(--ink);font-size:13px;font-family:inherit;line-height:inherit;text-align:center;cursor:pointer;}
+.player-edit-pronoun-opt{flex:1;padding:8px;background:rgba(255,255,255,0.06);border:0.5px solid rgba(255,255,255,0.1);border-radius:10px;color:var(--ink);font-size:13px;font-family:inherit;line-height:inherit;text-align:center;cursor:pointer;position:relative;}
 .player-edit-pronoun-opt.selected{background:linear-gradient(135deg,rgba(255,95,168,0.25),rgba(122,92,255,0.15));border-color:var(--accent);}
 .player-edit-question{padding:14px;background:rgba(255,255,255,0.04);border-radius:12px;border-left:2px solid var(--accent2);margin-bottom:10px;}
 .player-edit-question-text{font-size:13px;color:var(--ink);margin-bottom:10px;font-family:var(--serif);}
