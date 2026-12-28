@@ -191,7 +191,7 @@
     // 内心独白
     html += '<div class="mood-diary-section">';
     html += '<div class="mood-section-title">' + window.t('内心独白') + '</div>';
-    html += `<textarea class="mood-diary-input" id="mood-diary-text" placeholder="${escapeHtml(window.t('今天发生了什么？把心里的话写下来…'))}"></textarea>`;
+    html += `<textarea class="mood-diary-input" id="mood-diary-text" maxlength="500" enterkeyhint="enter" placeholder="${escapeHtml(window.t('今天发生了什么？把心里的话写下来…'))}"></textarea>`;
     html += '<button class="mood-diary-submit" data-action="submit-diary">' + window.t('记下这一刻') + '</button>';
     // 历史日记
     if(engine.state.diary.length > 0){
