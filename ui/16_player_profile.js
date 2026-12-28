@@ -85,6 +85,14 @@
         if(cancelBtn) cancelBtn.click();
         return;
       }
+      // Enter 在姓名/昵称/年龄输入框等价点「保存」（与 Esc 等价取消对称；按钮原生 Enter 不拦）
+      if(e.key === 'Enter' && e.target && e.target.tagName === 'INPUT'){
+        e.preventDefault();
+        e.stopPropagation();
+        const saveBtn = modal.querySelector('[data-action="save-player"]');
+        if(saveBtn) saveBtn.click();
+        return;
+      }
       if(e.key !== 'Tab') return;
       const list = focusables();
       if(!list.length) return;
@@ -160,15 +168,15 @@
     // v0.9.178：可见标签与输入框用 label[for] 显式关联，读屏不再只读出「textbox / spinbutton」而无名称
     html += `<div class="player-edit-field">
       <label class="player-edit-label" for="pe-name">姓名</label>
-      <input class="player-edit-input" id="pe-name" type="text" maxlength="${nameMax}" value="${escapeHtml(s.name)}">
+      <input class="player-edit-input" id="pe-name" type="text" maxlength="${nameMax}" enterkeyhint="done" value="${escapeHtml(s.name)}">
     </div>`;
     html += `<div class="player-edit-field">
       <label class="player-edit-label" for="pe-nick">昵称（闺蜜/男主称呼你的小名基础）</label>
-      <input class="player-edit-input" id="pe-nick" type="text" maxlength="${nameMax}" value="${escapeHtml(s.nickname)}">
+      <input class="player-edit-input" id="pe-nick" type="text" maxlength="${nameMax}" enterkeyhint="done" value="${escapeHtml(s.nickname)}">
     </div>`;
     html += `<div class="player-edit-field">
       <label class="player-edit-label" for="pe-age">年龄</label>
-      <input class="player-edit-input" id="pe-age" type="number" min="18" max="40" value="${s.age}">
+      <input class="player-edit-input" id="pe-age" type="number" min="18" max="40" enterkeyhint="done" value="${s.age}">
     </div>`;
     // 头像底色
     html += `<div class="player-edit-field">
