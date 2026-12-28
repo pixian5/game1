@@ -640,7 +640,10 @@
   function muteNotifs(ms){ notifMuteUntil = Date.now() + ms; }
   // v0.9.285：通知栈满 3 条时不再丢弃最旧一条（原来玩家永远看不到它），改为排队，有空位按序补显示
   const notifQueue = [];
-  function clearNotifQueue(){ notifQueue.length = 0; }   // 换档时清（别放进 muteNotifs：静音复用它，会吞掉排队通知）
+  // v0.9.295：队列 20 条也封顶之后，原来新到的通知被静默丢弃（玩家永远不知道漏了什么）。
+  // 现在改为累计进 notifOverflow，等排队的 20 条都露过面后补一条「还有 N 条新消息」合并横幅。
+  let notifOverflow = 0;
+  function clearNotifQueue(){ notifQueue.length = 0; notifOverflow = 0; }   // 换档时清（别放进 muteNotifs：静音复用它，会吞掉排队通知）
   // v0.9.288：重开一局（engine.newGame，不经过 gameLoaded）时，上一局的横幅与排队通知还会留在屏幕上，
   // 点开会落到新档里已经不存在的旧会话。换局要连可见横幅一起清掉，不能只清队列。
   function clearAllNotifs(){
@@ -672,47 +675,15 @@
   function flushNotifQueue(){
     const st = $('notif-stack');
     while(st && notifQueue.length && st.children.length < 3) showNotif(...notifQueue.shift(), true);
+    // v0.9.295：排队的 20 条都露过面之后，把封顶后被合并的溢出通知补成一条「还有 N 条」横幅
+    if(st && !notifQueue.length && notifOverflow > 0 && st.children.length < 3) showNotifOverflow(st);
   }
 
-  // fromQueue=true：这是从队列补显示，不再判静默窗口/同源去重（否则刚被上一条横幅带进会话，补显示那条会被吞）
-  function showNotif(from, text, onClick, fromQueue){
-    const char = STORY.characters[from];
-    if(!char) return;   // 角色不存在（换档），跳过
-    if(!fromQueue){
-      if(Date.now() < notifMuteUntil) return;   // 静默窗口内不打扰
-      // v0.9.276 同源去重：玩家正看着这个人的聊天就不再弹（只在到达时判一次）
-      if(typeof onClick !== 'function' && currentConvId === from && screens.chat && screens.chat.classList.contains('active')) return;
-      const st0 = $('notif-stack');
-      if(st0 && st0.children.length >= 3){
-        if(notifQueue.length < 20) notifQueue.push([from, text, onClick]);   // 满栈：排队而不是丢弃
-        return;
-      }
-    }
-    AudioSys.play('msg');  // v0.1.7: 消息提示音
-    const stack = $('notif-stack');
-    positionNotifStack();
-    // v0.9.285：满栈由这里拦住，不再需要「挤掉最旧一条」（那条通知玩家永远看不到）
-    // v0.9.174：通知横幅改原生按钮，键盘可 Tab 聚焦、Enter/Space 打开会话
-    const n = document.createElement('button');
-    n.type = 'button';
-    n.className = 'notif';
-    n.innerHTML = `
-      <span class="n-icon" style="background:${char.bg}">${avatarImg(char)}</span>
-      <span class="n-content">
-        <span class="n-title">${escapeHtml(window.t(char.name))}</span>
-        <span class="n-text">${escapeHtml((window.I18N && typeof window.I18N.translateAuto === 'function' && window.I18N.translateAuto(text)) || text)}</span>
-      </span>
-    `;
-    n.onclick = ()=>{
-      if(typeof onClick === 'function') onClick();
-      else openConversation(from);
-      n.remove();
-      flushNotifQueue();
-    };
-    stack.appendChild(n);
-    // v0.9.176：自动消失改为「悬停/聚焦时暂停、离开后按剩余时间继续」
-    // 修复前 5 秒定时无条件 n.remove()：键盘用户刚 Tab 到横幅、或鼠标正要点击时横幅突然消失，
-    // 被删除的按钮若正带焦点还会把焦点甩回 body，读屏与键盘用户丢失当前位置。
+  // v0.9.176：自动消失改为「悬停/聚焦时暂停、离开后按剩余时间继续」
+  // 修复前 5 秒定时无条件 n.remove()：键盘用户刚 Tab 到横幅、或鼠标正要点击时横幅突然消失，
+  // 被删除的按钮若正带焦点还会把焦点甩回 body，读屏与键盘用户丢失当前位置。
+  // v0.9.295：从 showNotif 抽出，普通通知与「还有 N 条」合并横幅共用同一套计时/暂停规则。
+  function attachNotifDismiss(n){
     let notifRemaining = 5000;   // 剩余可见时间（毫秒）
     let notifTimer = null;       // 当前计时器句柄
     let notifStartedAt = 0;      // 本段计时开始时刻（performance.now）
@@ -744,6 +715,62 @@
     n.addEventListener('focus', pauseNotifDismiss);
     n.addEventListener('blur', scheduleNotifDismiss);
     scheduleNotifDismiss();
+  }
+
+  // v0.9.295：队列 20 条封顶后被合并的溢出通知，补一条「还有 N 条新消息」横幅。
+  // 点开进消息列表（未读角标与未读会话都在那里），自动消失/悬停暂停与普通横幅一致。
+  // 说明：模板写单行是首屏 core 体积所迫（注释/空白会被压缩器剥掉，但模板字面量里的空白原样保留）。
+  function showNotifOverflow(stack){
+    const n = notifOverflow;
+    if(!n) return;
+    notifOverflow = 0;
+    if(!stack) return;
+    const b = document.createElement('button');
+    b.className = 'notif notif-overflow';
+    b.innerHTML = `<span class="n-icon">…</span><span class="n-content"><span class="n-title">${escapeHtml(window.t('新消息'))}</span><span class="n-text">${escapeHtml(window.t('还有 {n} 条新消息未显示，点开查看', {n}))}</span></span>`;
+    b.onclick = ()=>{ b.remove(); flushNotifQueue(); openApp('messages'); };
+    stack.appendChild(b);
+    attachNotifDismiss(b);
+  }
+
+  // fromQueue=true：这是从队列补显示，不再判静默窗口/同源去重（否则刚被上一条横幅带进会话，补显示那条会被吞）
+  function showNotif(from, text, onClick, fromQueue){
+    const char = STORY.characters[from];
+    if(!char) return;   // 角色不存在（换档），跳过
+    if(!fromQueue){
+      if(Date.now() < notifMuteUntil) return;   // 静默窗口内不打扰
+      // v0.9.276 同源去重：玩家正看着这个人的聊天就不再弹（只在到达时判一次）
+      if(typeof onClick !== 'function' && currentConvId === from && screens.chat && screens.chat.classList.contains('active')) return;
+      const st0 = $('notif-stack');
+      if(st0 && st0.children.length >= 3){
+        if(notifQueue.length < 20) notifQueue.push([from, text, onClick]);   // 满栈：排队而不是丢弃
+        else notifOverflow += 1;   // v0.9.295：队列也满 20 条了，不静默丢——计入队尾的「还有 N 条」合并横幅
+        return;
+      }
+    }
+    AudioSys.play('msg');  // v0.1.7: 消息提示音
+    const stack = $('notif-stack');
+    positionNotifStack();
+    // v0.9.285：满栈由这里拦住，不再需要「挤掉最旧一条」（那条通知玩家永远看不到）
+    // v0.9.174：通知横幅改原生按钮，键盘可 Tab 聚焦、Enter/Space 打开会话
+    const n = document.createElement('button');
+    n.type = 'button';
+    n.className = 'notif';
+    n.innerHTML = `
+      <span class="n-icon" style="background:${char.bg}">${avatarImg(char)}</span>
+      <span class="n-content">
+        <span class="n-title">${escapeHtml(window.t(char.name))}</span>
+        <span class="n-text">${escapeHtml((window.I18N && typeof window.I18N.translateAuto === 'function' && window.I18N.translateAuto(text)) || text)}</span>
+      </span>
+    `;
+    n.onclick = ()=>{
+      if(typeof onClick === 'function') onClick();
+      else openConversation(from);
+      n.remove();
+      flushNotifQueue();
+    };
+    stack.appendChild(n);
+    attachNotifDismiss(n);
   }
 
   // ===== 时间显示 =====
