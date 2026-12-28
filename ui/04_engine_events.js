@@ -233,6 +233,9 @@
     timeoutBar.hidden = true;
     freeInput.hidden = true;
     const expired = choice.timeout && choice.dueAt <= Date.now();
+    // v0.9.298：解锁输入栏必须放在分支之前——旧实现只在普通选项分支末尾写 bar.hidden=false，
+    // 自由输入分支提前 return，导致 #chat-input-bar 一直 hidden，输入框与发送钮都看不见（潜伏缺陷）。
+    bar.hidden = false;
 
     // 自由输入模式
     if(choice.freeInput){
@@ -292,7 +295,6 @@
       };
       opts.appendChild(btn);
     });
-    bar.hidden = false;
 
     // 限时回复
     if(choice.timeout){

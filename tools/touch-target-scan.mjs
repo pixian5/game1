@@ -562,8 +562,22 @@ async function main() {
     await new Promise((r) => setTimeout(r, 900));
   });
 
-  // 注：自由输入（choice.freeInput）剧情暂无触发路径，且当前存在「输入栏未解锁」的潜伏缺陷，
-  // 发送钮暂不可测；待该路径修复后再把 `#chat-free-send` 补进扫描器（见下一步待实现）。
+  // 单聊屏·自由输入（v0.9.298 修复输入栏未解锁后可达）：输入框 + 发送钮 + 返回 + 新消息胶囊
+  await overlay('chat-solo-free', '#chat-screen', async () => {
+    const e = window.__neonTest.engine;
+    const conv = e.state.conversations['susu'];
+    conv.pendingChoice = {
+      prompt: '触摸巡检自由输入',
+      options: [{ text: '选项一' }],
+      freeInput: { placeholder: '输入你想说的话…', keywords: [], defaultEffect: {} },
+    };
+    e.state.appsUnlocked = Object.assign({}, e.state.appsUnlocked, { messages: true });
+    openApp('messages');
+    await new Promise((r) => setTimeout(r, 400));
+    const row = document.querySelector('[data-conv="susu"]');
+    if (row) row.click();
+    await new Promise((r) => setTimeout(r, 900));
+  });
 
   // 群聊屏：群选项 + 返回 + 新消息胶囊
   await overlay('group-chat', '#group-chat-screen', async () => {
