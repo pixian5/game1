@@ -10,6 +10,9 @@
     '全部已读': 'Mark All Read',
     '已全部标为已读': 'All marked as read',
     '没有未读消息': 'No unread messages',
+    // v0.9.295：通知队列 20 条封顶后的溢出合并横幅
+    '新消息': 'New messages',
+    '还有 {n} 条新消息未显示，点开查看': '{n} more new messages — tap to view',
     '在线': 'Online',
     '正在输入…': 'Typing…',
     '有一个选择还没回答': 'A choice is still waiting for your answer',

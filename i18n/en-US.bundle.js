@@ -1,4 +1,4 @@
-/* neon-heart 英文译包 v0.9.294 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
+/* neon-heart 英文译包 v0.9.295 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
 
 /* ===== i18n/en-US.js ===== */
 /* ===== 霓虹心事 · English pack (en-US, v0.4.7 全量补完) =====
@@ -13,6 +13,9 @@
     '全部已读': 'Mark All Read',
     '已全部标为已读': 'All marked as read',
     '没有未读消息': 'No unread messages',
+    // v0.9.295：通知队列 20 条封顶后的溢出合并横幅
+    '新消息': 'New messages',
+    '还有 {n} 条新消息未显示，点开查看': '{n} more new messages — tap to view',
     '在线': 'Online',
     '正在输入…': 'Typing…',
     '有一个选择还没回答': 'A choice is still waiting for your answer',
