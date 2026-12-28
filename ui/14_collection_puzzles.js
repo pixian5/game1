@@ -122,7 +122,7 @@
     } else {
       html += '<div class="pd-section-title" style="margin-top:18px;">输入答案</div>';
       html += `<div class="pd-input-row">
-        <input type="text" class="pd-input" id="puzzle-answer-input" maxlength="4" placeholder="____" inputmode="numeric">
+        <input type="text" class="pd-input" id="puzzle-answer-input" maxlength="4" placeholder="____" inputmode="numeric" enterkeyhint="send">
         <button class="pd-submit" data-action="submit-puzzle">提交</button>
       </div>`;
       // v0.3.4: 多级提示链——首次显示 1 条，每次失败多揭示 1 条（无 hints 时回退单条 hint）
@@ -136,6 +136,13 @@
       }
     }
     content.innerHTML = html;
+    // v0.9.300：答案输入框回车等价点「提交」（growth chunk，不占 core 体积）
+    const pdInput = $('puzzle-answer-input');
+    if(pdInput){
+      pdInput.addEventListener('keydown', ev=>{
+        if(ev.key === 'Enter'){ ev.preventDefault(); handlePuzzleSubmit(); }
+      });
+    }
   }
   function handlePuzzleSubmit(){
     const input = $('puzzle-answer-input');
