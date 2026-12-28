@@ -245,9 +245,9 @@
       field.value = '';
       field.placeholder = choice.freeInput.placeholder || '输入你想说的话…';
       field.focus();
-      $('chat-free-input-field').dataset.convId = convId;
-      $('chat-free-input-field').dataset.keywords = JSON.stringify(choice.freeInput.keywords || []);
-      $('chat-free-input-field').dataset.defaultEffect = JSON.stringify(choice.freeInput.defaultEffect || {});
+      field.dataset.convId = convId;
+      field.dataset.keywords = JSON.stringify(choice.freeInput.keywords || []);
+      field.dataset.defaultEffect = JSON.stringify(choice.freeInput.defaultEffect || {});
       // 限时
       if(choice.timeout){
         if(expired){ setUiTimeout(()=> handleFreeSend(true), 0); return; }
@@ -357,21 +357,17 @@
     clearChatTimeout(convId);
     const conv = engine.state.conversations[convId];
     if(conv) conv.pendingChoice = null;
-    // 关键词匹配
     let matched = null;
     if(text){
       for(const kw of keywords){
-        if(kw.words && kw.words.some(w=> text.includes(w))){
-          matched = kw;
-          break;
-        }
+        if(kw.words && kw.words.some(w=> text.includes(w))){ matched = kw; break; }
       }
     }
     const finalText = text || '……';
     const finalEffects = matched ? {...(matched.effects||{})} : {...defaultEffect};
     engine.sendMessage(convId, finalText, finalEffects);
     bar.hidden = true;
-    const sr = $('chat-choice-sr'); if(sr) sr.textContent = '';   // v0.9.167：发送后清掉播报文本
+    const sr = $('chat-choice-sr'); if(sr) sr.textContent = '';
     if(matched && matched.reply){
       setUiTimeout(()=> toast(matched.reply), 1200);
     }
