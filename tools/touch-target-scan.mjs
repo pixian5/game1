@@ -546,6 +546,46 @@ async function main() {
     if (id) showFlashback(id, e.story.flashbacks[id]);
   });
 
+  /* ===== v0.9.297：单聊 / 群聊屏补扫 =====
+   * 此前 messages / groups 只量到列表首层；进会话后的 `.chat-opt` 选项、自由输入「发送」钮、
+   * 群聊选项都没进过扫描。这里挂 pendingChoice 后进会话，量选项栏与发送钮。 */
+  // 单聊屏：三条选项 + 返回 + 新消息胶囊
+  await overlay('chat-solo', '#chat-screen', async () => {
+    const e = window.__neonTest.engine;
+    const conv = e.state.conversations['susu'];
+    conv.pendingChoice = { prompt: '触摸巡检单聊选项', options: [{ text: '选项一' }, { text: '选项二' }, { text: '选项三' }] };
+    e.state.appsUnlocked = Object.assign({}, e.state.appsUnlocked, { messages: true });
+    openApp('messages');
+    await new Promise((r) => setTimeout(r, 400));
+    const row = document.querySelector('[data-conv="susu"]');
+    if (row) row.click();
+    await new Promise((r) => setTimeout(r, 900));
+  });
+
+  // 注：自由输入（choice.freeInput）剧情暂无触发路径，且当前存在「输入栏未解锁」的潜伏缺陷，
+  // 发送钮暂不可测；待该路径修复后再把 `#chat-free-send` 补进扫描器（见下一步待实现）。
+
+  // 群聊屏：群选项 + 返回 + 新消息胶囊
+  await overlay('group-chat', '#group-chat-screen', async () => {
+    const e = window.__neonTest.engine;
+    let g = e.state.groups['group_neon'];
+    if (!g) {
+      e.state.groups['group_neon'] = {
+        name: '闺蜜群', members: ['苏苏', '江屿', '沈砚之'],
+        messages: [{ from: 'susu', text: '测试群消息', time: e.getTime().time, day: e.state.day, ts: Date.now() }],
+        unread: 0, typing: false, finished: false,
+      };
+      g = e.state.groups['group_neon'];
+    }
+    g.pendingChoice = { prompt: '触摸巡检群聊选项', options: [{ text: '选项一' }, { text: '选项二' }, { text: '选项三' }] };
+    e.state.flags = Object.assign({}, e.state.flags, { group_created_group_neon: 1 });
+    openApp('groups');
+    await new Promise((r) => setTimeout(r, 400));
+    const row = document.querySelector('[data-group]');
+    if (row) row.click();
+    await new Promise((r) => setTimeout(r, 900));
+  });
+
   await browser.close();
 
   const vpLabel = `${VIEWPORT.width}x${VIEWPORT.height}` + (ZOOM > 100 ? `@${ZOOM}%` : '');
