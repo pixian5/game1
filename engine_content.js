@@ -336,6 +336,13 @@ Object.assign(PhoneEngine.prototype, {
   resolveEncounter(enc, optIdx){
     const opt = enc.choice?.options?.[optIdx];
     if(!opt) return false;
+    // v0.9.306：防重复派发——同一偶遇在被解析/关闭后，再快速点同一选项（双击、200ms 关闭
+    // 窗口内重复点、超时/手动同时命中）不再重复叠加好感/分项/回复/后续事件。与 resolveDream/
+    // resolveMemory 口径一致：以仍挂起的 encounter 交互为准，挂起已被移除即视为已处理，直接忽略。
+    const pending = this._findInteraction(item=>item.type === 'encounter' &&
+      (item.encounterId === enc.id || item.eventId === enc.id));
+    if(!pending) return false;
+    const pendingEventId = pending.eventId;
     // 应用 effects
     this._applyEffects({affection: opt.affection, personality: opt.personality, flags: opt.flags});
     // v0.1.10: 亲密度分项——偶遇是"一起经历过的事"，完成一次偶遇该角色 closeness +1
@@ -363,11 +370,8 @@ Object.assign(PhoneEngine.prototype, {
         this._setTimeout(()=> this.emit('messageReceived', {from:'narrator', text:opt.reply}), 1200);
       }
     }
-    const pending = this._findInteraction(item=>item.type === 'encounter' &&
-      (item.encounterId === enc.id || item.eventId === enc.id));
-    const pendingEventId = pending?.eventId;
     this.emit('encounterResolved', {enc, opt});
-    if(pending) this._removeInteraction(item=>item.id === pending.id);
+    this._removeInteraction(item=>item.id === pending.id);
     this.emit('stateChange', this.state);
     // 触发 then（赴约场景的后续事件）
     const thenEvt = enc.then || this._pendingEncounterThen || this.story.events?.[pendingEventId]?.then;

@@ -432,6 +432,24 @@ test('v0.1.10: 偶遇完成 → 亲密度额外+1（综合好感只随选项走�
   assert.equal(e.state.affection.jiangyu, main0 + 2);
 });
 
+test('v0.9.306: 偶遇选项重复点按只解析一次，好感/分项不重复叠加', ()=>{
+  const e = engine();
+  e.newGame();
+  e.state.currentLocation = 'bar';
+  e.state.day = 3;
+  assert.ok(e.tryEncounter('bar'), '应触发酒吧偶遇');
+  const enc = e.getPendingEncounter();
+  assert.ok(enc && enc.char === 'jiangyu', '挂起偶遇应为江屿');
+  const ad0 = e.state.affectionDetail.jiangyu.closeness;
+  const main0 = e.state.affection.jiangyu;
+  assert.equal(e.resolveEncounter(enc, 0), true, '首次解析应成功');
+  // 模拟双击/200ms 关闭窗口内重复点同一选项：第二次应被守卫忽略，不再叠加
+  assert.equal(e.resolveEncounter(enc, 0), false, '重复解析应被拒绝');
+  assert.equal(e.state.affection.jiangyu, main0 + 2, '综合好感只叠加一次');
+  assert.equal(e.state.affectionDetail.jiangyu.closeness, ad0 + 2, '亲密度只叠加一次');
+  assert.equal(e.getPendingEncounter(), null, '挂起偶遇已移除');
+});
+
 test('v0.1.10: 送投其所好的礼物 → 信任+1；普通礼物 → 亲密+1', ()=>{
   const e = engine();
   e.newGame();
