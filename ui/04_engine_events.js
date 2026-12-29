@@ -359,12 +359,17 @@
   }
   function handleFreeSend(isTimeout){
     const field = $('chat-free-input-field');
-    const text = field.value.trim();
+    const bar = $('chat-input-bar');
+    // v0.9.305：防重复派发——与普通选项的 bar.dataset.answered 守卫一致，作答后再触发
+    // （重复回车、按钮被程序/失焦异常再次触发、超时回调与手动同时命中）直接忽略，
+    // 避免同一选择二次入列、effects 被重复叠加。answered 标记在 showChatChoice 开头重置。
+    if(bar.dataset.answered === '1') return;
     const convId = field.dataset.convId;
     if(!convId) return;
+    bar.dataset.answered = '1';
+    const text = field.value.trim();
     const keywords = safeJSON(field.dataset.keywords || '[]', []);
     const defaultEffect = safeJSON(field.dataset.defaultEffect || '{}', {});
-    const bar = $('chat-input-bar');
     clearChatTimeout(convId);
     const conv = engine.state.conversations[convId];
     if(conv) conv.pendingChoice = null;
@@ -378,6 +383,9 @@
     const finalEffects = matched ? {...(matched.effects||{})} : {...defaultEffect};
     engine.sendMessage(convId, finalText, finalEffects);
     bar.hidden = true;
+    // 清掉输入框残留值与会话 id，避免下一选择亮出前残留旧文本/陈旧会话指向
+    field.value = '';
+    delete field.dataset.convId;
     const sr = $('chat-choice-sr'); if(sr) sr.textContent = '';
     if(matched && matched.reply){
       setUiTimeout(()=> toast(matched.reply), 1200);

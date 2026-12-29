@@ -128,3 +128,24 @@ test('自由输入：发送后选择已清，第二次触发不产生第二条�
   expect(after.messageCount).toBe(1);
   expect(after.lastText).toBe('在吗');
 });
+
+test('自由输入：发送后重复回车/重复点按钮不二次派发、effects 不重复叠加（v0.9.305）', async ({ page }) => {
+  const before = await seedFree(page, {
+    placeholder: 'x',
+    keywords: [{ words: ['咖啡'], effects: { affection: { luci: 1 } } }],
+    defaultEffect: {},
+  });
+  await page.fill('#chat-free-input-field', '来杯咖啡');
+  await page.press('#chat-free-input-field', 'Enter');
+  await page.waitForTimeout(200);
+
+  // 发送后再回车一次；再用程序触发一次发送按钮（绕过失焦/隐藏，逼近极端重复触发）
+  await page.keyboard.press('Enter');
+  await page.evaluate(() => { const b = document.querySelector('#chat-free-send'); b && b.click(); });
+  await page.waitForTimeout(200);
+
+  const after = await readLast(page);
+  expect(after.messageCount, '只应留下一条「我」的消息').toBe(1);
+  expect(after.lastText).toBe('来杯咖啡');
+  expect(after.affection, '好感只应叠加一次').toBe(before.affectionBefore + 1);
+});
