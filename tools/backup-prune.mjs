@@ -155,12 +155,23 @@ function makeRemote(sb) {
   };
 }
 
-function scanScript() {
-  // 一次远程循环读出全部备份的元数据；只读：ls/stat/gzip -t/tar -tzf/tar -xOf。
+// 短命令：只读线上版本号 + 备份文件名清单，避免一次性长会话被平台回收（503/lease lost）。
+function listScript() {
   return `set -u
 cd ${sh(DATA)} || exit 1
 printf 'ONLINE|%s\\n' "$(cat ${sh(`${REMOTE}/VERSION`)} 2>/dev/null | tr -d '\\r\\n')"
 for f in site-backup-before-v*.tgz; do
+  [ -e "$f" ] || continue
+  printf 'FILE|%s\\n' "$f"
+done`;
+}
+
+// 分批深解析：每批只处理传入的若干备份包，单批命令时长控制在平台租约以内；只读：ls/stat/gzip -t/tar -tzf/tar -xOf。
+function batchScanScript(files) {
+  const listed = files.map(name => sh(name)).join(' ');
+  return `set -u
+cd ${sh(DATA)} || exit 1
+for f in ${listed}; do
   [ -e "$f" ] || continue
   size=$(stat -c %s "$f")
   sha=$(sha256sum "$f" | awk '{print $1}')
@@ -560,12 +571,27 @@ async function run(options) {
     throw new Error(`KEEP GUARD 未通过：${requiredFiles.output}`);
   }
 
-  const scan = await remote(scanScript());
-  if (scan.code !== 0) throw new Error(`远程扫描失败：${scan.output}`);
-  const online = (scan.output.match(/^ONLINE\|(.+)$/m) || [])[1] || '';
+  // 先拉清单（短命令），再分批深解析，避免单条远程命令过长被平台回收。
+  const listRes = await remote(listScript());
+  if (listRes.code !== 0) throw new Error(`远程清单拉取失败：${listRes.output}`);
+  const online = (listRes.output.match(/^ONLINE\|(.+)$/m) || [])[1] || '';
   const target = options.target || online;
   if (!/^\d+\.\d+\.\d+$/.test(target)) throw new Error(`无法确定保留目标版本：${target || 'empty'}`);
-  const rows = scan.output.split('\n')
+  const filenames = listRes.output.split('\n')
+    .filter(line => line.startsWith('FILE|'))
+    .map(line => line.slice('FILE|'.length).trim())
+    .filter(Boolean);
+
+  const BATCH_SIZE = 6;
+  let scanOutput = '';
+  for (let i = 0; i < filenames.length; i += BATCH_SIZE) {
+    const batch = filenames.slice(i, i + BATCH_SIZE);
+    const batchRes = await remote(batchScanScript(batch));
+    if (batchRes.code !== 0) throw new Error(`远程分批扫描失败（第 ${i / BATCH_SIZE + 1} 批）：${batchRes.output}`);
+    scanOutput += `${batchRes.output}\n`;
+  }
+
+  const rows = scanOutput.split('\n')
     .filter(line => line.startsWith('ROW|'))
     .map(line => {
       const p = line.split('|');
