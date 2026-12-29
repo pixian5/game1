@@ -116,6 +116,23 @@ test('梦魇在选择前保持待解决状态，选择后才结算', ()=>{
   assert.ok(STORY.moods[e.state.mood]);
 });
 
+test('重复点按同一心情不重复记历史、不重复加性格', ()=>{
+  const e = engine();
+  e.state.mood = 'calm';
+  const emoBefore = e.state.personality.emotional;
+  // 切换到 tangled：应生效，emotional +1，历史记一条
+  assert.equal(e.setMood('tangled'), true);
+  assert.equal(e.state.personality.emotional, emoBefore + 1);
+  assert.equal(e.state.moodHistory.length, 1);
+  // 再次点按已选的 tangled：应为空操作，emotional 不再加、历史不增
+  assert.equal(e.setMood('tangled'), false);
+  assert.equal(e.state.personality.emotional, emoBefore + 1);
+  assert.equal(e.state.moodHistory.length, 1);
+  // 切回 calm：仍照常生效
+  assert.equal(e.setMood('calm'), true);
+  assert.equal(e.state.moodHistory.length, 2);
+});
+
 test('每日任务只计入当前游戏日', ()=>{
   const e = engine();
   e.state.day = 2;

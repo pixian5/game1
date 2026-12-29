@@ -889,6 +889,9 @@ Object.assign(PhoneEngine.prototype, {
 
   setMood(moodId){
     if(!this.story.moods[moodId]) return false;
+    // v0.9.307：已处于该心情时不再重复响应——重复点按同一心情按钮不应重复记心情历史、
+    // 也不应重复叠加 bonusPersonality（否则可连点刷性格分）。切换到不同心情仍照常生效。
+    if(this.state.mood === moodId) return false;
     this.state.mood = moodId;
     this.state.moodHistory.push({mood:moodId, day:this.state.day, ts:Date.now()});
     // 应用心情效果：写入对应 flag
