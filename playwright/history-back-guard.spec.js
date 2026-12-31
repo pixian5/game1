@@ -154,3 +154,193 @@ test('路线选择弹窗开着时连按返回：不离开游戏、弹窗不关�
   expect(await page.evaluate(() => !!window.__neonTest)).toBe(true);
   expect(await page.evaluate(() => !!document.getElementById('route-choice-modal'))).toBe(true);
 });
+
+test('主角档案编辑屏按返回：等价「取消」回档案页，再按返回回首页（v0.9.312）', async ({ page }) => {
+  await enterGame(page);
+  await page.evaluate(() => window.openApp('player'));
+  await page.waitForSelector('#player-app.active', { timeout: 10000 });
+  await page.click('#player-edit-btn');
+  await page.waitForSelector('#player-edit-screen.active', { timeout: 10000 });
+
+  // 修复前：第一次返回没反应（armed 变 false），第二次返回直接退出游戏
+  await page.goBack();
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('player-app');
+  expect(await page.evaluate(() => !!window.__neonTest)).toBe(true);
+
+  // 哨兵已补回：再按返回才离开档案页回首页
+  await page.goBack();
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('home-screen');
+  expect(await page.evaluate(() => !!window.__neonTest)).toBe(true);
+});
+
+test('约会场景屏按返回：等价「先离开」回约会列表并释放本周名额（v0.9.312）', async ({ page }) => {
+  await enterGame(page);
+  await page.evaluate(() => window.openApp('dates'));
+  await page.waitForSelector('#dates-app.active', { timeout: 10000 });
+  await page.evaluate(() => document.querySelector('#dates-content [data-date]').click());
+  await page.waitForSelector('#date-scene-screen.active', { timeout: 10000 });
+  // 进行中的约会占用本周名额（engine._pendingDate）
+  expect(await page.evaluate(() => !!(window.__neonTest.engine._pendingDate))).toBe(true);
+
+  await page.goBack();
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('dates-app');
+  expect(await page.evaluate(() => window.__neonTest.engine._pendingDate)).toBe(null);
+  expect(await page.evaluate(() => !!window.__neonTest)).toBe(true);
+
+  await page.goBack();
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('home-screen');
+});
+
+test('偶遇屏按返回：关闭偶遇回地图并清理待处理交互，不退出游戏（v0.9.312）', async ({ page }) => {
+  await enterGame(page);
+  const shown = await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    e.scheduleEvent('inv_shenyan_studio_scene');
+    const enc = e.getPendingEncounter();
+    if (!enc) return false;
+    window.__neonTest.showEncounter(enc);
+    return true;
+  });
+  expect(shown).toBe(true);
+  await page.waitForSelector('#encounter-screen.active', { timeout: 10000 });
+  expect(await page.evaluate(() => window.__neonTest.engine.getPendingInteractions().map((p) => p.type))).toContain('encounter');
+
+  await page.goBack();
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('map-app');
+  expect(await page.evaluate(() => window.__neonTest.engine.getPendingInteractions().map((p) => p.type))).not.toContain('encounter');
+  expect(await page.evaluate(() => !!window.__neonTest)).toBe(true);
+
+  await page.goBack();
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('home-screen');
+});
+
+test('阻塞场景（来电/梦境/闪回/带选项梦魇）按返回无效，连按不退出、Esc 也不切屏（v0.9.312）', async ({ page }) => {
+  // 来电：接听/挂断是剧情选择
+  await enterGame(page);
+  await page.evaluate(() => window.__neonTest.engine.emit('incomingCall', {
+    from: 'shenyan', name: '沈砚', script: [{ who: 'him', text: '喂' }], eventId: 'call_guard_probe',
+  }));
+  await page.waitForSelector('#incoming-call.active', { timeout: 10000 });
+  await page.goBack();
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('incoming-call');
+  expect(await page.evaluate(() => window.__neonHistoryGuard.isArmed())).toBe(true);
+  await page.goBack().catch(() => {});
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('incoming-call');
+  expect(await page.evaluate(() => !!window.__neonTest)).toBe(true);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('incoming-call');
+
+  // 梦境：选项必答（引擎每秒兜底会重开）
+  await page.goto('/?debug=1');
+  await enterGame(page);
+  await page.evaluate(() => { const id = Object.keys(window.STORY.dreams)[0]; window.openDreamScreen(id, window.STORY.dreams[id]); });
+  await page.waitForSelector('#dream-screen.active', { timeout: 10000 });
+  await page.goBack();
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('dream-screen');
+  expect(await page.evaluate(() => window.__neonHistoryGuard.isArmed())).toBe(true);
+  await page.goBack().catch(() => {});
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('dream-screen');
+  expect(await page.evaluate(() => !!window.__neonTest)).toBe(true);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('dream-screen');
+
+  // 闪回 / 带选项梦魇：backOne 明确拒绝（返回 false）、界面不动
+  await page.goto('/?debug=1');
+  await enterGame(page);
+  const fb = await page.evaluate(() => {
+    const fbs = window.STORY.flashbacks;
+    const id = Object.keys(fbs)[0];
+    window.showFlashback(id, fbs[id]);
+    return { active: document.querySelector('.screen.active').id, back: window.__neonHistoryGuard.backOne() };
+  });
+  expect(fb.active).toBe('flashback-screen');
+  expect(fb.back).toBe(false);
+
+  const nm = await page.evaluate(() => {
+    const nms = window.STORY.nightmares;
+    // 找一个带 resolve 选项（没有「醒来」按钮）的梦魇
+    const id = Object.keys(nms).find((k) => nms[k].resolve && nms[k].resolve.options && nms[k].resolve.options.length);
+    if (!id) return null;
+    window.openNightmareScreen(nms[id]);
+    return { active: document.querySelector('.screen.active').id, back: window.__neonHistoryGuard.backOne() };
+  });
+  expect(nm).not.toBe(null);
+  expect(nm.active).toBe('nightmare-screen');
+  expect(nm.back).toBe(false);
+});
+
+test('结局屏按返回：回首页而不是退出，再按返回才真的退出（v0.9.312）', async ({ page }) => {
+  await page.goto('/health.json');
+  await enterGame(page);
+  await page.evaluate(() => {
+    const first = window.STORY.endings[Object.keys(window.STORY.endings)[0]];
+    window.__neonTest.engine.emit('ending', first);
+  });
+  await page.waitForSelector('#ending-screen.active', { timeout: 10000 });
+
+  await page.goBack();
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('home-screen');
+  expect(await page.evaluate(() => !!window.__neonTest)).toBe(true);
+
+  await page.goBack();
+  await page.waitForTimeout(500);
+  expect(page.url()).toContain('/health.json');
+});
+
+test('Esc 与返回键同口径：旁白弹窗开着时 Esc 不切底层屏，选完恢复正常（v0.9.312）', async ({ page }) => {
+  await enterGame(page);
+  await page.evaluate(() => window.openApp('messages'));
+  await page.waitForSelector('#messages-app.active', { timeout: 10000 });
+  await page.evaluate(() => document.querySelector('[data-conv]').click());
+  await page.waitForSelector('#chat-screen.active', { timeout: 10000 });
+  await page.evaluate(() => window.__neonTest.engine.emit('choicePrompt', {
+    convId: 'narrator',
+    choice: { prompt: '旁白提问', options: [{ text: '选项一', effects: {} }, { text: '选项二', effects: {} }] },
+  }));
+  await page.waitForSelector('#narrator-choice-modal', { timeout: 10000 });
+
+  // 修复前：Esc 落到全局处理把底层 chat-screen 切到 messages-app（弹窗却还盖着）
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('chat-screen');
+  expect(await page.evaluate(() => !!document.getElementById('narrator-choice-modal'))).toBe(true);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('chat-screen');
+
+  // 选完后 Esc 恢复正常：聊天屏 → 会话列表
+  await page.evaluate(() => document.querySelector('[data-narrator-choice="0"]').click());
+  await page.waitForFunction(() => !document.getElementById('narrator-choice-modal'), null, { timeout: 5000 });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('messages-app');
+});
+
+test('回到首页后再按返回直接退出，不再需要按两次（无幽灵历史条目，v0.9.312）', async ({ page }) => {
+  await page.goto('/health.json');
+  await enterGame(page);
+  await page.evaluate(() => window.openApp('phone'));
+  await page.waitForSelector('#phone-app.active', { timeout: 10000 });
+
+  await page.goBack();
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('home-screen');
+
+  // 修复前：这里会停在首页毫无反应（旧实现下完层后无条件补哨兵），要再按一次才退出
+  await page.goBack();
+  await page.waitForTimeout(500);
+  expect(page.url()).toContain('/health.json');
+});

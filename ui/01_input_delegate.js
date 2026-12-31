@@ -258,24 +258,14 @@
     const tag = (e.target && e.target.tagName) || '';
     if(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;  // 表单内不拦截
     if(e.key === 'Escape'){
-      // v0.9.171：语音信箱详情抽屉打开时 Esc 先关抽屉，不能落到全局切屏把玩家带回主屏
-      const vmOverlay = document.getElementById('vm-overlay');
-      if(vmOverlay && !vmOverlay.hidden && typeof closeVmDetail === 'function'){
-        closeVmDetail();
-        e.preventDefault();
+      /* v0.9.312：Esc 与硬件返回键/返回手势统一走返回守卫的同一套出口（弹窗 → 语音抽屉 → 覆盖屏取消/关闭 →
+       * [data-back] → 回首页）。旧实现只认当前屏的 [data-back]，旁白选择弹窗开着时 Esc 会把弹窗底下的屏
+       * 从 chat-screen 偷偷切到 messages-app（弹窗却还盖着）；语音抽屉/赠礼弹窗/覆盖屏也各写各的。
+       * escapeOne() 对阻塞层（决策弹窗、来电/闪回/梦境/带选项梦魇）返回 true 但不做任何切换：既不切屏也不透传。 */
+      const guard = window.__neonHistoryGuard;
+      if(guard && typeof guard.escapeOne === 'function'){
+        if(guard.escapeOne()) e.preventDefault();
         return;
-      }
-      // v0.9.174：主角档案编辑弹窗打开时 Esc 等价于点「取消」（不能落到全局切屏回主屏）
-      const peScreen = document.getElementById('player-edit-screen');
-      if(peScreen && peScreen.classList.contains('active')){
-        const peCancel = peScreen.querySelector('[data-action="cancel-player-edit"]');
-        if(peCancel){ peCancel.click(); e.preventDefault(); return; }
-      }
-      const active = document.querySelector('.screen.active');
-      if(active && active.id !== 'home-screen' && active.id !== 'lock-screen'){
-        const back = active.querySelector('[data-back]');
-        if(back) back.click(); else showScreen('home');
-        e.preventDefault();
       }
       return;
     }
