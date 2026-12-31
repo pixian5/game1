@@ -117,3 +117,66 @@ test('浏览器禁用站点数据（localStorage 抛 SecurityError）时，设�
   expect(bodyLen, '设置屏内容必须真的渲染出来').toBeGreaterThan(200);
   expect(pageErrors.slice(before), '打开设置屏不应抛未捕获错误').toEqual([]);
 });
+
+/* v0.9.309：真实「阻止所有站点数据」是**属性 getter** 抛 SecurityError，不是 Storage 的方法抛错
+ * （上一版 v0.9.308 的用例只覆盖了方法抛错）。Chrome 阻止所有 Cookie 时读 `window.localStorage`
+ * 或 `window.sessionStorage` 这两个属性本身就会抛：
+ *   ① index.html 内联防回滚脚本 `!window.sessionStorage` 启动即抛未捕获错误；
+ *   ② engine_save.js `getAllSaves()` 的 `typeof localStorage !== 'undefined'` 抛错 → init() 在
+ *      `engine.hasAnySave()` 处中断 → `engine.newGame()` 不执行 → 解锁后通讯录/消息全空，游戏世界没初始化。
+ * 修法：两处都包 try（拿不到会话存储就跳过防回滚；拿不到 localStorage 就当无存储走内存降级）。
+ */
+test('浏览器阻止站点数据（localStorage/sessionStorage 属性 getter 抛 SecurityError）时，启动无未捕获错误且开局正常', async ({ page }) => {
+  await page.addInitScript(() => {
+    const denyLS = () => { throw new DOMException("Failed to read the 'localStorage' property from 'Window': Access is denied for this document.", 'SecurityError'); };
+    const denySS = () => { throw new DOMException("Failed to read the 'sessionStorage' property from 'Window': Access is denied for this document.", 'SecurityError'); };
+    try { Object.defineProperty(window, 'localStorage', { get: denyLS, configurable: true }); } catch (e) {}
+    try { Object.defineProperty(window, 'sessionStorage', { get: denySS, configurable: true }); } catch (e) {}
+  });
+  const pageErrors = [];
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+
+  await page.goto('/?debug=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 30000 });
+  await page.waitForTimeout(600);
+  expect(pageErrors, '启动阶段不得有未捕获错误（含 index.html 内联防回滚脚本）').toEqual([]);
+
+  await page.click('#lock-screen');
+  await page.waitForTimeout(800);
+  // 开场「苏苏欢迎消息」是 scheduleEvent('intro_susu') 延时投递的，要等它真的落到 conversations 里
+  await page.waitForFunction(() => {
+    const s = window.__neonTest.engine.state;
+    return Object.values(s.conversations || {}).reduce((n, c) => n + ((c.messages || []).length), 0) > 0;
+  }, null, { timeout: 10000 });
+  // init() 里 engine.hasAnySave() 若被存储异常打断，newGame() 不会执行：开场消息/flag 都是 0
+  const st = await page.evaluate(() => {
+    const s = window.__neonTest.engine.state;
+    return {
+      day: s.day,
+      convs: Object.keys(s.conversations || {}).length,
+      msgs: Object.values(s.conversations || {}).reduce((n, c) => n + ((c.messages || []).length), 0),
+      flags: Object.keys(s.flags || {}).length,
+    };
+  });
+  expect(st.day, '新开一局应从第 1 天开始').toBe(1);
+  expect(st.convs, '对话容器应已建好').toBeGreaterThan(0);
+  expect(st.msgs, '开场消息必须已写入（newGame 真的执行了）').toBeGreaterThan(0);
+  expect(st.flags, '开局 flag 必须已写入（newGame 真的执行了）').toBeGreaterThan(0);
+
+  // 设置屏也照常可开（与上一条用例同一条降级链）
+  await page.click('[data-app="settings"]');
+  await page.waitForTimeout(400);
+  await expect(page.locator('#settings-app')).toHaveClass(/active/);
+  const bodyLen = await page.locator('#settings-body').evaluate((el) => el.innerHTML.length);
+  expect(bodyLen).toBeGreaterThan(200);
+
+  // 存档写失败时给玩家看的是中文原因，不再把浏览器 SecurityError 的英文原文整句弹出来（v0.9.309）
+  const saveRes = await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    const ok = e.save('slot1', { manual: true });
+    return { ok, err: e.lastStorageError };
+  });
+  expect(saveRes.ok).toBe(false);
+  expect(saveRes.err).toBe('浏览器存储不可用');
+  expect(pageErrors).toEqual([]);
+});

@@ -1089,7 +1089,13 @@ Object.assign(PhoneEngine.prototype, {
     let recovery = null;
     let normalized = {};
     let usedBackup = false;
-    const hasStorage = typeof localStorage !== 'undefined' && localStorage && typeof localStorage.getItem === 'function';
+    // v0.9.309：浏览器「阻止所有站点数据 / 阻止所有 Cookie」时，读 `window.localStorage` 这个**属性本身**
+    // 就会抛 SecurityError（不是 getItem 抛）。原先这里裸算 `typeof localStorage`，一抛错就让 init() 在
+    // hasAnySave() 处中断、newGame() 不执行——解锁后通讯录/消息全空，整个游戏世界没初始化。
+    // 读不到就当「无存储」，走下方 _memorySaves 内存存档降级，和 getItem 抛错时的处理一致。
+    let hasStorage = false;
+    try { hasStorage = typeof localStorage !== 'undefined' && !!localStorage && typeof localStorage.getItem === 'function'; }
+    catch(_) { hasStorage = false; }
     if(hasStorage){
       let mainRaw = null;
       let readError = null;
@@ -1165,6 +1171,9 @@ Object.assign(PhoneEngine.prototype, {
       || e.code === 22 || /quota|exceeded|storage is full/i.test(message)){
       return '浏览器存储已满';
     }
+    // v0.9.309：浏览器禁用站点数据时抛的是 SecurityError（message 是英文原文，如 Access is denied...）
+    // 直接透传会把一整句英文 Chrome 报错弹给玩家；统一翻成「浏览器存储不可用」（i18n 已有英文对照）。
+    if(name === 'SecurityError') return '浏览器存储不可用';
     return message || '浏览器存储不可用';
   },
 
