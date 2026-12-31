@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.309**（总闸离线档通过，已上线；core 500,827B）。本轮进度见 [当前开发进度](docs/20270101-0053-当前开发进度-豆包.md)；待办见 [下一步待实现](docs/20270101-0053-下一步待实现-豆包.md)；上线记录见 [0.9.308 正式上线记录](docs/20270101-0053-0.9.308正式上线记录-豆包.md)；运维清理见 [线上箱磁盘清理记录](docs/20261229-0934-线上箱磁盘清理-豆包.md)。
+- 当前版本：**v0.9.309**（总闸离线档通过，已上线；core 500,911B）。本轮进度见 [当前开发进度](docs/20270101-0206-当前开发进度-豆包.md)；待办见 [下一步待实现](docs/20270101-0206-下一步待实现-豆包.md)；上线记录见 [0.9.309 正式上线记录](docs/20270101-0206-0.9.309正式上线记录-豆包.md)；运维清理见 [线上箱磁盘清理记录](docs/20261229-0934-线上箱磁盘清理-豆包.md)。
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2027-01-01 02:06 v0.9.309**：Chrome「阻止所有 Cookie / 阻止所有站点数据」时，读 `window.localStorage` / `window.sessionStorage` 的**属性 getter 本身**抛 `SecurityError`（不是方法抛错，v0.9.308 的用例漏了这个真实模型）。实测 v0.9.308 启动即冒两条未捕获 pageerror：① `index.html` 内联防回滚脚本 `!window.sessionStorage`；② `engine_save.js` `getAllSaves()` 的 `typeof localStorage` 裸判断抛错 → `init()` 在 `engine.hasAnySave()` 处中断、`newGame()` 不执行（解锁后 day=1/convs=4/msgs=0/flags=0，游戏世界没初始化）。修：`getAllSaves()` 的 `hasStorage` 判断包 try/catch 走内存降级；内联脚本 `var ss=null; try{ ss=window.sessionStorage }catch(_){}` 且重载前读写也包 try；CSP 内联哈希按新脚本重算（`sha256-caVI/…`）；`_describeStorageError()` 把 `SecurityError` 翻成「浏览器存储不可用」（不再把 Chrome 英文原文弹给玩家）。`playwright/watch-toggle-sync.spec.js` 新增第 5 条（getter 抛错 → 启动 0 pageerror、开场消息到达、day=1/flags>0、设置屏可开、save 失败原因中文），两次 `git stash` 反证均 1 failed，修复后 spec **5 passed**；36 个 `data-app` 在 getter 抛错模型下 0 未捕获错误；save_io 4/4、save_ring 6/6、save_quota 2/2、regressions 全过；总闸 `npm run gate` 离线档全过（`.gate-stamp` head `bbeb0d0`）；远端 DB 125/0；core **500,911B**（+84B，余量 11,089B）。01:59 **已上线**（commit `bbeb0d0`，发布链 7/7、precheck 16/16、快照 89/89、diff 9/9、预览冒烟 6/6、upload 90/90、正式站冒烟 5/5、postcheck pass、回滚 dry 0.9.308 零副作用、备份 `site-backup-before-v0.9.309-20270101015911.tgz`）；正式站 getter 抛错探针 0 pageerror、开场消息到达、设置屏 1,758 字。详见 [0.9.309 正式上线记录](docs/20270101-0206-0.9.309正式上线记录-豆包.md)、[当前开发进度](docs/20270101-0206-当前开发进度-豆包.md)、[下一步待实现](docs/20270101-0206-下一步待实现-豆包.md)。
 
 **2027-01-01 00:53 v0.9.308**：浏览器「禁用站点数据」时点「设置」打不开——`ui/22_settings.js` `renderSettings()` 读 `localStorage.getItem('neon_reduce_motion')` 没包 try，抛 `SecurityError` 中断在 `showScreen('settings')` 之前（屏幕停在首页、`settings-body` 空、pageerror）。改为 try/catch 降级按「未开启」渲染；`playwright/watch-toggle-sync.spec.js` 新增第 4 条（initScript 覆盖 Storage 方法抛 `SecurityError` → 点设置 → active + 渲染 >200 字 + 无 pageerror），随 `test:watch-toggle` 自动跑，`git stash` 反证 1 failed。新 spec 4 passed；总闸 `npm run gate` 离线档全过（`.gate-stamp` head `f009430`）；远端 DB 125/0；core 500,827B 不变（account chunk +31B）。00:47 **已上线**（commit `f009430`，发布链 7/7、precheck 16/16、快照 89/89、diff 9/9、预览冒烟 6/6、upload 90/90、正式站冒烟 5/5、postcheck pass、回滚 dry 0.9.307 零副作用、备份 `site-backup-before-v0.9.308-20270101004713.tgz`）；线上禁用存储探针设置屏可开（bodyLen 1758、无 pageerror）。详见 [0.9.308 正式上线记录](docs/20270101-0053-0.9.308正式上线记录-豆包.md)、[当前开发进度](docs/20270101-0053-当前开发进度-豆包.md)、[下一步待实现](docs/20270101-0053-下一步待实现-豆包.md)。
 
