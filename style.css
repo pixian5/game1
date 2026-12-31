@@ -26,6 +26,11 @@
   --accent3:#39d6ff;
   --green:#4ade80;
   --red:#f87171;
+  /* v0.9.314：来电接听/挂断按钮是白字压在 --green/--red 上，实测对比度只有 1.74 / 2.77:1（WCAG AA 要 4.5:1）。
+     与 --accent-strong 同一思路：--green/--red 仍是装饰/文字主色，另立「专供白字底色」的深一档，
+     白字对比度 5.02 / 4.83:1。 */
+  --green-strong:#15803d;
+  --red-strong:#dc2626;
   --serif:"Songti SC","STSong",serif;
   --sans:-apple-system,"PingFang SC",sans-serif;
 }
@@ -483,8 +488,9 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
   .call-actions{gap:24px 40px;}
 }
 .call-btn:active{transform:scale(0.9);}
-.call-btn.decline{background:var(--red);}
-.call-btn.accept{background:var(--green);animation:callPulse 1.5s ease-in-out infinite;}
+/* v0.9.314：来电按钮白字对比度 1.74/2.77 → 5.02/4.83（底改用深一档 --green-strong / --red-strong） */
+.call-btn.decline{background:var(--red-strong);}
+.call-btn.accept{background:var(--green-strong);animation:callPulse 1.5s ease-in-out infinite;}
 @keyframes callPulse{0%,100%{box-shadow:0 0 0 0 rgba(74,222,128,0.7)}50%{box-shadow:0 0 0 20px rgba(74,222,128,0)}}
 .call-timer{font-size:13px;color:var(--ink-dim);margin-top:24px;letter-spacing:0.1em;font-family:monospace;}
 .call-script{

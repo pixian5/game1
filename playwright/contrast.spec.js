@@ -191,6 +191,17 @@ test('不透明文字在真实底色上对比度 ≥ 4.5:1（v0.9.166）', async
   await settleScreen(page);
   await run('chat', ['.msg .time', '.chat-prompt', '.msg.sys', '.msg.recv', '.msg.send']);
 
+  // v0.9.314：来电屏是阻塞场景（必须接听/挂断才能继续），此前一直不在对比度断言范围：
+  // 白字压在 --green/--red 亮底上实测只有 1.74 / 2.77:1，远低于 WCAG AA 4.5:1。
+  await page.evaluate(() => {
+    window.__neonTest.engine.emit('incomingCall', {
+      from: 'shenyan', name: '沈砚', script: [{ who: 'him', text: '喂，是我。' }], eventId: 'contrast_probe_call',
+    });
+  });
+  await page.waitForSelector('#incoming-call.active', { timeout: 10000 });
+  await settleScreen(page);
+  await run('call', ['#incoming-call .call-btn', '#incoming-call .call-name', '#incoming-call .call-label']);
+
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   console.log(`[contrast] 取样 ${total} 处：${JSON.stringify(counts)}`);
   // 防止选择器失效后用例变成空跑：关键屏必须真的取到样本
@@ -198,6 +209,7 @@ test('不透明文字在真实底色上对比度 ≥ 4.5:1（v0.9.166）', async
   expect(counts.messages, '消息列表没取到时间戳样本').toBeGreaterThanOrEqual(1);
   expect(counts.shop, '商城没取到样本').toBeGreaterThanOrEqual(2);
   expect(counts.collection, '图鉴没取到样本').toBeGreaterThanOrEqual(2);
+  expect(counts.call, '来电屏没取到接听/挂断按钮样本').toBeGreaterThanOrEqual(2);
   expect(total, '总样本数过少，检查选择器是否失效').toBeGreaterThanOrEqual(20);
   expect(fails, `对比度不达标的文字：\n${fails.join('\n')}`).toEqual([]);
 });

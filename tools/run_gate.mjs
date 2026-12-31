@@ -162,7 +162,7 @@ if(MODE !== 'hook'){
   // v0.9.261：contrast.spec.js 从 v0.9.166 就存在，但一直只在 full 档（test:browser）里跑，
   // 默认档 25 步完全没有对比度判据——改一行颜色能一路绿到线上。这一档把 11 个屏 / 95 处取样的
   // 真实截图取色对比度检查拉进默认档（三内核，约 60 秒）。
-  npm('无障碍对比度（真实截图取色，12 屏 106 处 ≥4.5:1）', 'test:contrast');
+  npm('无障碍对比度（真实截图取色，12 屏 110 处 ≥4.5:1）', 'test:contrast');
   // v0.9.264：触摸屏点一下就进 :hover 且点了不退（iOS Safari），主题卡会一直保持 scale(1.02)、
   // 心情/策略选项点完后整块保持高亮。判据两头钉：check_ui 静态（hover 必须关在 @media (hover:hover) 内）
   // + 这条动态（桌面 hover 仍生效、hover:none 上下文收到 mousemove 也不该生效），约 17 秒。
