@@ -1,19 +1,24 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<link rel="preload" as="script" href="bundle.e2a7a4e0.js?v=0.9.308" crossorigin fetchpriority="high">
+<link rel="preload" as="script" href="bundle.6989ba27.js?v=0.9.309" crossorigin fetchpriority="high">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-3XS6/kTwiB/eNCmVA4J6vGCiK5L0E84PdVc/YN3cBvI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'">
-<title>霓虹心事 · 林夏的手机 · v0.9.308</title>
-<meta name="version" content="v0.9.308">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-caVI/iBgko2PDEgRd5yuu6xoNHnu3WbLr8+vjGd6i7s='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'">
+<title>霓虹心事 · 林夏的手机 · v0.9.309</title>
+<meta name="version" content="v0.9.309">
 <script>
 (function(){
   'use strict';
   var meta = document.querySelector('meta[name="version"]');
   var pageVersion = meta && meta.content ? meta.content.replace(/^v/i, '') : '';
   window.__APP_VERSION__ = pageVersion;
-  if(!pageVersion || !('caches' in window) || !window.sessionStorage) return;
+  // v0.9.309：浏览器「阻止所有站点数据 / 阻止所有 Cookie」时，读 window.sessionStorage 这个属性本身就会抛
+  // SecurityError（不是 getItem 抛）。裸写 window.sessionStorage 会让这段防回滚脚本启动即抛未捕获错误；
+  // 拿不到会话存储就静默跳过（没有 SW 缓存时本来也无需防回滚重载）。
+  var ss = null;
+  try { ss = window.sessionStorage; } catch(_) {}
+  if(!pageVersion || !('caches' in window) || !ss) return;
 
   var GUARD_KEY = 'nh-sw-rollback-reload';
   var reloaded = false;
@@ -48,8 +53,10 @@
       // 页面低于缓存：旧页面被新缓存卡住；页面高于缓存：回滚后新页面遇到旧缓存。
       // 两种版本错配都只重载一次，后者才是“回滚首访”的常见方向。
       var guard = pageVersion + '>' + cacheVersion;
-      if(sessionStorage.getItem(GUARD_KEY) === guard) return;
-      sessionStorage.setItem(GUARD_KEY, guard);
+      try {
+        if(ss.getItem(GUARD_KEY) === guard) return;
+        ss.setItem(GUARD_KEY, guard);
+      } catch(_) { return; }   // v0.9.309：记不住防重入标记就不重载，避免反复刷新死循环
       reloaded = true;
       location.reload();
     }).catch(function(){});
@@ -876,6 +883,6 @@
   </div>
 </div>
 
-<script src="bundle.e2a7a4e0.js?v=0.9.308" crossorigin></script>
+<script src="bundle.6989ba27.js?v=0.9.309" crossorigin></script>
 </body>
 </html>
