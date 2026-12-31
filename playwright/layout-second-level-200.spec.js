@@ -306,6 +306,13 @@ const SCENES = [
       if(b) b.click();
     });
   }],
+  // v0.9.313：来电屏是阻塞场景（必须接听/挂断），原固定 64×64 圆形按钮在 200% 字号下中英文都撑爆：
+  // 英文 Decline 133px 文字横溢出圆并与接听钮相撞，中文两字竖排溢出圆外。放在最后，避免遗留状态。
+  ['来电屏（英文长文案按钮，v0.9.313）', async (page) => {
+    await page.evaluate(() => window.__neonTest.engine.emit('incomingCall', {
+      from: 'shenyan', name: '沈砚', script: [{ who: 'him', text: '喂，是我。' }], eventId: 'call_layout_gate_09313',
+    }));
+  }],
 ];
 
 async function scanAll(page, lang){
