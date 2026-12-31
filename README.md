@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.310**（总闸离线档通过，已上线；core 500,911B）。本轮进度见 [当前开发进度](docs/20270101-0206-当前开发进度-豆包.md)；待办见 [下一步待实现](docs/20270101-0206-下一步待实现-豆包.md)；上线记录见 [0.9.309 正式上线记录](docs/20270101-0206-0.9.309正式上线记录-豆包.md)；运维清理见 [线上箱磁盘清理记录](docs/20261229-0934-线上箱磁盘清理-豆包.md)。
+- 当前版本：**v0.9.310**（总闸离线档通过，已上线；core 501,086B）。本轮进度见 [当前开发进度](docs/20270101-0312-当前开发进度-豆包.md)；待办见 [下一步待实现](docs/20270101-0312-下一步待实现-豆包.md)；上线记录见 [0.9.310 正式上线记录](docs/20270101-0312-0.9.310正式上线记录-豆包.md)；运维清理见 [线上箱磁盘清理记录](docs/20261229-0934-线上箱磁盘清理-豆包.md)。
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2027-01-01 03:12 v0.9.310**：阻塞式决策弹窗开着时返回键失效——`ui/00b_history_guard.js` 的 `backOne()` 不认 `#narrator-choice-modal`（旁白选择）与 `#route-choice-modal`（路线选择）：单聊屏弹旁白选择后连按返回，弹窗底下的屏被逐层切走 `chat-screen → messages-app → home-screen`（弹窗还盖着，答完被留在别的屏）；路线弹窗挂在首页时真实路径连按两次返回直接离开游戏。修：新增 `blockingDecisionOpen()`（`visible()` 的 `getClientRects` 口径），`backOne()` 直接拒绝，`popstate` 最先分支 `armed=false; arm(); return;`（界面不动、弹窗不关，补回被消耗的哨兵）。回归 `history-back-guard.spec.js` +2 条（现 6 条；stash 反证 2 failed → 6 passed）；core 501,086B（+175B，余量 10,914B）；总闸 52 步全过；发布链在 upload 撞上免费箱挂起 exit 3，箱子恢复后逐文件 sha256 核对 89/89 一致 + 冒烟 5/5 + postcheck pass + 回滚 dry OK，线上/预览 0.9.310 @ `4ff8f2e`。详见 [0.9.310 正式上线记录](docs/20270101-0312-0.9.310正式上线记录-豆包.md)。
 
 **2027-01-01 02:06 v0.9.309**：Chrome「阻止所有 Cookie / 阻止所有站点数据」时，读 `window.localStorage` / `window.sessionStorage` 的**属性 getter 本身**抛 `SecurityError`（不是方法抛错，v0.9.308 的用例漏了这个真实模型）。实测 v0.9.308 启动即冒两条未捕获 pageerror：① `index.html` 内联防回滚脚本 `!window.sessionStorage`；② `engine_save.js` `getAllSaves()` 的 `typeof localStorage` 裸判断抛错 → `init()` 在 `engine.hasAnySave()` 处中断、`newGame()` 不执行（解锁后 day=1/convs=4/msgs=0/flags=0，游戏世界没初始化）。修：`getAllSaves()` 的 `hasStorage` 判断包 try/catch 走内存降级；内联脚本 `var ss=null; try{ ss=window.sessionStorage }catch(_){}` 且重载前读写也包 try；CSP 内联哈希按新脚本重算（`sha256-caVI/…`）；`_describeStorageError()` 把 `SecurityError` 翻成「浏览器存储不可用」（不再把 Chrome 英文原文弹给玩家）。`playwright/watch-toggle-sync.spec.js` 新增第 5 条（getter 抛错 → 启动 0 pageerror、开场消息到达、day=1/flags>0、设置屏可开、save 失败原因中文），两次 `git stash` 反证均 1 failed，修复后 spec **5 passed**；36 个 `data-app` 在 getter 抛错模型下 0 未捕获错误；save_io 4/4、save_ring 6/6、save_quota 2/2、regressions 全过；总闸 `npm run gate` 离线档全过（`.gate-stamp` head `bbeb0d0`）；远端 DB 125/0；core **500,911B**（+84B，余量 11,089B）。01:59 **已上线**（commit `bbeb0d0`，发布链 7/7、precheck 16/16、快照 89/89、diff 9/9、预览冒烟 6/6、upload 90/90、正式站冒烟 5/5、postcheck pass、回滚 dry 0.9.308 零副作用、备份 `site-backup-before-v0.9.309-20270101015911.tgz`）；正式站 getter 抛错探针 0 pageerror、开场消息到达、设置屏 1,758 字。详见 [0.9.309 正式上线记录](docs/20270101-0206-0.9.309正式上线记录-豆包.md)、[当前开发进度](docs/20270101-0206-当前开发进度-豆包.md)、[下一步待实现](docs/20270101-0206-下一步待实现-豆包.md)。
 
