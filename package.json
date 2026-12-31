@@ -1,10 +1,11 @@
 {
   "name": "neon-heart-game",
   "private": true,
-  "version": "0.9.310",
+  "version": "0.9.311",
   "scripts": {
     "backup:list": "node tools/pull_backup.mjs --list",
     "backup:pull": "node tools/pull_backup.mjs",
+    "box:keepalive": "node tools/box-keepalive.mjs",
     "build": "node tools/build_bundle.mjs",
     "build:release": "node tools/build-release.mjs",
     "check:cache-integrity": "node tools/check-cache-integrity.mjs",

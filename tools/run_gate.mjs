@@ -114,6 +114,8 @@ const node = (label, file) => steps.push({ label, cmd: process.execPath, args: [
 npm('离线检查集（译包语法预检 / 版本号 / 剧情数据 / 界面静态 / 回归 / 剧情链路 / 路线时序 / 路线矩阵 / 覆盖探测 / 双语翻译层与文字覆盖 / 监控租约并发）', 'verify:offline');
 if(hasEslint()) npm('代码规范（eslint）', 'lint');
 else console.log('[总闸] 未安装测试依赖（没有 node_modules），跳过代码规范检查');
+// v0.9.311：免费箱保活脚本离线自检（stub 替身，秒级，不碰线上）
+steps.push({ label: '免费箱保活脚本自检（stub 替身，不碰线上）', cmd: process.execPath, args: [path.join(ROOT, 'tools/box-keepalive.mjs'), '--selftest'] });
 
 if(MODE !== 'hook'){
   npm('结局可达性（17 个结局）', 'check:endings');
@@ -255,6 +257,28 @@ if(MODE !== 'hook' && !(await portOpen())){
   for(let i = 0; i < 40 && !(await portOpen()); i++) await new Promise(r => setTimeout(r, 400));
 }
 
+/* v0.9.311：默认档/完整档跑得久（默认档约 39 分钟），而免费箱 30 分钟无活动会自动挂起——
+ * 2027-01-01 0.9.310 发布轮就因此在 upload 的 cp/重启那一步撞上 `machine has an active suspend operation`（链 exit 3）。
+ * 这里在跑步骤前拉起独立保活子进程（本进程用 spawnSync 同步跑步骤，定时器发不出去，必须独立进程），
+ * 结束（通过或失败）都 SIGTERM 杀掉；没有 INSTABOX_API_KEY 或找不到 instabox 时静默跳过，不影响检查。
+ * 离线档（--hook，约 50~150 秒）不需要保活。 */
+let keepalive = null;
+function stopKeepalive(){
+  if(keepalive){ try { keepalive.kill('SIGTERM'); } catch(_){} keepalive = null; }
+}
+if(MODE !== 'hook' && process.env.INSTABOX_API_KEY){
+  const ibx = process.env.INSTABOX_BIN || 'instabox';
+  const found = spawnSync('sh', ['-c', `command -v ${JSON.stringify(ibx)}`], { encoding: 'utf8' });
+  if(found.status === 0 && String(found.stdout).trim()){
+    keepalive = spawn(process.execPath, [path.join(ROOT, 'tools/box-keepalive.mjs'), '--parent-pid', String(process.pid)], { cwd: ROOT, stdio: ['ignore', 'inherit', 'inherit'], env: process.env });
+    keepalive.on('error', () => { keepalive = null; });
+    process.on('exit', stopKeepalive);
+    console.log('[总闸] 已启动免费箱保活子进程（每 5 分钟探活一次，防 30 分钟空闲自动挂起）');
+  } else {
+    console.log(`[总闸] 未找到 ${ibx}，跳过免费箱保活（不影响检查）`);
+  }
+}
+
 console.log(`[总闸] 提交 ${head.slice(0, 7)}，执行「${LABEL[MODE]}」共 ${steps.length} 步${dirty ? '（工作区有未提交改动，检查的是工作区当前内容）' : ''}`);
 let failed = null;
 for(const step of steps){
@@ -276,6 +300,7 @@ for(const step of steps){
 }
 
 if(server) server.kill();
+stopKeepalive();
 
 if(failed){
   console.log(`\n[总闸] ✗ 未通过：${failed.label}`);
