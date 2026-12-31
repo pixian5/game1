@@ -32,8 +32,18 @@
     return true;
   };
 
+  /* v0.9.310：阻塞式决策弹窗（旁白选择 #narrator-choice-modal / 路线选择 #route-choice-modal）打开期间，
+   * 返回键必须完全无效。旧实现 backOne() 不认这两类弹窗，会去点弹窗底下那一屏的 [data-back]：
+   *   - 实测在单聊屏弹旁白选择后连按返回：底下的屏 chat-screen → messages-app → home-screen 被逐层切走，
+   *     弹窗却还盖着；玩家选完后被留在别的屏（甚至首页），而不是原来的对话。
+   *   - 路线选择弹窗挂在首页（showScreen('home') 后挂 #phone），连按两次返回直接离开游戏。
+   * 两者都违背「阻塞式剧情决策必须选完」的设计，所以这里先认出它们。 */
+  const blockingDecisionOpen = () =>
+    visible('#narrator-choice-modal') || visible('#route-choice-modal');
+
   /** 关掉一层界面；返回 true 表示确实关掉了一层 */
   function backOne() {
+    if (blockingDecisionOpen()) return false;   // v0.9.310：阻塞决策弹窗不能被返回键绕过
     if (visible('#gift-send-modal') && clickIn('#gift-send-modal', '[data-action="cancel-gift"]')) return true;
     if (visible('#vm-overlay') && clickIn('#vm-overlay', '[data-vm-close]')) return true;
     const active = document.querySelector('.screen.active');
@@ -65,6 +75,13 @@
 
   window.addEventListener('popstate', () => {
     const active = document.querySelector('.screen.active');
+    if (blockingDecisionOpen()) {
+      // v0.9.310：阻塞决策弹窗开着时，返回键什么也不做——界面不动、弹窗不关；
+      // 同时把刚被这次返回消耗掉的哨兵补回去（armed 先清再布防），连按返回也留在游戏里直到选完。
+      armed = false;
+      arm();
+      return;
+    }
     if (!active || active.id === 'lock-screen' || active.id === 'home-screen') {
       // 锁屏/首页交给浏览器，玩家能正常退出
       armed = false;

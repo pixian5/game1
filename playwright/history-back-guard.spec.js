@@ -95,3 +95,62 @@ test('首页按返回：不拦截，允许玩家真的退出（v0.9.258）', asy
   await page.waitForTimeout(500);
   expect(page.url()).toContain('/health.json');
 });
+
+test('旁白选择弹窗开着时按返回：底层界面不被切走、弹窗不关、连按也不退出（v0.9.310）', async ({ page }) => {
+  await enterGame(page);
+  await page.evaluate(() => window.openApp('messages'));
+  await page.waitForSelector('#messages-app.active', { timeout: 10000 });
+  await page.evaluate(() => document.querySelector('[data-conv]').click());
+  await page.waitForSelector('#chat-screen.active', { timeout: 10000 });
+  // 触发一个阻塞式旁白选择（与引擎 choicePrompt 的 narrator 分支一致）
+  await page.evaluate(() => window.__neonTest.engine.emit('choicePrompt', {
+    convId: 'narrator',
+    choice: { prompt: '旁白提问', options: [{ text: '选项一', effects: {} }, { text: '选项二', effects: {} }] },
+  }));
+  await page.waitForSelector('#narrator-choice-modal', { timeout: 10000 });
+
+  await page.goBack();
+  await page.waitForTimeout(400);
+  // 修复前：弹窗底下的屏被偷偷点掉 [data-back]，chat-screen → messages-app（弹窗却还盖着）
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('chat-screen');
+  expect(await page.evaluate(() => !!document.getElementById('narrator-choice-modal'))).toBe(true);
+
+  // 连按第二次返回：哨兵已补回，依旧留在原屏、弹窗还在、游戏没被离开
+  await page.goBack();
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('chat-screen');
+  expect(await page.evaluate(() => !!document.getElementById('narrator-choice-modal'))).toBe(true);
+  expect(await page.evaluate(() => !!window.__neonTest)).toBe(true);
+
+  // 选完后返回键恢复正常：弹窗消失 → 返回回到会话列表
+  await page.evaluate(() => document.querySelector('[data-narrator-choice="0"]').click());
+  await page.waitForFunction(() => !document.getElementById('narrator-choice-modal'), null, { timeout: 5000 });
+  await page.goBack();
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('messages-app');
+});
+
+test('路线选择弹窗开着时连按返回：不离开游戏、弹窗不关、屏不变（v0.9.310）', async ({ page }) => {
+  // 先访问同源另一页，才有「上一页」可回（修复前第二次返回会真的退回 /health.json）
+  await page.goto('/health.json');
+  await enterGame(page);
+  // 真实路径：玩家原本在某个 App 里（历史里已有返回守护的哨兵），到点弹路线选择后会被 showScreen('home') 带回首页
+  await page.evaluate(() => window.openApp('messages'));
+  await page.waitForSelector('#messages-app.active', { timeout: 10000 });
+  await page.evaluate(() => window.__neonTest.engine.emit('routeChoiceReady', {
+    prompt: '选线',
+    options: [{ route: 'shenyan', text: '沈砚线', hint: '' }, { route: 'luci', text: '陆迟线', hint: '' }],
+  }));
+  await page.waitForSelector('#route-choice-modal', { timeout: 10000 });
+
+  await page.goBack();
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('home-screen');
+  expect(await page.evaluate(() => !!document.getElementById('route-choice-modal'))).toBe(true);
+
+  await page.goBack().catch(() => {});
+  await page.waitForTimeout(400);
+  expect(page.url()).toContain('/?debug=1');
+  expect(await page.evaluate(() => !!window.__neonTest)).toBe(true);
+  expect(await page.evaluate(() => !!document.getElementById('route-choice-modal'))).toBe(true);
+});
