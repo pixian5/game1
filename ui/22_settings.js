@@ -8,7 +8,11 @@
     if(!body) return;
     const lang = (typeof I18N !== 'undefined' && I18N.getLang) ? I18N.getLang() : 'zh-CN';
     const vols = AudioSys.getVolumes();
-    const reduce = localStorage.getItem('neon_reduce_motion') === '1';
+    // v0.9.308：浏览器禁用站点数据时 `localStorage.getItem` 会抛 SecurityError。
+    // 本函数在设置入口里排在 `showScreen('settings')` **之前**，一抛错整条分支中断——
+    // 玩家点「设置」没任何反应、页面还冒一条未捕获错误。这里吞掉异常按「未开启减弱动效」渲染。
+    let reduce = false;
+    try { reduce = localStorage.getItem('neon_reduce_motion') === '1'; } catch(_) {}
     const hints = engine.state.showOptionHints !== false;
     // v0.9.293：引擎里 `watchMode` 是**布尔值**（`setWatchMode` 里 `= !!enabled`），
     // 这里原来写 `!!engine.state.watchMode?.enabled`——对布尔值取 `.enabled` 恒为 undefined，

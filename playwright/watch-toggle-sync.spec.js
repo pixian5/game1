@@ -82,3 +82,38 @@ test('设置屏勾选能开启观赏模式，且重进设置屏仍保持勾选�
   await openSettings(page);
   await expect(page.locator('#set-watch')).toBeChecked();
 });
+
+/* v0.9.308：存储被禁时设置屏也要能打开
+ * 缺陷：renderSettings() 里 `localStorage.getItem('neon_reduce_motion')` 没包 try，
+ * 而设置入口的调用顺序是 `renderSettings(); showScreen('settings');`——
+ * 浏览器禁用站点数据（或隐私策略让 localStorage 抛 SecurityError）时，
+ * 读一下偏好就抛错，整条分支中断：点「设置」毫无反应，还冒一条未捕获错误。
+ * 修法：读取包 try，异常按「未开启减弱动效」渲染。
+ */
+test('浏览器禁用站点数据（localStorage 抛 SecurityError）时，设置屏仍能打开并渲染', async ({ page }) => {
+  // 用 init script 把 Storage 的方法一律改成抛 SecurityError，模拟「禁用站点数据」
+  await page.addInitScript(() => {
+    const deny = () => { throw new DOMException('The operation is insecure.', 'SecurityError'); };
+    for (const k of ['getItem', 'setItem', 'removeItem', 'clear', 'key']) {
+      try { Object.defineProperty(Storage.prototype, k, { value: deny, configurable: true }); } catch (e) {}
+    }
+  });
+  const pageErrors = [];
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+
+  await page.goto('/?debug=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 30000 });
+  await page.evaluate(() => { window.__neonTest.engine.state.day = 12; });
+  await page.click('#lock-screen');
+  await page.waitForTimeout(800);
+
+  const before = pageErrors.length;
+  // 走真实入口：点桌面上的「设置」图标（不是直接调 openApp）
+  await page.click('[data-app="settings"]');
+  await page.waitForTimeout(400);
+
+  await expect(page.locator('#settings-app'), '存储不可用时设置屏也必须切进来').toHaveClass(/active/);
+  const bodyLen = await page.locator('#settings-body').evaluate((el) => el.innerHTML.length);
+  expect(bodyLen, '设置屏内容必须真的渲染出来').toBeGreaterThan(200);
+  expect(pageErrors.slice(before), '打开设置屏不应抛未捕获错误').toEqual([]);
+});
