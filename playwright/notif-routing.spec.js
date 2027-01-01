@@ -106,3 +106,49 @@ test('系统类通知点击直达对应 App（不再落进某个人的聊天）'
     ).toBe(c.expectScreen);
   }
 });
+
+test('第 1 天节日历未解锁时，点「今日节日」通知展示节日正文而不是死出口（v0.9.320）', async ({ page }) => {
+  await page.goto('/?debug=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 30000 });
+  await page.click('#lock-screen');
+  await page.waitForSelector('#home-screen.active', { timeout: 10000 });
+  // 等过开局 4 秒通知静默窗口，否则下面触发的节日通知会被吞掉
+  await page.waitForTimeout(4300);
+  const r = await page.evaluate(async () => {
+    const e = window.__neonTest.engine;
+    const stack = document.getElementById('notif-stack');
+    const ms = document.getElementById('milestone-notif-stack');
+    stack.innerHTML = '';
+    if (ms) ms.innerHTML = '';
+    const date = e.getDateLabel();
+    const holidayToday = window.STORY.seasons.holidays[`${date.month}-${date.date}`];
+    const unlockedBefore = window.__neonAppUnlock.compute(e.state).has('calendar2');
+    // 第 1 天（固定 7 月 15 日）首次推进时间必触发 checkHoliday → 抵达霓城纪念日
+    e.advanceTime(60);
+    await new Promise((res) => setTimeout(res, 600));
+    const items = [...stack.querySelectorAll('.notif')];
+    const target = items.find((n) => n.innerText.includes('今日节日'));
+    const seen = items.map((n) => n.innerText.replace(/\s+/g, ' ').slice(0, 24));
+    if (target) target.click();
+    await new Promise((res) => setTimeout(res, 350));
+    const toastEl = document.getElementById('toast');
+    return {
+      holidayId: holidayToday && holidayToday.id,
+      unlockedBefore,
+      seen,
+      clicked: !!target,
+      active: (document.querySelector('.screen.active') || {}).id || '',
+      toast: toastEl && !toastEl.hidden ? toastEl.textContent : '',
+      milestoneText: ms ? ms.textContent : '',
+      calendar2UnlockedNow: window.__neonAppUnlock.compute(e.state).has('calendar2'),
+    };
+  });
+  expect(r.holidayId, '前置：第 1 天应固定为「抵达霓城纪念日」').toBe('arrive_day');
+  expect(r.unlockedBefore, '前置：第 1 天节日历不应已解锁（若已解锁测的就不是未解锁分支）').toBe(false);
+  expect(r.clicked, `没找到「今日节日」通知横幅，实际：${r.seen.join(' | ') || '（空）'}`).toBe(true);
+  expect(r.toast, '未解锁时点击不应再弹「还没上线」的死出口 toast').not.toContain('还没上线');
+  expect(r.active, '未解锁点击后不应误切到其他屏').toBe('home-screen');
+  expect(r.milestoneText, '未解锁时应展示节日正文（含节日名）').toContain('抵达霓城纪念日');
+  expect(r.milestoneText, '未解锁时应展示节日正文（含正文内容）').toContain('你第一次踏上霓城');
+  expect(r.calendar2UnlockedNow, '点通知不应绕过解锁规则提前把节日历解锁').toBe(false);
+});

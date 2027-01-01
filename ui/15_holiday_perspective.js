@@ -52,8 +52,19 @@
     content.innerHTML = html;
   }
   engine.on('holidayTriggered', ({holiday, date})=>{
-    // v0.9.275：节日通知点开进「节日历」（calendar2），此前默认落到苏苏聊天，和节日内容毫无关系
-    showNotif('susu', `${window.t('今日节日：{name}', {name: optTranslate(holiday.name)})}`, ()=>{ if(window.openApp) window.openApp('calendar2'); });
+    const holidayName = optTranslate(holiday.name);
+    showNotif('susu', `${window.t('今日节日：{name}', {name: holidayName})}`, ()=>{
+      // v0.9.320：节日历第 10 天才上线，但第 1 天（固定 7 月 15 日）首次推进时间必触发「抵达霓城纪念日」，
+      // 此时点通知直接 openApp('calendar2') 会被解锁拦截成「这个 App 还没上线」的死出口。
+      // 未解锁时改为把节日正文展示出来；解锁后仍直达节日历（v0.9.275 口径不变）。
+      const unlocked = window.__neonAppUnlock
+        ? window.__neonAppUnlock.compute(engine.state).has('calendar2')
+        : engine.state.day >= 10;
+      if(unlocked && window.openApp){ window.openApp('calendar2'); return; }
+      const detail = `${holiday.icon ? holiday.icon + ' ' : '🎉 '}${holidayName}${holiday.text ? '：' + optTranslate(holiday.text) : ''}`;
+      if(typeof showMilestoneNotif === 'function') showMilestoneNotif(detail, 'egg', 4000);
+      else toast(detail);
+    });
   });
 
   // ===== v0.0.10 男主视角+反向剧情 =====
