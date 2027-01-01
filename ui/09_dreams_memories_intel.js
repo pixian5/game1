@@ -74,11 +74,13 @@
     });
   });
   engine.on('memoryResolved', ({opt})=>{
+    // v0.9.323：记住本次结算的回忆屏对象；延时回相册只认它，不能误伤 1.5 秒内新开的另一段回忆
+    const resolvedEnc = currentEncounter && currentEncounter.isMemory ? currentEncounter : null;
     setUiTimeout(()=>{
       if(opt.shard) toast('✦ ' + t('获得回忆碎片：{shard}', {shard: opt.shard}));
     }, 300);
     setUiTimeout(()=>{
-      if(screens.encounter.classList.contains('active')) showScreen('album');
+      if(resolvedEnc && currentEncounter === resolvedEnc && screens.encounter.classList.contains('active')) closeEncounter();
     }, 1500);
   });
 

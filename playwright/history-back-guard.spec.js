@@ -391,3 +391,54 @@ test('回忆屏点 ✕ / 返回键 / Esc 回相册而不是落到未解锁的空
   expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('album-app');
   expect(await page.evaluate(() => JSON.stringify(window.__neonTest.engine.state.resolvedMemories))).toBe('{}');
 });
+
+test('回忆 A 的延时回相册不会把 1.5 秒内新开的回忆 B 踢掉（v0.9.323）', async ({ page }) => {
+  await page.goto('/?debug=1');
+  await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+  await page.click('#lock-screen');
+  await page.waitForSelector('#home-screen.active', { timeout: 10000 });
+  await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    e.unlockPhoto('neon_city');
+    e.unlockPhoto('rooftop_night');
+    e.emit('stateChange', e.state);
+  });
+  await page.evaluate(() => window.openApp('album'));
+  await page.waitForSelector('#album-app.active', { timeout: 10000 });
+  await page.click('#album-grid [data-photo="neon_city"]');
+  await page.waitForSelector('#photo-view.active', { timeout: 10000 });
+  await page.click('#photo-view [data-memory="neon_city"]');
+  await page.waitForSelector('#encounter-screen.active', { timeout: 5000 });
+  expect(await page.locator('#encounter-title').textContent()).toContain('回忆 · 高架桥上的风');
+
+  // 选完回忆 A 后立刻点 ✕ 回相册，再在 A 的 1500ms 延时回调触发前打开未解回忆 B
+  await page.click('#encounter-options .dream-opt');
+  const quick = await page.evaluate(() => {
+    const q = s => document.querySelector(s);
+    q('#encounter-close').click();
+    q('#album-grid [data-photo="rooftop_night"]').click();
+    q('#photo-view [data-memory="rooftop_night"]').click();
+    return {
+      active: (q('.screen.active') || {}).id,
+      title: q('#encounter-title').textContent,
+    };
+  });
+  expect(quick.active).toBe('encounter-screen');
+  expect(quick.title).toContain('回忆 · 江屿的吉他');
+
+  // 等过回忆 A 原本的 1500ms 延时：修复前会无条件 showScreen('album') 把回忆 B 踢掉
+  await page.waitForTimeout(1700);
+  const afterA = await page.evaluate(() => ({
+    active: (document.querySelector('.screen.active') || {}).id,
+    title: document.getElementById('encounter-title').textContent,
+    resolved: JSON.stringify(window.__neonTest.engine.state.resolvedMemories),
+  }));
+  expect(afterA.active).toBe('encounter-screen');
+  expect(afterA.title).toContain('回忆 · 江屿的吉他');
+  expect(afterA.resolved).toBe('{"mem_neon_city":true}');
+
+  // 选完回忆 B 后仍会在自己的 1500ms 后回到相册并记下 B 已解
+  await page.click('#encounter-options .dream-opt');
+  await page.waitForSelector('#album-app.active', { timeout: 5000 });
+  expect(await page.evaluate(() => JSON.stringify(window.__neonTest.engine.state.resolvedMemories))).toBe('{"mem_neon_city":true,"mem_rooftop_night":true}');
+});
