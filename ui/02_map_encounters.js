@@ -18,7 +18,19 @@
       skipBtn.disabled = true;
       showTimeAdvanceOverlay(window.t('一夜过去…'));
       engine.advanceToNextDay(8);
-      setUiTimeout(()=>{ skipBtn.disabled = false; renderMap(); }, 800);
+      setUiTimeout(()=>{
+        skipBtn.disabled = false;
+        renderMap();
+        // v0.9.331：点按钮时铺的「一夜过去…」遮罩必须在 800ms 后收掉；
+        // 旧代码从未隐藏它，而 advanceToNextDay 多数日期不会排队时间推进事件，
+        // 全屏遮罩会把地图永久挡住，玩家连返回都点不了。
+        // 若跨夜真的排队了 pendingTimeAdvances，遮罩交给该事件的 timeAdvanceEnd 收，
+        // 避免引擎还在后台推进时间时玩家提前操作地图。
+        const pendingAdv = engine.state.pendingTimeAdvances;
+        if((!pendingAdv || pendingAdv.length === 0) && $('time-adv')){
+          $('time-adv').hidden = true;
+        }
+      }, 800);
     };
     list.appendChild(skipBtn);
     Object.entries(STORY.locations).forEach(([id, loc])=>{
