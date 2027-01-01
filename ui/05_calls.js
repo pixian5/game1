@@ -117,6 +117,11 @@
     showIncomingCall(call);
   });
 
+  // v0.9.328：通话界面收起时先尝试恢复被来电打断的阻塞剧情屏（闪回/梦魇/偶遇等），没有再回首页
+  function resumeAfterCall(){
+    if(typeof restorePendingUi === 'function' && restorePendingUi()) return true;
+    return false;
+  }
   function handleCallAction(action){
     const call = window._currentCall;
     if(!call) return;
@@ -137,7 +142,7 @@
       // v0.9.36：读回已结局存档时可能还挂着来电，挂断后应回到结局屏而不是主屏。
       if(engine.state && engine.state.ended && engine.state.lastEndingId){
         showScreen('ending');
-      } else {
+      } else if(!resumeAfterCall()){
         showScreen('home');
       }
       toast('已挂断');
@@ -155,8 +160,9 @@
         finishCallTimer(call);
         const evt = engine.story.events[call.eventId];
         setUiTimeout(()=>{
-          showScreen('home');
+          // v0.9.328：先清当前来电，再恢复被这通电话打断的闪回等剧情屏；没有才回首页
           window._currentCall = null;
+          if(!resumeAfterCall()) showScreen('home');
           if(evt && evt.then) engine.scheduleEvent(evt.then);
         }, 1500);
         return;

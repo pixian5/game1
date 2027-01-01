@@ -91,6 +91,13 @@
 
   // ===== 闪回/前传章节 =====
   let currentFlashback = null;
+  // v0.9.328：来电打断未结算的闪回屏后（拒接/接完/漏接），等通话结束再恢复闪回，避免直接回首页导致闪回永久丢失
+  function restoreInterruptedFlashback(){
+    if(!currentFlashback) return false;
+    if(screens.flashback && screens.flashback.classList.contains('active')) return true;
+    showScreen('flashback');
+    return true;
+  }
   function showFlashback(fbId, fb){
     currentFlashback = {fbId, fb, choices:[]};
     // v0.1.6: 闪回时间标签改为按数据读取（原先固定显示"五年前"，与九年/八年前内容矛盾）
@@ -139,7 +146,10 @@
       engine.resolveFlashback(currentFlashback.fbId, currentFlashback.choices);
       toast(opt?.shard ? t('收集碎片：{shard}', {shard: opt.shard}) : '回忆结束');
       currentFlashback = null;
-      setUiTimeout(()=> showScreen('home'), 1800);
+      // v0.9.328：仅当仍停留在闪回屏时才延时回首页；期间若来电抢占，不能把来电屏盖回首页
+      setUiTimeout(()=>{
+        if(screens.flashback && screens.flashback.classList.contains('active')) showScreen('home');
+      }, 1800);
       return;
     }
   });
@@ -159,7 +169,10 @@
   engine.on('callMissed', (eventId)=>{
     if(window._currentCall?.eventId === eventId){
       window._currentCall = null;
-      if(screens.incomingCall?.classList.contains('active')) showScreen('home');
+      if(screens.incomingCall?.classList.contains('active')){
+        // v0.9.328：漏接后也要恢复被来电打断的剧情屏（闪回/梦魇/偶遇等），不能一律丢回首页
+        if(!(typeof restorePendingUi === 'function' && restorePendingUi())) showScreen('home');
+      }
     }
     toast('未接来电');
   });

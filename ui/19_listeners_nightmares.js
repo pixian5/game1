@@ -136,6 +136,8 @@
       showRouteChoiceModal(STORY.routeChoice);
       return true;
     }
+    // v0.9.328：闪回屏被来电/梦魇等抢占后仍在等待选择，恢复时优先把它切回来（social chunk 未加载时无此函数）
+    if(typeof restoreInterruptedFlashback === 'function' && restoreInterruptedFlashback()) return true;
     const advancing = engine.state.pendingTimeAdvances?.[0];
     if(advancing) showTimeAdvanceOverlay(STORY.events?.[advancing.eventId]?.text);
     return false;
