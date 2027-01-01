@@ -1,4 +1,4 @@
-/* neon-heart 英文译包 v0.9.314 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
+/* neon-heart 英文译包 v0.9.315 — 由 14 个源文件按加载顺序合并（tools/build_bundle.mjs） */
 
 /* ===== i18n/en-US.js ===== */
 /* ===== 霓虹心事 · English pack (en-US, v0.4.7 全量补完) =====
@@ -819,6 +819,8 @@
     "✓ 重看真相结局": "✓ Replay the True Ending",
     "✦ 揭示真相结局": "✦ Reveal the True Ending",
     "心声：{inner}": "Inner voice: {inner}",
+    // v0.9.315：男主视角场景心声前缀原是 CSS ::before 写死的中文，改由界面渲染 tEsc('心声 ·')
+    "心声 ·": "Inner voice ·",
     "✓ 性格已画像": "✓ Personality profiled",
     "编辑主角档案": "Edit protagonist",
     "自定义姓名、昵称和性格画像": "Customize your name, nickname, and personality",
