@@ -127,7 +127,8 @@
     let html = `<div class="pscene-time">${escapeHtml(scene.time)}</div>`;
     html += `<div class="pscene-title">${tEsc(scene.title)}</div>`;
     html += `<div class="pscene-narration">${escapeHtml(scene.narration)}</div>`;
-    html += `<div class="pscene-inner">${escapeHtml(scene.innerVoice)}</div>`;
+    // v0.9.315：心声前缀从 CSS ::before 移进 DOM 并经 tEsc 翻译（原先英文模式下仍显示中文「心声 · 」）
+    html += `<div class="pscene-inner"><span class="pscene-inner-label">${tEsc('心声 ·')}</span> ${escapeHtml(scene.innerVoice)}</div>`;
     if(scene.choice){
       html += `<div class="pscene-choice-prompt">${tEsc(scene.choice.prompt)}</div>`;
       html += '<div class="pscene-options">';

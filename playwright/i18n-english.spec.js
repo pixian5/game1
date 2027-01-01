@@ -78,3 +78,60 @@ test('中文模式下界面保持中文且打开全部应用不报错（v0.9.12�
   const seen = new Set(Object.values(perApp).flat());
   for(const label of ['设置', '消息', '通讯录', '礼物商城']) expect(seen.has(label), `中文模式下应当能看到「${label}」`).toBe(true);
 });
+
+/* v0.9.315：男主视角场景（perspective-scene-screen）一直不在首层/深入扫描里——它需要通关路线才解锁，
+ * 之前的探针/用例没造 endingSeen，点了场景按钮其实停在视角列表页，漏掉了屏幕里 CSS ::before 写死的中文
+ * 「心声 · 」（英文模式仍显示中文）。这条用例走真实入口打开场景，连伪元素一起查中文残留。 */
+test('英文模式下男主视角场景不残留中文（含 CSS 伪元素，v0.9.315）', async ({page}) => {
+  const errors = [];
+  page.on('pageerror', err => errors.push(String(err && err.message ? err.message : err)));
+  await page.goto('/?debug=1');
+  await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine);
+  await page.evaluate(() => { try { localStorage.clear(); } catch (_) {} });
+  await page.click('#lock-screen');
+  await page.evaluate(async () => {
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const e = window.__neonTest.engine;
+    e.state.day = 12; e.state.minute = 20 * 60;
+    e.state.affection = { shenyan: 16, luci: 16, jiangyu: 16 };
+    e.state.endingSeen = { shenyan_good: true };   // 解锁沈砚之视角
+    await window.I18N.setLang('en-US');
+    e.emit('stateChange', e.state);
+    await sleep(500);
+    e.state.appsUnlocked = Object.fromEntries([...document.querySelectorAll('[data-app]')].map(el => [el.dataset.app, true]));
+    e.state.endingSeen = { shenyan_good: true };
+  });
+  await page.evaluate(() => window.openApp('perspective'));
+  await expect(page.locator('#perspective-app')).toHaveClass(/active/);
+  const sceneBtn = page.locator('#perspective-content [data-pscene]').first();
+  await expect(sceneBtn).toBeVisible();
+  await sceneBtn.click();
+  await expect(page.locator('#perspective-scene-screen')).toHaveClass(/active/);
+  await page.waitForTimeout(300);
+  const res = await page.evaluate(() => {
+    const scr = document.querySelector('#perspective-scene-screen');
+    const leaks = [];
+    const walker = document.createTreeWalker(scr, NodeFilter.SHOW_TEXT);
+    let n;
+    while((n = walker.nextNode())){
+      const t = (n.nodeValue || '').trim();
+      if(!t || !/[\u4e00-\u9fff]/.test(t)) continue;
+      const el = n.parentElement;
+      if(!el || el.offsetParent === null) continue;
+      leaks.push('TEXT ' + t.slice(0, 80));
+    }
+    for(const el of scr.querySelectorAll('*')){
+      if(el.offsetParent === null) continue;
+      for(const pseudo of ['::before', '::after']){
+        const c = getComputedStyle(el, pseudo).content;
+        if(c && c !== 'none' && c !== 'normal' && /[\u4e00-\u9fff]/.test(c)) leaks.push('PSEUDO ' + pseudo + ' ' + c);
+      }
+    }
+    const label = scr.querySelector('.pscene-inner-label');
+    return { leaks, label: label ? label.textContent.trim() : '', body: scr.innerText };
+  });
+  expect(errors).toEqual([]);
+  expect(res.label, '心声前缀应翻译为英文').toBe('Inner voice ·');
+  expect(res.body).toContain('Inner voice ·');
+  expect(res.leaks, `英文模式视角场景残留中文：\n${res.leaks.join('\n')}`).toEqual([]);
+});
