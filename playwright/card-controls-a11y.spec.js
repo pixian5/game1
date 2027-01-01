@@ -207,3 +207,42 @@ test('谜题卡、视角场景/心声选项、可约会场景为按钮：Enter �
   await expect(page.locator('#dates-app')).toHaveClass(/active/);
   expect((await activeInfo(page, `#dates-content [data-date="${dateId}"]`)).activeIsTarget).toBe(true);
 });
+/* ===== v0.9.316：视角场景选完选项的 1.5s 自动返回不能抢屏 =====
+ * 修前：点选项后立即点返回并回到首页，旧 setUiTimeout 到点仍会 renderPerspective + showScreen('perspective')，
+ * 把玩家从首页/别的 App 强行拉回视角页；返回列表后 1.5s 内重开另一场景也会被旧定时器关掉。
+ */
+test('视角场景选完选项立刻返回/切屏后，延时返回不抢屏（v0.9.316）', async ({ page }) => {
+  await bootAll(page);
+  await page.evaluate(() => window.openApp('perspective'));
+  await expect(page.locator('#perspective-app')).toHaveClass(/active/);
+  const ids = await page.evaluate(() => [...document.querySelectorAll('#perspective-content [data-pscene]')].map(b => b.dataset.pscene));
+  expect(ids.length).toBeGreaterThanOrEqual(2);
+
+  // 1) 选完立刻返回并回首页：1.9s 后仍停在首页，且场景已看进度照常落盘
+  await page.locator(`#perspective-content [data-pscene="${ids[0]}"]`).click();
+  await expect(page.locator('#perspective-scene-screen')).toHaveClass(/active/);
+  await page.locator('#pscene-content .pscene-opt').first().click();
+  await page.locator('#perspective-scene-screen .back-btn').click();
+  await expect(page.locator('#perspective-app')).toHaveClass(/active/);
+  await page.locator('#perspective-app .back-btn').click();
+  await expect(page.locator('#home-screen')).toHaveClass(/active/);
+  await page.waitForTimeout(1900);
+  await expect(page.locator('#home-screen')).toHaveClass(/active/);
+  await expect(page.locator('#perspective-app')).not.toHaveClass(/active/);
+  await page.waitForFunction(id => window.__neonTest.engine.state.perspectivesSeen.shenyan[id.split(':')[1]] === true, ids[0]);
+
+  // 2) 选完立刻返回并打开另一场景：1.9s 后仍停在第二场景，不被旧定时器拉回列表
+  await page.evaluate(() => window.openApp('perspective'));
+  await expect(page.locator('#perspective-app')).toHaveClass(/active/);
+  await page.locator(`#perspective-content [data-pscene="${ids[0]}"]`).click();
+  await expect(page.locator('#perspective-scene-screen')).toHaveClass(/active/);
+  await page.locator('#pscene-content .pscene-opt').first().click();
+  await page.locator('#perspective-scene-screen .back-btn').click();
+  await expect(page.locator('#perspective-app')).toHaveClass(/active/);
+  await page.locator(`#perspective-content [data-pscene="${ids[1]}"]`).click();
+  await expect(page.locator('#perspective-scene-screen')).toHaveClass(/active/);
+  const title2 = await page.locator('#pscene-title').innerText();
+  await page.waitForTimeout(1900);
+  await expect(page.locator('#perspective-scene-screen')).toHaveClass(/active/);
+  await expect(page.locator('#pscene-title')).toHaveText(title2);
+});

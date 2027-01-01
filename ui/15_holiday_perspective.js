@@ -59,6 +59,18 @@
   // ===== v0.0.10 男主视角+反向剧情 =====
   let currentPerspectiveCharId = null;
   let currentPsceneId = null;
+  // v0.9.316：场景会话号 + 延时返回句柄。选完选项的 1.5s 自动返回若在玩家已点返回/切到别的屏后才触发，
+  // 会把玩家从首页或其它 App 强行拉回视角页；重开场景也要作废旧定时器与选项锁。
+  let psceneSession = 0;
+  let psceneReturnTimer = null;
+  let psceneChoiceLocked = false;
+  function cancelPsceneReturn(){
+    if(psceneReturnTimer){
+      window.clearTimeout(psceneReturnTimer);
+      if(typeof uiTimers !== 'undefined' && uiTimers && uiTimers.delete) uiTimers.delete(psceneReturnTimer);
+      psceneReturnTimer = null;
+    }
+  }
   // v0.9.173：从视角场景返回列表时把焦点还给刚打开的场景按钮
   let perspReturnFocusId = null;
   function restorePerspFocus(){
@@ -115,6 +127,10 @@
     }).join('');
   }
   function openPerspectiveScene(charSceneId){
+    // v0.9.316：每次打开/重开场景都作废旧场景的延时返回并解锁选项，防止跨场景误切屏
+    cancelPsceneReturn();
+    psceneSession++;
+    psceneChoiceLocked = false;
     const [charId, sceneId] = charSceneId.split(':');
     currentPerspectiveCharId = charId;
     currentPsceneId = sceneId;
@@ -153,11 +169,19 @@
     if(!scene || !scene.choice) return;
     const opt = scene.choice.options[idx];
     if(!opt) return;
+    // v0.9.316：同一场景只受理第一次选择，避免连点重复弹心声提示/叠多次延时返回
+    if(psceneChoiceLocked) return;
+    psceneChoiceLocked = true;
     // 标记场景已看
     engine.markPerspectiveSceneSeen(currentPerspectiveCharId, currentPsceneId);
     toast(t('心声：{inner}', {inner: opt.inner}));
-    // 返回视角列表
-    setUiTimeout(()=>{
+    // 返回视角列表（v0.9.316：玩家已离开场景或已重开其它场景时，延时回调只安静退出，不抢屏）
+    const session = psceneSession;
+    cancelPsceneReturn();
+    psceneReturnTimer = setUiTimeout(()=>{
+      psceneReturnTimer = null;
+      if(session !== psceneSession) return;
+      if(!screens.pscene || !screens.pscene.classList.contains('active')) return;
       renderPerspective();
       showScreen('perspective');
     }, 1500);
