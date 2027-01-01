@@ -50,9 +50,13 @@
     setUiTimeout(()=>{
       if(choice.shard) toast('✦ ' + t('获得记忆碎片：{shard}', {shard: choice.shard}));
     }, 500);
-    // 碎片提示后回到主屏（若 timeAdvance 随后触发会自动覆盖）
+    // 碎片提示后恢复其余挂起交互，没有才回主屏（若 timeAdvance 随后触发会自动覆盖）
+    // v0.9.334：梦境可能压住未结算偶遇（如后台梦境到点/刷新恢复顺序），旧实现直接 showScreen('home')
+    // 会把偶遇留在 pendingInteractions 且 visitedEncounters 已标记，界面再无入口恢复；先走统一恢复。
     setUiTimeout(()=>{
-      if(screens.dream.classList.contains('active')) showScreen('home');
+      if(!screens.dream.classList.contains('active')) return;
+      if(typeof restorePendingUi === 'function' && restorePendingUi()) return;
+      showScreen('home');
     }, 1800);
   });
 
