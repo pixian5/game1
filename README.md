@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.317**（总闸默认档 53 步通过，已上线；core 501,510B）。本轮进度见 [当前开发进度](docs/20270101-1012-当前开发进度-豆包.md)；待办见 [下一步待实现](docs/20270101-1012-下一步待实现-豆包.md)；上线记录见 [0.9.316 正式上线记录](docs/20270101-1012-0.9.316正式上线记录-豆包.md)；运维清理见 [线上箱磁盘清理记录](docs/20261229-0934-线上箱磁盘清理-豆包.md)。
+- 当前版本：**v0.9.317**（总闸默认档 53 步通过，已上线；core 501,674B）。本轮进度见 [当前开发进度](docs/20270101-1124-当前开发进度-豆包.md)；待办见 [下一步待实现](docs/20270101-1124-下一步待实现-豆包.md)；上线记录见 [0.9.317 正式上线记录](docs/20270101-1124-0.9.317正式上线记录-豆包.md)；运维清理见 [线上箱磁盘清理记录](docs/20261229-0934-线上箱磁盘清理-豆包.md)。
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2027-01-01 11:24 v0.9.317**：会话/群聊 400ms 延时选项跨会话串台修复。真缺陷：`ui/03_messages.js` `openConversation()` 里 `setUiTimeout(()=> showChatChoice(convId, conv.pendingChoice), 400)` 与 `ui/10_voicemail_groups.js` `openGroupChat()` 里 `setUiTimeout(()=> showGroupChoice(groupId, g.pendingChoice), 400)` 都没有屏/当前会话守卫，也不随返回/切会话取消；玩家在 400ms 内打开有待答会话 A → 返回 → 打开会话 B（无待答选择）时，旧定时器把 A 的问题和选项画到 B 的聊天页上，单聊选项 onclick 仍绑定 A 的 convId 会把消息发给 A，群聊选项 onclick 用当前群 B 配 A 的选项下标会答错。修：两个延时回调先校验 `currentConvId/currentGroupId` 未变且 `screens.chat/groupChat` 仍 active，再读取此刻最新的 `pendingChoice`，仍存在才展示，否则安静返回。回归 `playwright/choice-queue.spec.js` 新增第 3 条（400ms 内切走的单聊与群聊串台断言 + 正常打开仍出选项回验）；三内核全量 **9 passed** 41.9s；两条 stash 反证分别精确挂在 `:143`（单聊）与 `:152`（群聊）。升版 0.9.317：core `bundle.bbc1d682.js` 501,674B（+164B，余量 10,326B）、growth 45,286B（不变）、en-US bundle 318,596B。箱子 10:25:45 restart 换窗后默认档总闸 **53 步全过**（保活 8 次心跳全 ok）；提交 `81f9870`（9 文件 +189/-101）；发布链 **7/7** 上线 0.9.317（upload 90/90、冒烟 5/5、postcheck pass、回滚 dry 0.9.316 `prod-touched n`、DB 125/0）。详见 [0.9.317 正式上线记录](docs/20270101-1124-0.9.317正式上线记录-豆包.md)。
 
 **2027-01-01 10:12 v0.9.316**：视角场景选完选项后延时返回抢屏修复。真缺陷：`ui/15_holiday_perspective.js` `handlePsceneOption()` 用 `setUiTimeout(… renderPerspective(); showScreen('perspective'), 1500)` 做自动返回，没随离开屏幕取消/守卫；玩家选完选项立刻点返回回列表、再回首页，1.5 秒后旧定时器把玩家从 `home-screen` 强行拉回 `perspective-app`；返回后 1.5 秒内重开另一场景也会被旧定时器关回列表，连点选项还会重复弹心声提示。修：新增 `psceneSession` 会话号 + `psceneReturnTimer` 句柄 + `psceneChoiceLocked` 选项锁 + `cancelPsceneReturn()`（清 timeout 并从 `uiTimers` 删除）；每次打开/重开场景作废旧定时器并递增会话号；选项回调只在「会话号未变且 `screens.pscene` 仍 active」时才返回列表，否则安静退出；同场景只受理首次选择。回归 `playwright/card-controls-a11y.spec.js` 新增第 4 条（选完立刻返回+回首页 1.9s 后仍在首页且进度落盘；选完立刻返回并打开第二场景 1.9s 后仍在第二场景）；Chromium 定向 1 passed 12.2s、全量三内核 **12 passed** 1.2m；`git stash push -- ui/15_holiday_perspective.js` 反证 1 failed 精确挂在 `#home-screen` 断言。升版 0.9.316：core `bundle.9d673d64.js` 501,510B（字节不变，余量 10,490B）、growth chunk 45,286B（+561B）、en-US bundle 318,596B。免费箱 09:18 restart 换窗后默认档总闸 **53 步全过**（保活 8 次心跳全 ok）；提交 `4ee332c`（8 文件 +165/-102）；发布链 **7/7** 上线 0.9.316（upload 90/90、冒烟 5/5、postcheck pass、回滚 dry 0.9.315 `prod-touched n`、DB 125/0）。详见 [0.9.316 正式上线记录](docs/20270101-1012-0.9.316正式上线记录-豆包.md)。
 
