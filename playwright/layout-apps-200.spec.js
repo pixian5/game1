@@ -554,3 +554,40 @@ test('en-US + 320×568：翻旧消息时新消息不会把视图拽回底部', a
   expect(r.before).toBe(0);
   expect(r.after, '用户翻旧消息时被新消息拽回底部').toBeLessThan(40);
 });
+
+test('空窗期引导：入场即在屏内居中，打开 App 后立即收起不盖住新屏（v0.9.318）', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+  await page.click('#lock-screen');
+  const idle = await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    Object.values(e.state.conversations).forEach(c => { c.unread = 0; c.pendingChoice = null; c.choiceQueue = []; });
+    e.state.pendingMessages = [];
+    e.state.activeNightmare = null;
+    e.state.ended = false;
+    if (e.state.invitations) e.state.invitations.forEach(i => { if(i.status === 'pending') i.status = 'missed'; });
+    window.showIdleHint();
+    return { isIdle: typeof isIdleWindow === 'function' ? isIdleWindow() : false, hint: !!document.querySelector('.idle-hint') };
+  });
+  expect(idle).toEqual({ isIdle: true, hint: true });
+  // 入场动画期间也必须居中不超出视口（旧 screenIn 动画会覆盖 translateX(-50%) 使气泡偏右出屏）
+  await page.waitForTimeout(100);
+  const geo = await page.evaluate(() => {
+    const el = document.querySelector('.idle-hint');
+    const r = el.getBoundingClientRect();
+    return { left: r.left, right: r.right, vw: window.innerWidth, transform: getComputedStyle(el).transform };
+  });
+  expect(geo.left).toBeGreaterThanOrEqual(-0.5);
+  expect(geo.right, `气泡入场时超出视口右侧：right=${geo.right} vw=${geo.vw}`).toBeLessThanOrEqual(geo.vw + 0.5);
+  // 从主屏打开 App：气泡必须立即被收起（不等 1 秒巡检、更不能悬浮在 App 底部拦截点击）
+  await page.evaluate(() => openApp('messages'));
+  const state = await page.evaluate(() => ({
+    active: document.querySelector('.screen.active')?.id,
+    hintNow: !!document.querySelector('.idle-hint')
+  }));
+  expect(state.active).toBe('messages-app');
+  expect(state.hintNow, '打开 App 后空窗引导气泡未立即收起').toBe(false);
+  await page.waitForTimeout(1200);
+  const later = await page.evaluate(() => !!document.querySelector('.idle-hint'));
+  expect(later, '打开 App 1.2 秒后空窗引导气泡又残留').toBe(false);
+});

@@ -208,6 +208,8 @@
     // v0.7.3：离开当前屏幕即停播留言，避免声音与进度条残留在后台继续走
     // v0.9.57：life chunk 未加载时没有 stopVmPlayback，首屏 showScreen('lock') 不能因此抛错。
     if(typeof stopVmPlayback === 'function') stopVmPlayback();
+    // v0.9.318：空窗引导只在主屏展示，切到任何 App/覆盖屏立即收起，避免气泡悬浮在新屏底部拦截点击。
+    if(name !== 'home-screen' && typeof dismissIdleHint === 'function') dismissIdleHint();
     // v0.9.170：记录离开前的屏幕，供照片查看页返回相册时恢复焦点
     const prevScreen = document.querySelector('.screen.active');
     const targetScreen = screens[name] || null;

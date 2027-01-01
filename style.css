@@ -1729,7 +1729,7 @@ html[lang="en-US"] .dream-opt, html[lang="en-US"] .chat-choice-btn{ overflow-wra
 
 /* v0.6.6（P0-1）：空窗引导 */
 .map-tip{margin:10px 14px 0;padding:8px 12px;border-radius:10px;background:rgba(255,95,168,0.10);border:1px solid rgba(255,95,168,0.25);color:var(--text,#eee);font-size:12px;line-height:1.5;}
-.idle-hint{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;z-index:90;background:rgba(10,6,18,0.92);border:1px solid rgba(255,95,168,0.45);color:#ffd9ec;padding:9px 16px;border-radius:14px;font-size:13px;cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,0.4);animation:screenIn .4s ease;}
+.idle-hint{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;z-index:90;background:rgba(10,6,18,0.92);border:1px solid rgba(255,95,168,0.45);color:#ffd9ec;padding:9px 16px;border-radius:14px;font-size:13px;cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,0.4);animation:fadeIn .4s ease;}
 
 /* v0.6.6（P0-2）：App 解锁亮起动画 */
 @keyframes appUnlock{

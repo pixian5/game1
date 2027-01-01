@@ -56,6 +56,12 @@
     if(idleHintTimer) return;
     idleHintTimer = setInterval(()=>{
       const screen = document.querySelector('.screen.active')?.id || '';
+      // v0.9.318：只在主屏展示；进入其它屏立即收起并清空空窗计时，回到主屏后重新计 8 秒。
+      if(screen !== 'home-screen'){
+        if(idleHintEl) dismissIdleHint();
+        idleWatchStart = null;
+        return;
+      }
       // 只在主屏/锁屏之外的轻打扰：主屏展示，其他 App 内不打扰（玩家正在探索）
       if(isIdleWindow()){
         if(!idleWatchStart) idleWatchStart = Date.now();
