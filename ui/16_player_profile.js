@@ -128,6 +128,14 @@
       try { st.prevFocus.focus(); } catch(_) {}
     }
   }
+  // v0.9.325：档案编辑弹窗被外部全屏（如来电）抢屏离开时，必须撤销背景 inert 并丢弃未保存草稿。
+  // 原实现只在取消/保存按钮里 closePlayerEditModal；showScreen('incomingCall') 会把编辑屏切走，
+  // 却留下 #phone 下 55 个兄弟节点（含来电屏、首页）全部 inert，来电无法接挂、首页也点不动，整机锁死到刷新。
+  function abandonPlayerEditOnLeave(){
+    if(!playerEditState && !playerEditModalState) return;
+    playerEditState = null;
+    closePlayerEditModal(false);
+  }
 
   function openPlayerEdit(){
     // 只记录用户主动操作时的原焦点（如 #player-edit-btn），用于关闭后归还

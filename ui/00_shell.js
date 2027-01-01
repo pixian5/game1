@@ -216,6 +216,10 @@
     if(prevScreen && prevScreen.id === 'date-scene-screen' && name !== 'dateScene' && typeof cancelInterruptedDate === 'function'){
       cancelInterruptedDate();
     }
+    // v0.9.325：离开档案编辑屏（如来电抢占）时关闭编辑弹窗并撤销背景 inert，防止来电屏与首页全部锁死
+    if(prevScreen && prevScreen.id === 'player-edit-screen' && name !== 'playerEdit' && typeof abandonPlayerEditOnLeave === 'function'){
+      abandonPlayerEditOnLeave();
+    }
     const targetScreen = screens[name] || null;
     // v0.9.183：离开前记下本屏当前焦点元素（同一屏重复 showScreen 不覆盖）
     if(prevScreen && prevScreen !== targetScreen){
