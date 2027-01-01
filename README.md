@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.333**（总闸默认档 53 步通过，已上线；core 506,164B）。本轮进度见 [当前开发进度](docs/20270102-0518-当前开发进度-豆包.md)；待办见 [下一步待实现](docs/20270102-0518-下一步待实现-豆包.md)；上线记录见 [0.9.332 正式上线记录](docs/20270102-0518-0.9.332正式上线记录-豆包.md)；运维清理见 [线上箱磁盘清理记录](docs/20261229-0934-线上箱磁盘清理-豆包.md)。
+- 当前版本：**v0.9.333**（总闸默认档 53 步通过，已上线；core 506,234B）。本轮进度见 [当前开发进度](docs/20270102-0630-当前开发进度-豆包.md)；待办见 [下一步待实现](docs/20270102-0630-下一步待实现-豆包.md)；上线记录见 [0.9.333 正式上线记录](docs/20270102-0630-0.9.333正式上线记录-豆包.md)；运维清理见 [线上箱磁盘清理记录](docs/20261229-0934-线上箱磁盘清理-豆包.md)。
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2027-01-02 06:30 v0.9.333**：梦境/梦魇与响铃来电跨刷新抢占修复。真缺陷：`ui/19_listeners_nightmares.js` `restorePendingUi()` 先恢复 `activeNightmare`/`activeDream` 再恢复 `pending call`，梦境未结算时来电响铃刷新后解锁先开梦境屏，来电在后台 25 秒倒计时结束被记 `missed`；`ui/09_dreams_memories_intel.js` `ensureDreamVisible()` 每秒兜底未避让 `activeNightmare`/`#nightmare-screen.active`，同夜梦境+梦魇时把梦魇屏顶回梦境，答完梦境后 `activeNightmare` 残留且梦魇永久丢失。修法：来电恢复提前到梦魇/梦境之前（挂断/漏接后重调恢复再回梦境），梦境兜底避让梦魇状态/屏；新增 `playwright/dream-nightmare-call-recover.spec.js` 2 条（修前反证 2 failed、修后 Chromium 2 passed、三内核绑定+新 spec 12 passed、相关来电/梦境/闪回回归 21 passed）；core `bundle.2554af43.js` 506,234B（+70B，余量 5,766B）；默认档总闸 53 步全过，已发布上线。详见 [上线记录](docs/20270102-0630-0.9.333正式上线记录-豆包.md)。
 
 **2027-01-02 05:18 v0.9.332**：未结算闪回刷新/重开丢失与同拍多段闪回覆盖修复。真缺陷：闪回进行中状态只在 UI 闭包 `currentFlashback`，`engine_content.js` `checkFlashbacks()` 在触发前已写 `flashbacksSeen[id]=true`；玩家停在闪回选择屏刷新/重开 PWA 后读档直接回主屏，闪回不再触发，照片/碎片/flag 与 `fb.then` 后续消息永久丢失（探针 `probe-flashback-reload-09332.cjs` 修前 `AFTER_RELOAD {active:'home-screen', seen:true, flag:false, photo:false, shard:false}`）。同根问题：同拍满足多段时旧循环连续触发互相覆盖且全部记已看；dist 生产包 `ui/11_contacts_flashbacks.js` 属 social 懒加载分块，刷新解锁当刻恢复函数尚未加载会被跳过。修：`engine.js` 增 `activeFlashback:null`；`engine_content.js` `checkFlashbacks()` 加在途守卫并 `break`、`triggerFlashback()` 持久化并 emit、`resolveFlashback()` 清空；`engine_save.js` 按剧情表白名单清洗 `activeFlashback`；`ui/11_contacts_flashbacks.js` `restoreInterruptedFlashback()` 支持按状态重挂 `showFlashback`；`ui/19_listeners_nightmares.js` 新增核心 `ensureFlashbackRestored()`/`ensureFlashbackVisible()` + 1 秒 interval，social 未加载时按需 `__neonLoadChunk('social')` 后恢复并避开锁屏/梦魇/梦境/偶遇/来电/阻塞决策/赠礼/聊天输入栏。新增 `playwright/flashback-reload-recover.spec.js` 2 条，反证修前 2 failed，修后 Chromium 2 passed（12.1s）、连同来电打断三内核 18 passed（1.8m）；dist 延迟 700ms 分块探针 `FIRST/RELOAD/AFTER` 通过。core `bundle.793b462a.js` 506,164B（+1,432B，余量 5,836B），social 22,364B（+187B）；快检 12 项全过、默认档总闸 53 步全过（三内核绑定实证 19.4s、跨内核回归 263.5s）、提交 `56b0ad3` 双推、发布 0.9.332 线上/预览（7/7，upload 90/90，慢冒烟 5/5，postcheck pass，回滚 dry 0.9.331 安全，DB 125/0，三端产物 md5 一致）。详见 [0.9.332 正式上线记录](docs/20270102-0518-0.9.332正式上线记录-豆包.md)。
 
