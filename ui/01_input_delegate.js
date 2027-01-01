@@ -107,7 +107,17 @@
         const resolved = isMemory
           ? engine.resolveMemory(currentEncounter.id, idx)
           : engine.resolveEncounter(currentEncounter, idx);
-        if(resolved && !isMemory) setUiTimeout(()=> closeEncounter(), 200);
+        if(resolved && !isMemory){
+          // v0.9.329：200ms 延时期间可能被定时来电等抢占前台；旧回调无条件 closeEncounter() → showScreen('map')
+          // 会把来电屏盖回地图，来电仍在 _currentCall 却点不到，最终只能漏接。只在偶遇屏仍 active 时才回地图；
+          // 已被抢占则只清掉已结算的 currentEncounter 引用，不抢屏（也不重复取消已移除的待处理交互）。
+          const resolvedEnc = currentEncounter;
+          setUiTimeout(()=>{
+            if(currentEncounter !== resolvedEnc) return;
+            if(screens.encounter && screens.encounter.classList.contains('active')){ closeEncounter(); return; }
+            currentEncounter = null;
+          }, 200);
+        }
       }
       return;
     }
