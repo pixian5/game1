@@ -159,10 +159,16 @@
         $('call-label').textContent = window.t('通话结束');
         finishCallTimer(call);
         const evt = engine.story.events[call.eventId];
+        const finishedCall = call;
         setUiTimeout(()=>{
-          // v0.9.328：先清当前来电，再恢复被这通电话打断的闪回等剧情屏；没有才回首页
-          window._currentCall = null;
-          if(!resumeAfterCall()) showScreen('home');
+          // v0.9.330：1.5 秒等待期内可能已来了另一通电话并被接听。只有 _currentCall 仍是本通来电时
+          // 才清引用并恢复剧情屏/回首页；否则旧延时会把接听中的新来电界面踢回首页（脚本与计时器还在跑却看不见）。
+          // evt.then 属于本通电话的剧情后续，无论前台是否已被新来电接管都照常派发。
+          if(window._currentCall === finishedCall){
+            // v0.9.328：先清当前来电，再恢复被这通电话打断的闪回等剧情屏；没有才回首页
+            window._currentCall = null;
+            if(!resumeAfterCall()) showScreen('home');
+          }
           if(evt && evt.then) engine.scheduleEvent(evt.then);
         }, 1500);
         return;
