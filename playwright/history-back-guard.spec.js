@@ -344,3 +344,50 @@ test('回到首页后再按返回直接退出，不再需要按两次（无幽�
   await page.waitForTimeout(500);
   expect(page.url()).toContain('/health.json');
 });
+
+test('回忆屏点 ✕ / 返回键 / Esc 回相册而不是落到未解锁的空出行页（v0.9.322）', async ({ page }) => {
+  await page.goto('/?debug=1');
+  await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+  await page.click('#lock-screen');
+  await page.waitForSelector('#home-screen.active', { timeout: 10000 });
+  const setup = await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    e.unlockPhoto('neon_city');
+    e.emit('stateChange', e.state);
+    return { day: e.state.day, mapUnlocked: window.__neonAppUnlock.compute(e.state).has('map') };
+  });
+  // day1 出行还没解锁：回忆从相册照片进入，关闭后应回相册，不能直落 map-app 绕过解锁
+  expect(setup.day).toBe(1);
+  expect(setup.mapUnlocked).toBe(false);
+
+  const openMemory = async () => {
+    await page.evaluate(() => window.openApp('album'));
+    await page.waitForSelector('#album-app.active', { timeout: 10000 });
+    await page.click('#album-grid [data-photo="neon_city"]');
+    await page.waitForSelector('#photo-view.active', { timeout: 10000 });
+    await page.click('#photo-view [data-memory="neon_city"]');
+    await page.waitForSelector('#encounter-screen.active', { timeout: 10000 });
+    expect(await page.locator('#encounter-title').textContent()).toContain('回忆 · 高架桥上的风');
+  };
+
+  // 路径一：右上角 ✕
+  await openMemory();
+  await page.click('#encounter-close');
+  await page.waitForSelector('#album-app.active', { timeout: 5000 });
+  expect(await page.evaluate(() => document.getElementById('map-app').classList.contains('active'))).toBe(false);
+  expect(await page.evaluate(() => window.__neonAppUnlock.compute(window.__neonTest.engine.state).has('map'))).toBe(false);
+
+  // 路径二：浏览器返回键 / 手势（历史守卫点同一个关闭按钮）
+  await openMemory();
+  await page.goBack();
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('album-app');
+  expect(page.url()).toContain('/?debug=1');
+
+  // 路径三：Esc
+  await openMemory();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (document.querySelector('.screen.active') || {}).id)).toBe('album-app');
+  expect(await page.evaluate(() => JSON.stringify(window.__neonTest.engine.state.resolvedMemories))).toBe('{}');
+});

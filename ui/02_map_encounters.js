@@ -96,9 +96,13 @@
     showScreen('encounter');
   }
   function closeEncounter(){
+    const wasMemory = !!(currentEncounter && currentEncounter.isMemory);
     if(currentEncounter && !currentEncounter.isMemory){
       engine.cancelPendingInteraction(currentEncounter);
     }
     currentEncounter = null;
+    // v0.9.322：回忆杀从相册照片进入（isMemory），关闭/返回/Esc 应回相册。
+    // 旧实现一律 showScreen('map')，第 1 天出行还没解锁时会直接落到没渲染过的空白 map-app，绕过解锁。
+    if(wasMemory){ showScreen('album'); return; }
     showScreen('map');
   }
