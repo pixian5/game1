@@ -220,6 +220,11 @@
     if(prevScreen && prevScreen.id === 'player-edit-screen' && name !== 'playerEdit' && typeof abandonPlayerEditOnLeave === 'function'){
       abandonPlayerEditOnLeave();
     }
+    // v0.9.326：赠礼弹窗挂在 body 顶层（z-index 1000）并把 #phone-frame 设为 inert；切屏（如来电抢占）时必须收起并撤销 inert，
+    // 否则来电屏被弹窗完全盖住且接挂按钮 inert，玩家只能看着漏接，25 秒后直接在背后记未接。
+    if(name !== 'shop' && typeof closeGiftSendModal === 'function' && document.getElementById('gift-send-modal')){
+      closeGiftSendModal();
+    }
     const targetScreen = screens[name] || null;
     // v0.9.183：离开前记下本屏当前焦点元素（同一屏重复 showScreen 不覆盖）
     if(prevScreen && prevScreen !== targetScreen){
