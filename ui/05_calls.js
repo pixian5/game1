@@ -62,6 +62,43 @@
     return text;
   }
 
+  // v0.9.327：阻塞式剧情决策弹窗（旁白选择 #narrator-choice-modal / 路线选择 #route-choice-modal）打开期间，
+  // 定时来电会被切到弹窗背后，且 #incoming-call 被 openDecisionModal 设为 inert，玩家必须选完才能看到/接听。
+  // 旧实现 25 秒未接倒计时照常走：读完长选项后，来电已在背后被记成「未接来电」并留语音。
+  // 现在弹窗打开期间暂停来电未接倒计时，最后一个决策弹窗关闭后再重新给满 25 秒并补响一次铃声。
+  const decisionPausedCallIds = new Set();
+  function blockingDecisionModalOpen(){
+    return !!document.querySelector('#narrator-choice-modal, #route-choice-modal');
+  }
+  function syncIncomingCallPause(){
+    if(typeof engine === 'undefined' || !engine.pauseCallMiss) return;
+    if(blockingDecisionModalOpen()){
+      const id = window._currentCall && window._currentCall.eventId;
+      if(id && engine.pauseCallMiss(id)) decisionPausedCallIds.add(id);
+      return;
+    }
+    if(decisionPausedCallIds.size === 0) return;
+    const ids = [...decisionPausedCallIds];
+    decisionPausedCallIds.clear();
+    let resumedId = null;
+    ids.forEach(id=>{
+      if(engine.resumeCallMiss(id, 25000)) resumedId = id;
+    });
+    const call = window._currentCall;
+    if(resumedId && call && call.eventId === resumedId && screens.incomingCall){
+      // 路线选择弹窗会先 showScreen('home')；若弹窗打开期间来电一直在背后响，恢复时要把来电屏切回前台
+      if(!screens.incomingCall.classList.contains('active')) showScreen('incomingCall');
+      try { AudioSys.play('ring'); } catch(_) {}
+      if(!screens.incomingCall.contains(document.activeElement)){
+        const accept = screens.incomingCall.querySelector('[data-call="accept"]');
+        if(accept){ try { accept.focus({ preventScroll: true }); } catch(_) {} }
+      }
+    }
+  }
+  function resetDecisionCallPause(){
+    decisionPausedCallIds.clear();
+  }
+
   function showIncomingCall({from, name, script, eventId}){
     AudioSys.play('ring');  // v0.1.7: 来电铃声
     const char = STORY.characters[from];
@@ -73,6 +110,8 @@
     $('call-script').hidden = true;
     showScreen('incomingCall');
     window._currentCall = {from, name, script, eventId, step:0};
+    // v0.9.327：triggerCall 先 emit incomingCall 再挂未接定时器，放到微任务里等定时器挂好后再按弹窗状态决定是否暂停
+    Promise.resolve().then(syncIncomingCallPause);
   }
   engine.on('incomingCall', (call)=>{
     showIncomingCall(call);

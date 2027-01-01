@@ -134,6 +134,8 @@
     decisionModalStates.set(modal, { prevFocus, inerted, onFocusIn });
     const list = focusables();
     if(list.length) list[0].focus();
+    // v0.9.327：阻塞式决策弹窗打开期间暂停来电未接倒计时（赠礼等非阻塞弹窗由 showScreen 收起，不受影响）
+    if(typeof syncIncomingCallPause === 'function') syncIncomingCallPause();
   }
   function closeDecisionModal(modal, restoreFocus = true){
     if(!modal) return null;
@@ -147,6 +149,8 @@
     if(restoreFocus && st && st.prevFocus && st.prevFocus.isConnected){
       try { st.prevFocus.focus(); } catch(_) {}
     }
+    // v0.9.327：用微任务等连续弹出的下一个决策弹窗先挂上，再决定是否恢复来电倒计时
+    if(typeof syncIncomingCallPause === 'function') Promise.resolve().then(syncIncomingCallPause);
     return st ? (st.prevFocus || null) : null;
   }
   function resetTransientUi(){
@@ -157,6 +161,8 @@
     currentGroupId = null;
     currentEncounter = null;
     currentNightmare = null;
+    // v0.9.327：清屏（读档/开新档）时丢弃阻塞弹窗期间暂停来电的 UI 记录，避免恢复旧局的来电计时
+    if(typeof resetDecisionCallPause === 'function') resetDecisionCallPause();
     window._currentCall = null;
     if($('time-adv')) $('time-adv').hidden = true;
     // v0.9.169：决策弹窗改为经控制器关闭（撤销背景 inert + 移除焦点监听）；清屏场景不再恢复焦点

@@ -148,6 +148,27 @@ Object.assign(PhoneEngine.prototype, {
     this.emit('stateChange', this.state);
   },
 
+  // v0.9.327：阻塞式剧情决策弹窗（旁白/路线选择）打开期间，来电界面会被弹窗盖住且 #incoming-call 被设 inert。
+  // 玩家必须先完成决策才能接听，因此这里允许 UI 暂停未接倒计时，等最后一个决策弹窗关闭后再重新给满 25 秒；
+  // 否则读完长选项后，电话已经在背后被记成「未接来电」并留下语音信箱。
+  pauseCallMiss(eventId){
+    const tid = this._callMissTimers.get(eventId);
+    if(!tid) return false;
+    this._clearTimeout(tid);
+    this._callMissTimers.delete(eventId);
+    return true;
+  },
+
+  resumeCallMiss(eventId, delayMs = 25000){
+    const pending = this._findInteraction(item=>item.type === 'call' && item.eventId === eventId);
+    if(!pending) return false;   // 期间已接听/拒接/漏接或读档清掉，不重新计时
+    const dueAt = Date.now() + Math.max(0, delayMs);
+    pending.dueAt = dueAt;
+    this._scheduleActiveCall(eventId, dueAt);
+    this.emit('stateChange', this.state);
+    return true;
+  },
+
   _scheduleActiveCall(eventId, dueAt){
     const evt = this.story.events[eventId];
     if(!evt || evt.type !== 'call') return;
