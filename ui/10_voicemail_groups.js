@@ -624,8 +624,14 @@
     // v0.9.172：打开群聊后焦点移入群聊页返回键
     const groupBack = document.querySelector('#group-chat-screen .back-btn');
     if(groupBack) groupBack.focus();
+    // v0.9.317：延时弹出前校验仍停在该群并读取最新 pendingChoice，
+    // 防止 400ms 内返回并打开另一群聊时，上一群的投票/选项串到新群屏幕上。
     if(g.pendingChoice){
-      setUiTimeout(()=> showGroupChoice(groupId, g.pendingChoice), 400);
+      setUiTimeout(()=>{
+        if(currentGroupId !== groupId || !screens.groupChat.classList.contains('active')) return;
+        const cur = engine.state.groups[groupId] && engine.state.groups[groupId].pendingChoice;
+        if(cur) showGroupChoice(groupId, cur);
+      }, 400);
     }
     setUiTimeout(()=>{
       const body = $('group-chat-body');

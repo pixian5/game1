@@ -181,8 +181,14 @@
     const chatBack = document.querySelector('#chat-screen .back-btn');
     if(chatBack) chatBack.focus();
     // 如果有待处理选项，立即显示
+    // v0.9.317：延时显示前必须仍停在本会话，且读取此刻最新的待答选择；
+    // 否则 400ms 内返回并打开另一会话时，旧会话的问题会串到新会话屏幕上。
     if(conv.pendingChoice){
-      setUiTimeout(()=> showChatChoice(convId, conv.pendingChoice), 400);
+      setUiTimeout(()=>{
+        if(currentConvId !== convId || !screens.chat.classList.contains('active')) return;
+        const cur = engine.state.conversations[convId] && engine.state.conversations[convId].pendingChoice;
+        if(cur) showChatChoice(convId, cur);
+      }, 400);
     }
     setUiTimeout(()=>{
       const body = $('chat-body');

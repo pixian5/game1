@@ -81,3 +81,79 @@ test('邀约超时被错过时，界面上它的选项条立即收起（v0.9.11�
   const stillPending = await page.evaluate(() => !!window.__neonTest.engine.state.conversations.luci.pendingChoice);
   expect(stillPending).toBe(false);
 });
+
+test('打开会话/群聊后 400ms 内切走，旧会话的延时选项不会串到新会话（v0.9.317）', async ({page}) => {
+  await page.goto('/');
+  await page.locator('#lock-screen').click();
+  const res = await page.evaluate(async () => {
+    const e = window.__neonTest.engine;
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    // ===== 单聊：打开有待答选择的 shenyan → 立刻返回 → 打开无选择的 susu =====
+    const a = e.state.conversations.shenyan, b = e.state.conversations.susu;
+    a.pendingChoice = null; a.choiceQueue = [];
+    b.pendingChoice = null; b.choiceQueue = [];
+    e._setPendingChoice(a, {prompt: 'A问题：今晚见吗？', options: [{text: 'A选项一'}, {text: 'A选项二'}]});
+    openApp('messages');
+    openConversation('shenyan');
+    document.querySelector('#chat-screen .back-btn').click();
+    openConversation('susu');
+    await wait(650);
+    const single = {
+      name: document.querySelector('#chat-name').textContent,
+      hidden: document.querySelector('#chat-input-bar').hidden,
+      prompt: document.querySelector('#chat-prompt').textContent,
+      opts: [...document.querySelectorAll('#chat-options .chat-opt')].map(x => x.textContent.trim())
+    };
+    // 正常路径仍要能显示：重新打开 shenyan，等延时后选项出现
+    openConversation('shenyan');
+    await wait(650);
+    const singleNormal = {
+      hidden: document.querySelector('#chat-input-bar').hidden,
+      prompt: document.querySelector('#chat-prompt').textContent,
+      opts: [...document.querySelectorAll('#chat-options .chat-opt')].map(x => x.textContent.trim())
+    };
+    // ===== 群聊：打开有待答选择的 gA → 立刻返回 → 打开无选择的 gB =====
+    if(!e.state.groups) e.state.groups = {};
+    e.state.groups.gA = { name: '测试群A', members: ['me', 'susu', 'shenyan'], messages: [{from: 'susu', text: 'A消息', time: '10:00', day: 1}], unread: 0, typing: false, pendingChoice: null, choiceQueue: [] };
+    e.state.groups.gB = { name: '测试群B', members: ['me', 'luci', 'susu'], messages: [{from: 'luci', text: 'B消息', time: '10:00', day: 1}], unread: 0, typing: false, pendingChoice: null, choiceQueue: [] };
+    e._setPendingChoice(e.state.groups.gA, {prompt: '群A投票：周末去哪？', options: [{text: '爬山'}, {text: '看电影'}]});
+    openApp('groups');
+    openGroupChat('gA');
+    document.querySelector('#group-chat-screen .back-btn').click();
+    openGroupChat('gB');
+    await wait(650);
+    const group = {
+      name: document.querySelector('#group-chat-name').textContent,
+      hidden: document.querySelector('#group-chat-input-bar').hidden,
+      prompt: document.querySelector('#group-chat-prompt').textContent,
+      opts: [...document.querySelectorAll('#group-chat-options .chat-opt')].map(x => x.textContent.trim())
+    };
+    // 正常路径仍要能显示：重新打开 gA，等延时后选项出现
+    openGroupChat('gA');
+    await wait(650);
+    const groupNormal = {
+      hidden: document.querySelector('#group-chat-input-bar').hidden,
+      prompt: document.querySelector('#group-chat-prompt').textContent,
+      opts: [...document.querySelectorAll('#group-chat-options .chat-opt')].map(x => x.textContent.trim())
+    };
+    return {single, singleNormal, group, groupNormal};
+  });
+
+  expect(res.single.name).toBe('苏苏');
+  expect(res.single.hidden).toBe(true);
+  expect(res.single.prompt).not.toContain('A问题');
+  expect(res.single.opts).toEqual([]);
+
+  expect(res.singleNormal.hidden).toBe(false);
+  expect(res.singleNormal.prompt).toBe('A问题：今晚见吗？');
+  expect(res.singleNormal.opts.length).toBe(2);
+
+  expect(res.group.name).toBe('测试群B');
+  expect(res.group.hidden).toBe(true);
+  expect(res.group.prompt).not.toContain('群A投票');
+  expect(res.group.opts).toEqual([]);
+
+  expect(res.groupNormal.hidden).toBe(false);
+  expect(res.groupNormal.prompt).toBe('群A投票：周末去哪？');
+  expect(res.groupNormal.opts.length).toBe(2);
+});
