@@ -132,6 +132,18 @@
     // v0.9.1：弹窗改挂 #phone 顶层后，锁屏期间恢复会盖住解锁界面（弹窗 z-index 高于锁屏）。
     // 锁屏阶段先不恢复，解锁时再调用一次即可正常弹出。
     if(document.getElementById('lock-screen')?.classList.contains('active')) return false;
+    const pending = engine.getPendingInteractions?.()[0] || engine.state.pendingInteraction;
+    // v0.9.333：响铃中的来电有 25 秒未接倒计时，必须先于未结算的梦魇/梦境恢复。
+    // 旧顺序先恢复梦魇/梦境，刷新后来电被盖住却仍在后台计时，最终被记成未接来电。
+    // 来电接完/挂断后 resumeAfterCall 会再次调用 restorePendingUi，再回到梦魇/梦境。
+    if(pending?.type === 'call'){
+      const evt = STORY.events?.[pending.eventId];
+      const char = evt && STORY.characters?.[evt.from];
+      if(evt?.type === 'call' && char){
+        showIncomingCall({from:evt.from, name:char.name, script:evt.script, eventId:pending.eventId});
+        return true;
+      }
+    }
     const activeNightmareId = engine.state.activeNightmare;
     if(activeNightmareId && STORY.nightmares?.[activeNightmareId]){
       openNightmareScreen(STORY.nightmares[activeNightmareId]);
@@ -141,15 +153,6 @@
     if(activeDreamId && STORY.dreams?.[activeDreamId]){
       openDreamScreen(activeDreamId, STORY.dreams[activeDreamId]);
       return true;
-    }
-    const pending = engine.getPendingInteractions?.()[0] || engine.state.pendingInteraction;
-    if(pending?.type === 'call'){
-      const evt = STORY.events?.[pending.eventId];
-      const char = evt && STORY.characters?.[evt.from];
-      if(evt?.type === 'call' && char){
-        showIncomingCall({from:evt.from, name:char.name, script:evt.script, eventId:pending.eventId});
-        return true;
-      }
     }
     if(pending?.type === 'encounter'){
       const encounter = engine.getPendingEncounter?.();

@@ -33,7 +33,10 @@
     const id = engine.state && engine.state.activeDream;
     if(!id) return;
     if(screens.dream && screens.dream.classList.contains('active')) return;
-    if(document.querySelector('#incoming-call.active')) return;            // 来电优先
+    // v0.9.333：梦魇未结算/梦魇屏在时不能补弹梦境把梦魇盖掉。旧实现只避让来电/弹层，
+    // 同夜梦境+梦魇共存时每秒兜底会把梦魇屏顶成梦境屏；答完梦境后 activeNightmare 残留且再无入口恢复。
+    if(engine.state && engine.state.activeNightmare) return;
+    if(document.querySelector('#nightmare-screen.active, #incoming-call.active')) return;            // 梦魇/来电优先
     if(document.querySelector('.overlay-screen.open')) return;             // 照片大图 / 语音信箱抽屉优先
     const bar = document.getElementById('chat-input-bar');
     if(bar && !bar.hidden) return;                                         // 正在答会话里的选择，先答完
