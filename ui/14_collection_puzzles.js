@@ -43,7 +43,19 @@
     AudioSys.play('achieve');  // v0.1.7: 收集提示音
     // v0.9.275：点「新收集」直达图鉴。此前不传 onClick，落到默认的 openConversation('susu')——
     // 玩家点"新收集"却被丢进和苏苏的聊天（苏苏当时没消息时就是一片空白），反馈与预期完全不符。
-    showNotif('susu', window.t('✦ 新收集：{name}', {name: window.t(item.name)}), ()=>{ if(window.openApp) window.openApp('collection'); });
+    showNotif('susu', window.t('✦ 新收集：{name}', {name: window.t(item.name)}), ()=>{
+      // v0.9.321：收集柜第 2 件才上线（APP_UNLOCK_RULES.collection: collected.length >= 2），
+      // 首件明信片（新开局 intro_susu 发放）触发本事件时图鉴尚未解锁；旧回调点击 openApp('collection')
+      // 会被解锁拦截成「这个 App 还没上线」死出口。未解锁改为展示物品名+描述，解锁后仍直达图鉴。
+      const unlocked = window.__neonAppUnlock
+        ? window.__neonAppUnlock.compute(engine.state).has('collection')
+        : (engine.state.collected || []).length >= 2;
+      if(unlocked && window.openApp){ window.openApp('collection'); return; }
+      const itemName = window.t(item.name);
+      const detail = `${item.icon || '✦'} ${itemName}${item.desc ? '：' + window.t(item.desc) : ''}`;
+      if(typeof showMilestoneNotif === 'function') showMilestoneNotif(detail, 'egg', 4000);
+      else toast(detail);
+    });
     if(screens.collection && screens.collection.classList.contains('active')){
       renderCollection(collectionCurrentCat);
     }

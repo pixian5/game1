@@ -152,3 +152,77 @@ test('第 1 天节日历未解锁时，点「今日节日」通知展示节日�
   expect(r.milestoneText, '未解锁时应展示节日正文（含正文内容）').toContain('你第一次踏上霓城');
   expect(r.calendar2UnlockedNow, '点通知不应绕过解锁规则提前把节日历解锁').toBe(false);
 });
+
+test('新开局首条新收集通知不被换局清空，收集柜未解锁时点击展示物品详情而不是死出口（v0.9.321）', async ({ page }) => {
+  await page.goto('/?debug=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 30000 });
+  // 开局 newGame 会同步发放首件明信片并触发「新收集」通知；此时收集柜要到第 2 件才解锁。
+  // 这一步要在 4 秒静默窗口前读：通知若被 newGame 监听清掉，这里直接是空的。
+  const init = await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    const stack = document.getElementById('notif-stack');
+    return {
+      day: e.state.day,
+      collected: e.state.collected.slice(),
+      collectionUnlocked: window.__neonAppUnlock.compute(e.state).has('collection'),
+      notif: stack ? stack.innerText.replace(/\s+/g, ' ').trim() : '',
+    };
+  });
+  expect(init.day).toBe(1);
+  expect(init.collected).toContain('postcard_neon');
+  expect(init.collectionUnlocked, '前置：第 1 天只有 1 件收集品，收集柜应尚未解锁').toBe(false);
+  expect(init.notif, '新开局的首条「新收集」通知不应被同拍 newGame 清空').toContain('新收集：霓城夜景明信片');
+
+  await page.click('#lock-screen');
+  await page.waitForSelector('#home-screen.active', { timeout: 10000 });
+  await page.waitForTimeout(200);
+  const notif = page.locator('#notif-stack .notif', { hasText: '新收集' }).first();
+  await expect(notif).toBeVisible();
+  await notif.click();
+  await page.waitForTimeout(350);
+  const afterClick = await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    const toastEl = document.getElementById('toast');
+    const ms = document.getElementById('milestone-notif-stack');
+    return {
+      active: (document.querySelector('.screen.active') || {}).id || '',
+      toast: toastEl && !toastEl.hidden ? toastEl.textContent : '',
+      milestoneText: ms ? ms.textContent : '',
+      collectionUnlockedNow: window.__neonAppUnlock.compute(e.state).has('collection'),
+    };
+  });
+  expect(afterClick.toast, '未解锁时点「新收集」不应弹「还没上线」的死出口 toast').not.toContain('还没上线');
+  expect(afterClick.active, '未解锁点击后应留在当前屏').toBe('home-screen');
+  expect(afterClick.milestoneText, '未解锁时应展示物品名').toContain('霓城夜景明信片');
+  expect(afterClick.milestoneText, '未解锁时应展示物品描述').toContain('霓城的夜，像谁的心事');
+  expect(afterClick.collectionUnlockedNow, '点通知不应绕过解锁规则提前打开收集柜').toBe(false);
+
+  // 重开一局：上一局残留通知必须清掉，但新一局自己的首条「新收集」通知要保留。
+  // 先等过 4 秒通知静默窗口，再造一条旧局消息通知。
+  await page.waitForTimeout(4300);
+  const afterRestart = await page.evaluate(async () => {
+    const e = window.__neonTest.engine;
+    const stack = document.getElementById('notif-stack');
+    const ms = document.getElementById('milestone-notif-stack');
+    if (stack) stack.innerHTML = '';
+    if (ms) ms.innerHTML = '';
+    e.emit('messageReceived', { from: 'luci', text: '旧局遗留通知' });
+    await new Promise((res) => setTimeout(res, 150));
+    const staleBefore = stack ? stack.innerText.replace(/\s+/g, ' ').trim() : '';
+    e.newGame();
+    await new Promise((res) => setTimeout(res, 200));
+    return {
+      staleBefore,
+      notif: stack ? stack.innerText.replace(/\s+/g, ' ').trim() : '',
+      day: e.state.day,
+      collected: e.state.collected.slice(),
+      collectionUnlocked: window.__neonAppUnlock.compute(e.state).has('collection'),
+    };
+  });
+  expect(afterRestart.staleBefore, '前置：造出的旧局通知应已显示').toContain('旧局遗留通知');
+  expect(afterRestart.notif, '重开一局应清掉上一局残留通知').not.toContain('旧局遗留通知');
+  expect(afterRestart.notif, '重开一局后新一局自己的「新收集」通知应保留').toContain('新收集：霓城夜景明信片');
+  expect(afterRestart.day).toBe(1);
+  expect(afterRestart.collected).toContain('postcard_neon');
+  expect(afterRestart.collectionUnlocked).toBe(false);
+});

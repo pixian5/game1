@@ -447,10 +447,12 @@ class PhoneEngine {
     this.generateDailyTasks();
     // v0.1.7: 初始化第 1 天天气
     this._updateWeather();
-    // 初始：苏苏发来欢迎消息
-    this.scheduleEvent('intro_susu');
+    // v0.9.321：先广播换局，让 UI 清掉上一局残留的通知横幅/排队通知，再调度初始事件。
+    // 若顺序反过来，intro_susu 发放首件收集品触发的「新收集」通知会在同一拍被 newGame 监听清掉。
     // v0.9.288：重开一局也要广播（没有走 gameLoaded），UI 靠它清掉上一局残留的通知横幅与排队通知
     this.emit('newGame', { ngPlus: !!opts.ngPlus });
+    // 初始：苏苏发来欢迎消息
+    this.scheduleEvent('intro_susu');
     this.emit('stateChange', this.state);
     this.emit('timeChange', this.getTime());
     this.emit('ambienceChange', this.getCurrentAmbience());
