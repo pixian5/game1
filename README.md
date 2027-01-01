@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.334**（总闸默认档 53 步通过，已上线；core 506,234B）。本轮进度见 [当前开发进度](docs/20270102-0630-当前开发进度-豆包.md)；待办见 [下一步待实现](docs/20270102-0630-下一步待实现-豆包.md)；上线记录见 [0.9.333 正式上线记录](docs/20270102-0630-0.9.333正式上线记录-豆包.md)；运维清理见 [线上箱磁盘清理记录](docs/20261229-0934-线上箱磁盘清理-豆包.md)。
+- 当前版本：**v0.9.334**（总闸默认档 53 步通过，已上线；core 506,293B）。本轮进度见 [当前开发进度](docs/20270102-0735-当前开发进度-豆包.md)；待办见 [下一步待实现](docs/20270102-0735-下一步待实现-豆包.md)；上线记录见 [0.9.334 正式上线记录](docs/20270102-0735-0.9.334正式上线记录-豆包.md)；运维清理见 [线上箱磁盘清理记录](docs/20261229-0934-线上箱磁盘清理-豆包.md)。
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2027-01-02 07:35 v0.9.334**：梦境结算后恢复被压住的偶遇修复。真缺陷：`ui/09_dreams_memories_intel.js` `dreamResolved` 的 1800ms 回调只判梦境界面 active 就 `showScreen('home')`；玩家已进入偶遇屏尚未结算时后台梦境到点压住偶遇，答完梦境直接回主屏，偶遇留在 `pendingInteractions` 且 `visitedEncounters` 已标记不再自然触发（刷新解锁先恢复梦境，答完仍走同一丢失分支）。修法：1800ms 回调先调 `restorePendingUi()` 恢复被压住的偶遇/其它挂起交互，没有才回主屏；新增 `playwright/dream-resume-pending.spec.js` 1 条（修前反证 1 failed、修后 Chromium 1 passed 8.6s、三内核绑定+新 spec 9 passed、相关回归 15 passed）；core `bundle.45725fdf.js` 506,293B（+59B，余量 5,707B）；默认档总闸 53 步全过，已发布上线。详见 [上线记录](docs/20270102-0735-0.9.334正式上线记录-豆包.md)。
 
 **2027-01-02 06:30 v0.9.333**：梦境/梦魇与响铃来电跨刷新抢占修复。真缺陷：`ui/19_listeners_nightmares.js` `restorePendingUi()` 先恢复 `activeNightmare`/`activeDream` 再恢复 `pending call`，梦境未结算时来电响铃刷新后解锁先开梦境屏，来电在后台 25 秒倒计时结束被记 `missed`；`ui/09_dreams_memories_intel.js` `ensureDreamVisible()` 每秒兜底未避让 `activeNightmare`/`#nightmare-screen.active`，同夜梦境+梦魇时把梦魇屏顶回梦境，答完梦境后 `activeNightmare` 残留且梦魇永久丢失。修法：来电恢复提前到梦魇/梦境之前（挂断/漏接后重调恢复再回梦境），梦境兜底避让梦魇状态/屏；新增 `playwright/dream-nightmare-call-recover.spec.js` 2 条（修前反证 2 failed、修后 Chromium 2 passed、三内核绑定+新 spec 12 passed、相关来电/梦境/闪回回归 21 passed）；core `bundle.2554af43.js` 506,234B（+70B，余量 5,766B）；默认档总闸 53 步全过，已发布上线。详见 [上线记录](docs/20270102-0630-0.9.333正式上线记录-豆包.md)。
 
