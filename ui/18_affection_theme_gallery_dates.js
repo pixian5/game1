@@ -490,6 +490,13 @@
     currentDateScene = null;
     showScreen('dates');
   }
+  // v0.9.324：约会屏被其它全屏场景（如来电）顶掉时，必须同步取消这场未结算的约会。
+  // 引擎的 _pendingDate 只在点「先离开」/「完成约会」/读档时清空；定时来电直接切屏，
+  // 原实现留着 _pendingDate 又再也回不到约会屏，之后点任何约会都会提示「已有进行中的约会」。
+  function cancelInterruptedDate(){
+    if(engine.cancelDate) engine.cancelDate();
+    currentDateScene = null;
+  }
   function handleDateClick(sceneId){
     if(!sceneId) return;
     const res = engine.startDate(sceneId);

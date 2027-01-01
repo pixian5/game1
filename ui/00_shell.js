@@ -212,6 +212,10 @@
     if(name !== 'home-screen' && typeof dismissIdleHint === 'function') dismissIdleHint();
     // v0.9.170：记录离开前的屏幕，供照片查看页返回相册时恢复焦点
     const prevScreen = document.querySelector('.screen.active');
+    // v0.9.324：离开约会屏（例如被定时来电抢占）时取消未结算的约会，防止 _pendingDate 残留卡死约会入口
+    if(prevScreen && prevScreen.id === 'date-scene-screen' && name !== 'dateScene' && typeof cancelInterruptedDate === 'function'){
+      cancelInterruptedDate();
+    }
     const targetScreen = screens[name] || null;
     // v0.9.183：离开前记下本屏当前焦点元素（同一屏重复 showScreen 不覆盖）
     if(prevScreen && prevScreen !== targetScreen){
