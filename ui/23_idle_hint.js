@@ -14,9 +14,21 @@
     if(idleHintEl){ idleHintEl.remove(); idleHintEl = null; }
   }
 
+  function isIdleHintActionable(){
+    // v0.9.319：气泡唯一出口是 openApp('map')，而地图第 2 天才上线（ui/24_app_unlock.js）。
+    // 第 1 天（如 22:30 空窗）弹出只会被解锁拦截成「这个 App 还没上线」，变成点了没用的假引导；
+    // 直接复用 App 解锁规则作为唯一判定，解锁 API 不在时退回 day>=2。
+    const api = window.__neonAppUnlock;
+    if(api && typeof api.compute === 'function'){
+      try { return api.compute(engine.state).has('map'); } catch(_) {}
+    }
+    return engine.state.day >= 2;
+  }
+
   function isIdleWindow(){
     const e = engine.state;
     if(e.ended) return false;
+    if(!isIdleHintActionable()) return false;
     const hasUnread = Object.values(e.conversations).some(c => c.unread > 0);
     const hasPendingChoice = Object.values(e.conversations).some(c => c.pendingChoice);
     const hasPendingMsgs = (e.pendingMessages || []).length > 0;
@@ -33,6 +45,7 @@
   ];
 
   function showIdleHint(){
+    if(!isIdleHintActionable()) return;
     if(idleHintEl || Date.now() - idleHintLastAt < 10 * 60 * 1000) return;
     idleHintLastAt = Date.now();
     dismissIdleHint();

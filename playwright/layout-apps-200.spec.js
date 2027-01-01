@@ -561,6 +561,8 @@ test('空窗期引导：入场即在屏内居中，打开 App 后立即收起不
   await page.click('#lock-screen');
   const idle = await page.evaluate(() => {
     const e = window.__neonTest.engine;
+    // v0.9.319：空窗引导出口是「出行」，地图第 2 天才解锁；本用例测气泡样式/收起，造数需在已解锁日。
+    e.state.day = Math.max(2, e.state.day || 1);
     Object.values(e.state.conversations).forEach(c => { c.unread = 0; c.pendingChoice = null; c.choiceQueue = []; });
     e.state.pendingMessages = [];
     e.state.activeNightmare = null;
@@ -590,4 +592,44 @@ test('空窗期引导：入场即在屏内居中，打开 App 后立即收起不
   await page.waitForTimeout(1200);
   const later = await page.evaluate(() => !!document.querySelector('.idle-hint'));
   expect(later, '打开 App 1.2 秒后空窗引导气泡又残留').toBe(false);
+});
+
+test('地图未解锁时不弹空窗引导，解锁后气泡点击可正常进入出行（v0.9.319）', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+  await page.click('#lock-screen');
+  await page.waitForSelector('#home-screen.active', { timeout: 10000 });
+  const day1 = await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    e.state.day = 1;
+    e.state.minute = 22 * 60;
+    Object.values(e.state.conversations).forEach(c => { c.unread = 0; c.pendingChoice = null; c.choiceQueue = []; });
+    e.state.pendingMessages = [];
+    e.state.activeNightmare = null;
+    e.state.ended = false;
+    if (e.state.invitations) e.state.invitations.forEach(i => { if(i.status === 'pending') i.status = 'missed'; });
+    // 强制调一次气泡函数：不仅巡检要判定非空窗，直接调用也不能展示，更不能消耗 10 分钟冷却
+    window.showIdleHint();
+    return {
+      mapUnlocked: window.__neonAppUnlock.compute(e.state).has('map'),
+      isIdle: isIdleWindow(),
+      hint: !!document.querySelector('.idle-hint')
+    };
+  });
+  expect(day1).toEqual({ mapUnlocked: false, isIdle: false, hint: false });
+  // 第二天地图上线后，同样的空窗状态应立刻恢复引导，且气泡点击真正进入出行而非弹「App 还没上线」
+  const day2 = await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    e.state.day = 2;
+    window.showIdleHint();
+    return {
+      mapUnlocked: window.__neonAppUnlock.compute(e.state).has('map'),
+      isIdle: isIdleWindow(),
+      hint: !!document.querySelector('.idle-hint')
+    };
+  });
+  expect(day2).toEqual({ mapUnlocked: true, isIdle: true, hint: true });
+  await page.locator('.idle-hint').click();
+  await expect(page.locator('#map-app')).toHaveClass(/active/, { timeout: 3000 });
+  await expect(page.locator('.idle-hint')).toHaveCount(0);
 });
