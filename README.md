@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.318**（总闸默认档 53 步通过，已上线；core 501,674B）。本轮进度见 [当前开发进度](docs/20270101-1124-当前开发进度-豆包.md)；待办见 [下一步待实现](docs/20270101-1124-下一步待实现-豆包.md)；上线记录见 [0.9.317 正式上线记录](docs/20270101-1124-0.9.317正式上线记录-豆包.md)；运维清理见 [线上箱磁盘清理记录](docs/20261229-0934-线上箱磁盘清理-豆包.md)。
+- 当前版本：**v0.9.318**（总闸默认档 53 步通过，已上线；core 501,750B）。本轮进度见 [当前开发进度](docs/20270101-1230-当前开发进度-豆包.md)；待办见 [下一步待实现](docs/20270101-1230-下一步待实现-豆包.md)；上线记录见 [0.9.318 正式上线记录](docs/20270101-1230-0.9.318正式上线记录-豆包.md)；运维清理见 [线上箱磁盘清理记录](docs/20261229-0934-线上箱磁盘清理-豆包.md)。
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2027-01-01 12:30 v0.9.318**：空窗期引导气泡 `.idle-hint` 离屏残留拦截 App 点击 + 入场动画偏移修复。真缺陷：`ui/23_idle_hint.js` `showIdleHint()` 把气泡挂到 `document.body`，每秒巡检只在 `!isIdleWindow()` 时收起；当 `isIdleWindow()` 仍为 true（消息都回完、无待答/待处理交互）而玩家从主屏 `openApp('messages')` 进 App 时 `showScreen` 不收起、巡检也不走 `else`，气泡继续浮在 App 底部最上层（z-index 90，390×844 下 rect top=687 bottom=760，`elementFromPoint` 命中 `idle-hint`，拦截点击）。同屏样式 `.idle-hint` 用 `animation:screenIn`（`transform:scale`）覆盖自身 `translateX(-50%)`，入场 0.4s 内向右偏出视口（100ms 实测 390 视口 right=393、320 视口 321.87）。修：`ui/00_shell.js` `showScreen(name)` 对非 `home-screen` 立即 `dismissIdleHint()`（`typeof` 守卫兼容 life chunk 未加载）；`ui/23_idle_hint.js` 巡检见 `screen !== 'home-screen'` 即收气泡并清空窗计时；`style.css` 入场动画改 `fadeIn`。回归 `playwright/layout-apps-200.spec.js` 末尾新增 1 条（100ms 几何不越界 + `openApp('messages')` 后同步无气泡且 1.2s 不残留）；Chromium 定向 **1 passed** 5.3s；两条 stash 反证分别精确挂 `:581`（right=321.87 > vw=320）与 `:589`（气泡未立即收起）。三浏览器绑定实测 `kernel-identity.spec.js` **6 passed** 19.7s（HeadlessChrome/149、Firefox 151 Gecko、WebKit 605.1.15 Safari 26.5 各自绑定且首屏不白屏）。升版 0.9.318：core `bundle.53a626c4.js` 501,750B（+76B，余量 10,250B）、growth 45,286B（不变）、life 25,100B（+84B）、en-US bundle 318,596B；快检全过。箱子 11:36:11 restart 换窗后默认档总闸 **53 步全过**（11:40:40–12:17:36，保活 8 次心跳全 ok）；提交 `08dcdd1`（10 文件 +145/-100）；发布链 **7/7** 上线 0.9.318（备份 89,469,929B、upload 90/90、预览冒烟 6/6、正式站冒烟 5/5、postcheck pass、回滚 dry 0.9.317 `prod-touched n`、DB 125/0）。详见 [0.9.318 正式上线记录](docs/20270101-1230-0.9.318正式上线记录-豆包.md)。
 
 **2027-01-01 11:24 v0.9.317**：会话/群聊 400ms 延时选项跨会话串台修复。真缺陷：`ui/03_messages.js` `openConversation()` 里 `setUiTimeout(()=> showChatChoice(convId, conv.pendingChoice), 400)` 与 `ui/10_voicemail_groups.js` `openGroupChat()` 里 `setUiTimeout(()=> showGroupChoice(groupId, g.pendingChoice), 400)` 都没有屏/当前会话守卫，也不随返回/切会话取消；玩家在 400ms 内打开有待答会话 A → 返回 → 打开会话 B（无待答选择）时，旧定时器把 A 的问题和选项画到 B 的聊天页上，单聊选项 onclick 仍绑定 A 的 convId 会把消息发给 A，群聊选项 onclick 用当前群 B 配 A 的选项下标会答错。修：两个延时回调先校验 `currentConvId/currentGroupId` 未变且 `screens.chat/groupChat` 仍 active，再读取此刻最新的 `pendingChoice`，仍存在才展示，否则安静返回。回归 `playwright/choice-queue.spec.js` 新增第 3 条（400ms 内切走的单聊与群聊串台断言 + 正常打开仍出选项回验）；三内核全量 **9 passed** 41.9s；两条 stash 反证分别精确挂在 `:143`（单聊）与 `:152`（群聊）。升版 0.9.317：core `bundle.bbc1d682.js` 501,674B（+164B，余量 10,326B）、growth 45,286B（不变）、en-US bundle 318,596B。箱子 10:25:45 restart 换窗后默认档总闸 **53 步全过**（保活 8 次心跳全 ok）；提交 `81f9870`（9 文件 +189/-101）；发布链 **7/7** 上线 0.9.317（upload 90/90、冒烟 5/5、postcheck pass、回滚 dry 0.9.316 `prod-touched n`、DB 125/0）。详见 [0.9.317 正式上线记录](docs/20270101-1124-0.9.317正式上线记录-豆包.md)。
 
