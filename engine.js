@@ -266,6 +266,7 @@ class PhoneEngine {
       voicemails: [],           // {id, from, text, time, eventId, heard, callbackEvent}
       // 闪回/前传章节
       flashbacksSeen: {},       // {fbId: true}
+      activeFlashback: null,    // v0.9.332：当前未结算的闪回 id（随存档持久化，刷新后可恢复）
       flashbackShards: [],      // 闪回收集的碎片
       // 礼物商城+喜好系统
       coins: 500,               // 玩家金钱

@@ -97,6 +97,37 @@
     if(!restorePendingUi()) showScreen('home');
   }
 
+  // v0.9.332：未结算闪回已持久化到 state.activeFlashback；页面刷新后 social chunk 可能尚未加载，
+  // 这里负责按需拉 chunk 并恢复闪回屏，避免 unlock 当刻函数不存在就把闪回永久漏掉。
+  function ensureFlashbackRestored(){
+    const hasUi = typeof restoreInterruptedFlashback === 'function';
+    // 先兼容同页面内被来电等打断的 currentFlashback（可能并未经过引擎 triggerFlashback）
+    if(hasUi && restoreInterruptedFlashback()){
+      const ta = document.getElementById('time-adv');
+      if(ta) ta.hidden = true;
+      return true;
+    }
+    const id = engine.state && engine.state.activeFlashback;
+    if(!id || !STORY.flashbacks || !STORY.flashbacks[id]) return false;
+    if(!hasUi && typeof window.__neonLoadChunk === 'function'){
+      window.__neonLoadChunk('social').then(()=>ensureFlashbackVisible(), ()=>{});
+    }
+    return false;
+  }
+  function ensureFlashbackVisible(){
+    const id = engine.state && engine.state.activeFlashback;
+    if(!id || !STORY.flashbacks || !STORY.flashbacks[id]) return;
+    if(screens.flashback && screens.flashback.classList.contains('active')) return;
+    if(document.getElementById('lock-screen')?.classList.contains('active')) return;
+    if(engine.state.activeDream || engine.state.activeNightmare) return;
+    if(document.querySelector('#incoming-call.active, #encounter-screen.active, #nightmare-screen.active, #dream-screen.active')) return;
+    if(document.querySelector('#narrator-choice-modal, #route-choice-modal, #gift-send-modal')) return;
+    const bar = document.getElementById('chat-input-bar');
+    if(bar && !bar.hidden) return;
+    ensureFlashbackRestored();
+  }
+  if(typeof setInterval === 'function') setInterval(ensureFlashbackVisible, 1000);
+
   function restorePendingUi(){
     // v0.9.1：弹窗改挂 #phone 顶层后，锁屏期间恢复会盖住解锁界面（弹窗 z-index 高于锁屏）。
     // 锁屏阶段先不恢复，解锁时再调用一次即可正常弹出。
@@ -137,7 +168,8 @@
       return true;
     }
     // v0.9.328：闪回屏被来电/梦魇等抢占后仍在等待选择，恢复时优先把它切回来（social chunk 未加载时无此函数）
-    if(typeof restoreInterruptedFlashback === 'function' && restoreInterruptedFlashback()) return true;
+    // v0.9.332：改为经 ensureFlashbackRestored 恢复，兼容刷新后 social chunk 尚未加载的情况
+    if(ensureFlashbackRestored()) return true;
     const advancing = engine.state.pendingTimeAdvances?.[0];
     if(advancing) showTimeAdvanceOverlay(STORY.events?.[advancing.eventId]?.text);
     return false;

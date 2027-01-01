@@ -383,6 +383,8 @@ Object.assign(PhoneEngine.prototype, {
     out.resolvedMemories = record(source.resolvedMemories,100,value=>asBool(value));
     out.flashbackShards = array(source.flashbackShards,100,item=>{const f=object(item);return {fbId:asText(f.fbId,100),shard:asText(f.shard,120),meaning:asText(f.meaning,1000)||null};});
     out.flashbacksSeen = record(source.flashbacksSeen,100,value=>asBool(value));
+    // v0.9.332：未结算闪回必须随存档往返；只接受剧情表里存在的 id，防脏档造出空屏
+    out.activeFlashback = this.story.flashbacks?.[source.activeFlashback] ? source.activeFlashback : null;
     out.firedIntel = record(source.firedIntel,100,value=>asBool(value));
     out.visitedEncounters = record(source.visitedEncounters,200,value=>asBool(value));
     out.locationVisits = array(source.locationVisits,200,item=>{const v=object(item);return this.story.locations?.[v.locId] ? {locId:v.locId,day:asInt(v.day,0,0,9999),ts:asInt(v.ts,0,0,9999999999999)} : null;});

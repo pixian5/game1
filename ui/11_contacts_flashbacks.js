@@ -93,7 +93,15 @@
   let currentFlashback = null;
   // v0.9.328：来电打断未结算的闪回屏后（拒接/接完/漏接），等通话结束再恢复闪回，避免直接回首页导致闪回永久丢失
   function restoreInterruptedFlashback(){
-    if(!currentFlashback) return false;
+    // v0.9.332：刷新/重开后 UI 闭包已丢，按存档里的 activeFlashback 重挂闪回屏；
+    // 同页面内被来电等打断时仍保留 currentFlashback，避免丢掉已选的进度。
+    if(!currentFlashback){
+      const activeFbId = engine.state && engine.state.activeFlashback;
+      const activeFb = activeFbId && STORY.flashbacks && STORY.flashbacks[activeFbId];
+      if(!activeFb) return false;
+      showFlashback(activeFbId, activeFb);
+      return true;
+    }
     if(screens.flashback && screens.flashback.classList.contains('active')) return true;
     showScreen('flashback');
     return true;

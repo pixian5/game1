@@ -587,12 +587,16 @@ Object.assign(PhoneEngine.prototype, {
 
   checkFlashbacks(){
     if(!this.story.flashbacks) return;
+    // v0.9.332：一次只挂起一段未结算闪回；同拍满足多个条件时其余留给后续检查，
+    // 避免后触发的把前一段盖掉（flashbacksSeen 已记、界面却只剩最后一段）。
+    if(this.state.activeFlashback) return;
     for(const [id, fb] of Object.entries(this.story.flashbacks)){
       if(this.state.flashbacksSeen[id]) continue;
       try {
         if(!fb.trigger || fb.trigger(this.state)){
           this.state.flashbacksSeen[id] = true;
           this.triggerFlashback(id);
+          break;
         }
       } catch(_) {}
     }
@@ -601,7 +605,11 @@ Object.assign(PhoneEngine.prototype, {
   triggerFlashback(fbId){
     const fb = this.story.flashbacks[fbId];
     if(!fb) return false;
+    // v0.9.332：把未结算闪回写入可存档状态；刷新/关闭页面后靠它恢复到闪回选择屏，
+    // 不能只留在 UI 闭包 currentFlashback 里（flashbacksSeen 已置 true，丢了就永久跳过奖励与后续事件）。
+    this.state.activeFlashback = fbId;
     this.emit('flashbackStart', {fbId, fb});
+    this.emit('stateChange', this.state);
     return true;
   },
 
@@ -625,6 +633,8 @@ Object.assign(PhoneEngine.prototype, {
       if(fb.reward.photo) this.unlockPhoto(fb.reward.photo);
       if(fb.reward.flag) this.state.flags[fb.reward.flag] = true;
     }
+    // v0.9.332：结算后清掉未结算标记，避免读档再次弹出同一段闪回
+    if(this.state.activeFlashback === fbId) this.state.activeFlashback = null;
     this.emit('flashbackResolved', {fbId, fb});
     this.emit('stateChange', this.state);
     if(fb.then) this._queueEventDispatch(fb.then, 800);
