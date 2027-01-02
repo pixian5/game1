@@ -126,7 +126,8 @@
     // v0.9.169：role/aria-modal/aria-labelledby 与背景 inert、焦点管理统一交给 openDecisionModal（ui/00_shell.js）
     // v0.9.243：同旁白选择弹窗——320 宽 + 200% 字号下第 3 条路线 top=645（vh=568）且不可滚，
     // 选线是结局前必须做的决策，看不到就等于卡死。改可滚 + 子元素 auto 外边距居中。
-    modal.style.cssText = 'position:absolute;inset:0;background:rgba(0,0,0,0.88);backdrop-filter:blur(8px);z-index:160;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;padding:32px;overflow-y:auto;animation:screenIn .4s ease;';
+    // v0.9.340：同旁白弹窗，z-index 160→191，避免被 .overlay-screen(185)/.time-adv(190) 盖死后真实玩家点到 inert 死界面。
+    modal.style.cssText = 'position:absolute;inset:0;background:rgba(0,0,0,0.88);backdrop-filter:blur(8px);z-index:191;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;padding:32px;overflow-y:auto;animation:screenIn .4s ease;';
     modal.innerHTML = `
       <div id="route-choice-prompt" style="font-family:var(--serif);font-size:17px;color:var(--ink-dim);margin:auto 0 24px;text-align:center;line-height:1.9;letter-spacing:0.05em;">
         ${escapeHtml(window.t(routeChoice.prompt))}

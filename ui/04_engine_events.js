@@ -123,7 +123,10 @@
     // v0.9.243：320 宽 + 200% 字号下「提示语 + 三个长选项」总高超过屏幕，原实现 justify-content:center 且不可滚，
     // 实测第三条选项 top=672（vh=568）——阻塞决策，玩家看不到也点不到，游戏卡死。
     // 改为可滚 + 用子元素的 auto 外边距居中：内容不满一屏仍然居中，超过一屏时从顶部开始排并且能滚到底。
-    modal.style.cssText = 'position:absolute;inset:0;background:rgba(0,0,0,0.88);backdrop-filter:blur(8px);z-index:160;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;padding:24px 16px;overflow-y:auto;animation:fadeIn .18s ease;';
+    // v0.9.340：z-index 从 160 提到 191（高于 .overlay-screen 的 185 和 .time-adv 的 190）。旧层级下，
+    // 弹窗打开期间若来电/梦境/约会等浮层屏激活，它会被浮层屏盖住（对方又被弹窗设为 inert 点不动），
+    // 真实玩家只看到一屏死界面；提升后决策弹窗始终绘制在最上层，仍低于 toast/状态栏(200) 与里程碑通知(2000)。
+    modal.style.cssText = 'position:absolute;inset:0;background:rgba(0,0,0,0.88);backdrop-filter:blur(8px);z-index:191;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;padding:24px 16px;overflow-y:auto;animation:fadeIn .18s ease;';
     modal.innerHTML = `
       <div id="narrator-choice-prompt" style="font-family:var(--serif);font-size:15px;color:var(--ink-dim);margin:auto 0 20px;text-align:center;line-height:1.9;letter-spacing:0.05em;max-width:300px;">
         ${escapeHtml(_t(choice.prompt))}

@@ -1,11 +1,12 @@
 const { test, expect } = require('@playwright/test');
 
-/* ===== v0.9.327：阻塞式决策弹窗打开时来了定时电话 =====
- * 旁白选择 #narrator-choice-modal / 路线选择 #route-choice-modal 挂在 #phone 顶层（z-index 160），
+/* ===== v0.9.327 / v0.9.340：阻塞式决策弹窗打开时来了定时电话 =====
+ * 旁白选择 #narrator-choice-modal / 路线选择 #route-choice-modal 挂在 #phone 顶层（v0.9.340 起 z-index 191），
  * 经 openDecisionModal 把 #phone 下其它直接子节点（含 #incoming-call）设为 inert；玩家必须先选完才能接电话。
  * 旧实现：showIncomingCall 只把来电屏切到弹窗背后，25 秒未接倒计时照走 —— 玩家读完长选项后来电已在背后被记成 missed。
  * 修法：决策弹窗打开期间暂停来电未接倒计时，最后一个弹窗关闭后重新给满 25 秒，并让来电屏可正常接挂。
- */
+ * v0.9.340：补真实绘制层级断言——来电屏是 .overlay-screen(185)，弹窗旧 z-index 160 会被视觉盖死，
+ * 但 inert 让脚本点击仍能穿透，旧用例一直假绿；现要求弹窗 z-index 必须高于来电屏。 */
 
 async function boot(page){
   await page.goto('/?debug=1');
@@ -33,6 +34,10 @@ async function expectPausedWhileModalOpen(page, modalSelector, modalState){
     lastCallType: (window.__neonTest.engine.state.callLog || [])[0]?.type || '',
     timerCount: window.__neonTest.engine._callMissTimers.size,
     incomingInert: document.getElementById('incoming-call').inert,
+    // v0.9.340：必须核对真实绘制层级。来电屏是 .overlay-screen（z-index 185），决策弹窗若仍是旧的 160，
+    // 即使来电屏被 inert，也会在视觉上盖死弹窗——玩家只看到一屏「接/挂都点不动」的来电，必须保证弹窗在上。
+    modalZ: Number(getComputedStyle(document.querySelector(sel)).zIndex) || 0,
+    incomingZ: Number(getComputedStyle(document.getElementById('incoming-call')).zIndex) || 0,
   }), modalSelector);
   expect(during.modalOpen).toBe(modalState);
   expect(during.active).toBe('incoming-call');
@@ -40,6 +45,7 @@ async function expectPausedWhileModalOpen(page, modalSelector, modalState){
   expect(during.lastCallType).not.toBe('missed');
   expect(during.timerCount).toBe(0);            // 倒计时已暂停
   expect(during.incomingInert).toBe(true);      // 决策弹窗仍挡在前面（阻塞语义不变）
+  expect(during.modalZ).toBeGreaterThan(during.incomingZ); // 弹窗必须绘制在来电屏之上，否则真实玩家看到的是死来电屏
 }
 
 async function expectCallResumedAndDeclinable(page){
