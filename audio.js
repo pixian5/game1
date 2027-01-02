@@ -371,6 +371,12 @@ const AudioSys = (() => {
   function startMusic(){
     stopMusic();
     if(!(bgmOn || currentTrack) || !unlocked) return;
+    // v0.9.347：必须先确保 AudioContext 已创建，再调 scheduleBar()。
+    // 旧实现直接 scheduleBar()，而它开头 `if(!ctx) return`：
+    // 环境音乐已持久化开启时冷启动首次手势、或先关提示音效再开启环境音乐，ctx 此时还是 null，
+    // 谱面没有调度、musicTimer 仍为 null（之后 startAmbience 才建出 ctx），
+    // 表现是开关为开、底噪/雨声有，主题 BGM 却永久静音且切主题也不重排。
+    if(!ensure()) return;
     scheduleBar();
     startAmbience(ambience);
   }

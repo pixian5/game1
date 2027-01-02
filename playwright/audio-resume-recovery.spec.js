@@ -32,6 +32,8 @@ function mockScript(){
       start(){
         if(this._started) return;
         this._started = true;
+        // v0.9.347：统计振荡器启动数，用来判定主题 BGM 是否真的开始调度（只统计 oscillator，不含循环噪声源）
+        if(this._isOsc) stats.startedOsc += 1;
         if(this.loop){
           this._loopActive = true;
           stats.startedLoops += 1;
@@ -50,7 +52,7 @@ function mockScript(){
     };
     return n;
   };
-  const stats = { resumeCalls: 0, ctorCalls: 0, failCtorTimes: 0, startedLoops: 0, stoppedLoops: 0, activeLoops: 0 };
+  const stats = { resumeCalls: 0, ctorCalls: 0, failCtorTimes: 0, startedLoops: 0, stoppedLoops: 0, activeLoops: 0, startedOsc: 0 };
   window.__audioMock = stats;
 
   class MockAudioContext {
@@ -66,7 +68,7 @@ function mockScript(){
       this.destination = node();
     }
     createGain(){ return node(); }
-    createOscillator(){ return node(); }
+    createOscillator(){ const n = node(); n._isOsc = true; return n; }
     createBufferSource(){ return node(); }
     createBiquadFilter(){ return node(); }
     createDynamicsCompressor(){ return node(); }
@@ -224,5 +226,46 @@ test.describe('音频切后台恢复', () => {
     await page.evaluate(() => window.AudioSys.setBgm(false));
     await page.waitForTimeout(60);
     expect((await state()).activeLoops, '关闭环境音乐后底噪应完全停止').toBe(0);
+  });
+
+  /* v0.9.347：环境音乐已开启（持久化）时，冷启动首次手势必须真正调度主题 BGM
+   *
+   * 缺陷：startMusic() 先 stopMusic() 清掉定时器，再直接 scheduleBar()；scheduleBar 里
+   * `if(!ctx) return`。冷启动/先关提示音效后开环境音乐时 AudioContext 还不存在，
+   * 于是谱面一拍都没调度、musicTimer 仍为 null；随后的 startAmbience 才把 ctx 建出来。
+   * 表现：刷新后环境音乐开关是开、底噪/雨声有，主题 BGM 却永久静音（切主题也不重排），
+   * 直到手动关开一次环境音乐或切后台回来。
+   *
+   * 断言口径：mock 统计 oscillator.start 次数（主题 BGM 每个小节都有和弦/低音/旋律振荡器）。
+   */
+  test('环境音乐已开启时冷启动首次手势真正调度主题 BGM，切主题能继续重排（v0.9.347）', async ({ page }) => {
+    await page.addInitScript(mockScript);
+    await page.goto('/index.html');
+    await page.waitForFunction(() => !!window.AudioSys);
+    // 模拟上次会话已开启环境音乐，刷新后 localStorage 保留开关
+    await page.evaluate(() => { localStorage.setItem('neon_bgm', '1'); localStorage.setItem('neon_sound', '1'); });
+    await page.reload();
+    await page.waitForFunction(() => !!window.AudioSys && !!window.__audioMock);
+    expect(await page.evaluate(() => window.AudioSys.isBgmEnabled()), '刷新后环境音乐开关应保持开启').toBe(true);
+    // 首次真实手势解锁（pointerdown once），随后点击会走按键 tap 音效
+    await page.mouse.click(210, 400);
+    await page.waitForTimeout(250);
+    const first = await page.evaluate(() => ({ ...window.__audioMock }));
+    expect(first.startedOsc, '冷启动首次手势后主题 BGM 必须开始调度').toBeGreaterThan(0);
+
+    // 切主题：已有 musicTimer 才会重排，振荡器启动数应继续增长
+    await page.evaluate(() => window.AudioSys.applyTheme('starry'));
+    await page.waitForTimeout(150);
+    const second = await page.evaluate(() => ({ ...window.__audioMock }));
+    expect(second.startedOsc, '切主题后应继续重排主题 BGM').toBeGreaterThan(first.startedOsc);
+
+    // 另一条路径：提示音效关闭（无按键 tap 建 ctx）+ 首次开启环境音乐，同样必须调度 BGM
+    await page.evaluate(() => { localStorage.setItem('neon_sound', '0'); localStorage.setItem('neon_bgm', '0'); });
+    await page.reload();
+    await page.waitForFunction(() => !!window.AudioSys && !!window.__audioMock);
+    await page.evaluate(() => window.AudioSys.setBgm(true));
+    await page.waitForTimeout(250);
+    const third = await page.evaluate(() => ({ ...window.__audioMock }));
+    expect(third.startedOsc, '先关音效再开环境音乐也必须调度主题 BGM').toBeGreaterThan(0);
   });
 });
