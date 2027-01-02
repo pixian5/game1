@@ -218,6 +218,11 @@
     if(name !== 'home-screen' && typeof dismissIdleHint === 'function') dismissIdleHint();
     // v0.9.170：记录离开前的屏幕，供照片查看页返回相册时恢复焦点
     const prevScreen = document.querySelector('.screen.active');
+    // v0.9.339：离开电话 App（如来电抢占）时收起语音信箱详情抽屉并撤销背景 inert。
+    // 旧实现只停播不关抽屉，挂断回首页后再进电话 App 会带着旧抽屉重新弹出，且 5 个兄弟节点仍保持 inert。
+    if(prevScreen && prevScreen.id === 'phone-app' && name !== 'phone' && typeof closeVmDetail === 'function'){
+      closeVmDetail(false);
+    }
     // v0.9.324：离开约会屏（例如被定时来电抢占）时取消未结算的约会，防止 _pendingDate 残留卡死约会入口
     if(prevScreen && prevScreen.id === 'date-scene-screen' && name !== 'dateScene' && typeof cancelInterruptedDate === 'function'){
       cancelInterruptedDate();
