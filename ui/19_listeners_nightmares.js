@@ -122,6 +122,9 @@
     if(engine.state.activeDream || engine.state.activeNightmare) return;
     if(document.querySelector('#incoming-call.active, #encounter-screen.active, #nightmare-screen.active, #dream-screen.active')) return;
     if(document.querySelector('#narrator-choice-modal, #route-choice-modal, #gift-send-modal')) return;
+    // v0.9.344：照片大图 / 档案编辑 / 约会场景 / 发动态 / 语音信箱抽屉是玩家正在交互的覆盖层，
+    // 闪回兜底每秒对账时必须避让；关闭覆盖层后下一轮对账再补弹闪回屏。
+    if(document.querySelector('#photo-view.active, #player-edit-screen.active, #date-scene-screen.active, #post-moment-screen.active, #vm-overlay:not([hidden])')) return;
     const bar = document.getElementById('chat-input-bar');
     if(bar && !bar.hidden) return;
     ensureFlashbackRestored();

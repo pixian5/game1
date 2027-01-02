@@ -127,3 +127,81 @@ test('同拍同时满足两段闪回：一次只挂起一段，结算后下一�
   expect(second.activeFlashback).toBe('fb_highschool_jiangyu');
   expect(second.title).toContain('天台');
 });
+
+/* ===== v0.9.344：闪回兜底不得抢走照片大图 / 语音信箱抽屉 =====
+ * ensureFlashbackVisible() 每秒对账 activeFlashback 时，旧避让清单只有来电/偶遇/梦魇/梦境/弹窗/输入条，
+ * 没有避让照片大图（#photo-view.active）、语音抽屉（#vm-overlay:not([hidden])）等正在交互的覆盖屏。
+ * 结果 activeFlashback 挂着（例如刷新恢复窗口 / flashbackStart 被吞）时，玩家点开照片或留言后最多 1 秒
+ * 就被闪回兜底切到闪回屏，语音抽屉还会被 showScreen 的离页钩子连带关闭。关闭覆盖屏后兜底应重新补弹闪回。
+ */
+test('照片大图打开时闪回兜底不抢屏，关闭大图后再补弹闪回', async ({ page }) => {
+  await boot(page);
+  await page.evaluate(() => window.openApp('album'));
+  await page.waitForSelector('#album-app.active', { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelector('#album-grid [data-photo]'), null, { timeout: 10000 });
+  const pid = await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    e.state.photos = Object.keys(e.story.photos || {}).map(id => ({ id, ...e.story.photos[id], unlocked: true }));
+    window.renderAlbum();
+    const f = document.querySelector('#album-grid [data-photo]');
+    if (!f) return null;
+    window.viewPhoto(f.dataset.photo);
+    return f.dataset.photo;
+  });
+  expect(pid).toBeTruthy();
+  await expect(page.locator('#photo-view')).toHaveClass(/active/);
+
+  const fbId = await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    const id = Object.keys(e.story.flashbacks || {})[0];
+    if (!id) return null;
+    e.state.flashbacksSeen[id] = true;
+    e.state.activeFlashback = id;
+    return id;
+  });
+  expect(fbId).toBeTruthy();
+  // 等过两轮 1 秒兜底：照片大图必须保持在前台
+  await page.waitForTimeout(1700);
+  expect(await page.locator('#photo-view').getAttribute('class')).toContain('active');
+  expect(await page.locator('#flashback-screen').getAttribute('class') || '').not.toContain('active');
+  expect(await page.evaluate(() => window.__neonTest.engine.state.activeFlashback)).toBe(fbId);
+
+  // 关闭大图回相册后，兜底再把闪回屏补弹出来
+  await page.locator('#photo-view .photo-close').click();
+  await expect(page.locator('#flashback-screen')).toHaveClass(/active/, { timeout: 5000 });
+});
+
+test('语音信箱抽屉打开时闪回兜底不抢屏且抽屉不被关闭，关闭抽屉后再补弹闪回', async ({ page }) => {
+  await boot(page);
+  await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    e.state.voicemails = [{ id: 'vm_probe', from: 'shenyan', day: 12, time: '21:40', text: '录给你的第三通留言，还是没说完', heard: false }];
+    window.openApp('phone');
+  });
+  await page.waitForSelector('#phone-app.active', { timeout: 10000 });
+  await page.locator('[data-phone-tab="voicemail"]').click();
+  await expect(page.locator('#voicemail-list [data-vm-open]').first()).toBeVisible({ timeout: 5000 });
+  await page.locator('#voicemail-list [data-vm-open]').first().click();
+  await expect(page.locator('#vm-overlay')).toBeVisible({ timeout: 3000 });
+
+  const fbId = await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    const id = Object.keys(e.story.flashbacks || {})[0];
+    if (!id) return null;
+    e.state.flashbacksSeen[id] = true;
+    e.state.activeFlashback = id;
+    return id;
+  });
+  expect(fbId).toBeTruthy();
+  // 等过两轮 1 秒兜底：语音抽屉必须保持打开、电话页仍在前台
+  await page.waitForTimeout(1700);
+  await expect(page.locator('#vm-overlay')).toBeVisible();
+  expect(await page.locator('#vm-overlay').getAttribute('role')).toBe('dialog');
+  expect(await page.locator('#flashback-screen').getAttribute('class') || '').not.toContain('active');
+  expect(await page.evaluate(() => document.querySelector('.screen.active')?.id)).toBe('phone-app');
+
+  // 关闭抽屉后，兜底再把闪回屏补弹出来
+  await page.locator('[data-vm-close]').click();
+  await expect(page.locator('#vm-overlay')).toBeHidden();
+  await expect(page.locator('#flashback-screen')).toHaveClass(/active/, { timeout: 5000 });
+});
