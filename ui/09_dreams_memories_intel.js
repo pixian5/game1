@@ -33,6 +33,10 @@
     const id = engine.state && engine.state.activeDream;
     if(!id) return;
     if(screens.dream && screens.dream.classList.contains('active')) return;
+    // v0.9.338：锁屏阶段不能补弹梦境（与 restorePendingUi / ensureFlashbackVisible 同口径）。
+    // 带未结算梦境的存档刷新后，旧兜底每秒对账会把 lock-screen 切走直接弹出 dream-screen，
+    // 绕过「继续游戏」锁屏；答完梦境还会直接回首页，玩家的锁屏入口/继续按钮从未生效。
+    if(document.getElementById('lock-screen')?.classList.contains('active')) return;
     // v0.9.333：梦魇未结算/梦魇屏在时不能补弹梦境把梦魇盖掉。旧实现只避让来电/弹层，
     // 同夜梦境+梦魇共存时每秒兜底会把梦魇屏顶成梦境屏；答完梦境后 activeNightmare 残留且再无入口恢复。
     if(engine.state && engine.state.activeNightmare) return;
