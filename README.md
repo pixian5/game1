@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.339**（总闸默认档 53 步通过，已上线；core 506,475B）。本轮进度见 [当前开发进度](docs/20270102-1205-当前开发进度-豆包.md)；待办见 [下一步待实现](docs/20270102-1205-下一步待实现-豆包.md)；上线记录见 [0.9.338 正式上线记录](docs/20270102-1205-0.9.338正式上线记录-豆包.md)；运维清理见 [线上箱磁盘清理记录](docs/20261229-0934-线上箱磁盘清理-豆包.md)。
+- 当前版本：**v0.9.339**（总闸默认档 53 步通过，已上线；core 506,584B）。本轮进度见 [当前开发进度](docs/20270102-1315-当前开发进度-豆包.md)；待办见 [下一步待实现](docs/20270102-1315-下一步待实现-豆包.md)；上线记录见 [0.9.339 正式上线记录](docs/20270102-1315-0.9.339正式上线记录-豆包.md)；运维清理见 [线上箱磁盘清理记录](docs/20261229-0934-线上箱磁盘清理-豆包.md)。
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2027-01-02 13:15 v0.9.339**：离开电话 App 时收起语音信箱详情抽屉修复。真缺陷：`ui/00_shell.js` `showScreen()` 离开屏幕时只 `stopVmPlayback()` 停播留言，不关闭挂在 `#phone-app` 内的 `#vm-overlay` 详情抽屉；`openVmModal()` 打开抽屉时把 `#phone-app` 其余 5 个直接子节点全设为 inert。玩家在语音信箱打开留言详情时被定时来电切走（`showScreen('incomingCall')`），`#vm-overlay` 仍 `hidden=false`、5 个兄弟节点仍 inert；挂断回首页后再进电话 App，旧抽屉带着不可点击背景重新弹出，必须手动关一次才能正常使用。修法：`showScreen()` 在 `prevScreen.id==='phone-app' && name!=='phone'` 时调用 `closeVmDetail(false)`，停播、撤销 `vmModalState` 的背景 inert/文档级焦点监听、隐藏并清空抽屉，且不抢回焦点；新增 `playwright/voicemail-drawer-call.spec.js` 1 条（修前反证 1 failed、line 30 `.vm-sheet` 实收仍 1；修后 Chromium 1 passed 19.2s、三内核绑定+新 spec 9 passed 57.2s、相关 6 spec 9 passed）；core `bundle.28024764.js` 506,584B（+109B，余量 5,416B）；默认档总闸 53 步全过，已发布上线。详见 [上线记录](docs/20270102-1315-0.9.339正式上线记录-豆包.md)。
 
 **2027-01-02 12:05 v0.9.338**：锁屏阶段不补弹未结算梦境修复。真缺陷：`ui/09_dreams_memories_intel.js` `ensureDreamVisible()` 每秒对账 `activeDream` 并补弹梦境，已避让梦魇/来电/overlay/聊天输入栏/决策与赠礼弹窗，但未避让 `#lock-screen.active`；带未结算梦境的存档刷新后，`init()` 先 `continueGame()` 再 `showScreen('lock')`，1 秒内兜底直接 `openDreamScreen()` → `showScreen('dream')` 把锁屏切走，玩家从未点「继续游戏」就自动进梦境，答完还直接回首页。修法：`ensureDreamVisible()` 在 `screens.dream active` 早退之后加 `if(document.getElementById('lock-screen')?.classList.contains('active')) return;`，与 `ensureFlashbackVisible()`（v0.9.332）、`restorePendingUi()`（v0.9.1）保持同一锁屏口径；新增 `playwright/dream-lock-screen.spec.js` 1 条（修前反证 1 failed、line 48 实收 `dream-screen/lockActive:false`；修后 Chromium 1 passed 8.2s、三内核绑定+新 spec 9 passed 42.2s、相关 7 spec 12 passed）；core `bundle.9c4beb58.js` 506,475B（+91B，余量 5,525B）；默认档总闸 53 步全过，已发布上线。详见 [上线记录](docs/20270102-1205-0.9.338正式上线记录-豆包.md)。
 
