@@ -25,13 +25,32 @@ function mockScript(){
   const node = () => {
     const n = {
       gain: param(), frequency: param(), detune: param(), Q: param(), playbackRate: param(),
-      type: 'sine', buffer: null, loop: false, onended: null,
+      type: 'sine', buffer: null, loop: false, onended: null, _started: false, _loopActive: false,
       connect(t){ return t || n; },
-      disconnect(){}, start(){}, stop(){},
+      disconnect(){},
+      // v0.9.346：统计循环噪声源（loop=true 的 BufferSource 就是雨声/夜晚底噪）的启停，用于音频底噪回归
+      start(){
+        if(this._started) return;
+        this._started = true;
+        if(this.loop){
+          this._loopActive = true;
+          stats.startedLoops += 1;
+          stats.activeLoops += 1;
+        }
+      },
+      stop(){
+        if(!this._started) return;
+        this._started = false;
+        if(this._loopActive){
+          this._loopActive = false;
+          stats.stoppedLoops += 1;
+          stats.activeLoops -= 1;
+        }
+      },
     };
     return n;
   };
-  const stats = { resumeCalls: 0, ctorCalls: 0, failCtorTimes: 0 };
+  const stats = { resumeCalls: 0, ctorCalls: 0, failCtorTimes: 0, startedLoops: 0, stoppedLoops: 0, activeLoops: 0 };
   window.__audioMock = stats;
 
   class MockAudioContext {
@@ -134,5 +153,76 @@ test.describe('音频切后台恢复', () => {
     const stats = await page.evaluate(() => ({ ...window.__audioMock }));
     expect(stats.ctorCalls, '回前台后应重新构造 AudioContext').toBeGreaterThanOrEqual(2);
     expect(stats.resumeCalls, '回前台后应重新尝试 resume（不再永久静音）').toBeGreaterThanOrEqual(1);
+  });
+
+  /* v0.9.346：环境音开关 / 切主题 / 回前台后，雨声·夜晚底噪层必须仍在
+   *
+   * 缺陷：stopAmbience() 在停止节点时把闭包里的 ambience（当前场景期望的底噪档）清成 null。
+   * 但 startMusic()（开启环境音乐、切主题、回前台重排）都会先 stopMusic() → stopAmbience()，
+   * 随后再 startAmbience(ambience) 时参数已是 null，雨声/夜晚底噪被静默丢掉且不会恢复；
+   * 实测：关掉环境音乐再开启后 activeLoops 停在 0，切主题/回前台也全部静音底噪。
+   *
+   * 断言口径：mock 只统计 loop=true 的 BufferSource（底噪噪声源）存活数；
+   * 底噪应为「同一时刻最多 1 路」，且上述每条重排路径之后都必须仍有 1 路在播。
+   */
+  test('环境音乐开关/切主题/回前台后保留当前氛围底噪（雨声·夜晚底噪，v0.9.346）', async ({ page }) => {
+    await page.addInitScript(mockScript);
+    await page.goto('/index.html');
+    await page.waitForFunction(() => !!window.AudioSys);
+
+    const state = () => page.evaluate(() => ({ ...window.__audioMock }));
+    // BGM 关闭时记下雨天氛围（此时不创建底噪，应只保存期望档）
+    await page.evaluate(() => {
+      window.AudioSys.setBgm(false);
+      window.AudioSys.applyAmbience('rainy');
+    });
+    expect((await state()).activeLoops, 'BGM 关闭时不应启动底噪').toBe(0);
+
+    // ① 开启环境音乐：主题音乐 + 雨声底噪同时启动
+    await page.evaluate(() => window.AudioSys.setBgm(true));
+    await page.waitForTimeout(120);
+    expect((await state()).activeLoops, '开启环境音乐后应启动 1 路雨声底噪').toBe(1);
+
+    // ② 关闭再开启：期望档必须保留，重新开启后底噪恢复 1 路
+    await page.evaluate(() => window.AudioSys.setBgm(false));
+    await page.waitForTimeout(60);
+    expect((await state()).activeLoops, '关闭环境音乐后底噪应停止').toBe(0);
+    await page.evaluate(() => window.AudioSys.setBgm(true));
+    await page.waitForTimeout(120);
+    expect((await state()).activeLoops, '重新开启环境音乐后雨声底噪必须恢复').toBe(1);
+
+    // ③ 切换主题：重排 BGM 时底噪先停后起，仍保持 1 路且确实重启过
+    const beforeTheme = await state();
+    await page.evaluate(() => window.AudioSys.applyTheme('starry'));
+    await page.waitForTimeout(120);
+    const afterTheme = await state();
+    expect(afterTheme.startedLoops, '切主题后底噪应重新启动').toBeGreaterThan(beforeTheme.startedLoops);
+    expect(afterTheme.activeLoops, '切主题后仍应有 1 路雨声底噪').toBe(1);
+
+    // ④ 切到白昼停雨，再切回雨天
+    await page.evaluate(() => window.AudioSys.applyAmbience('day'));
+    await page.waitForTimeout(80);
+    expect((await state()).activeLoops, '切到无底噪氛围后雨声应停止').toBe(0);
+    await page.evaluate(() => window.AudioSys.applyAmbience('rainy'));
+    await page.waitForTimeout(80);
+    expect((await state()).activeLoops, '切回雨天应启动 1 路雨声底噪').toBe(1);
+
+    // ⑤ 切后台再回前台：重排 BGM 后底噪仍在
+    await page.evaluate(() => {
+      window.__visState = 'hidden';
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.waitForTimeout(60);
+    await page.evaluate(() => {
+      window.__visState = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.waitForTimeout(120);
+    expect((await state()).activeLoops, '回前台重排 BGM 后雨声底噪不得丢失').toBe(1);
+
+    // ⑥ 环境音乐彻底关闭：底噪与音乐一起停
+    await page.evaluate(() => window.AudioSys.setBgm(false));
+    await page.waitForTimeout(60);
+    expect((await state()).activeLoops, '关闭环境音乐后底噪应完全停止').toBe(0);
   });
 });

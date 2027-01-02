@@ -81,6 +81,9 @@ test('停在这个人的聊天里，收到他的消息不再弹同源横幅，�
 });
 
 test('停在聊天里，系统类通知（新收集）仍然要提醒且点了能进图鉴', async ({ page }) => {
+  // v0.9.346：开局剧情通知/解锁通知可能已占满 3 条通知栈，新收集按 v0.9.285 满栈排队设计要等空位才补显，
+  // 慢速内核环境下固定 8s 等待会误报；本用例只验证「聊天内系统通知不被同源去重吞掉」，不测队列时机。
+  test.setTimeout(60000);
   // 0.9.276 的去重判据是「有没有传 onClick」。这条钉住判据本身：
   // 若有人把 `typeof onClick !== 'function'` 改成无脑静默（或给系统通知补错判据），
   // 玩家在聊天里就再也收不到「新收集/礼物/节日」这些提示，而且没人会发现横幅为什么不来了。
@@ -96,6 +99,12 @@ test('停在聊天里，系统类通知（新收集）仍然要提醒且点了�
   });
   expect(unlocked, '前置不成立：collection 未解锁，点了会被拦成 toast').toContain('collection');
 
+  // 先等通知栈腾出空位（满栈时系统通知会按队列排队，最多等 3×5s 自动消失）
+  await page.waitForFunction(
+    () => document.querySelectorAll('#notif-stack .notif').length < 3,
+    null,
+    { timeout: 20000 }
+  );
   await page.evaluate(() => {
     window.__neonTest.engine.emit('itemCollected', { item: { name: '霓城夜景明信片' }, itemId: 'notif-in-chat-1' });
   });
@@ -105,7 +114,7 @@ test('停在聊天里，系统类通知（新收集）仍然要提醒且点了�
       return stack && [...stack.querySelectorAll('.notif')].some((n) => n.innerText.includes('新收集'));
     },
     null,
-    { timeout: 8000 }
+    { timeout: 30000 }
   );
 
   const clicked = await page.evaluate(async () => {

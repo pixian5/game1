@@ -196,6 +196,9 @@ const AudioSys = (() => {
   // 启动底噪层：rain=雨声（中频滤波 + 慢起伏 LFO）；night=夜晚底噪（低频滤波，极低音量）
   function startAmbience(kind){
     stopAmbience();
+    // v0.9.346：先记下期望底噪档再启动节点；即使音频设备暂时不可用/未解锁，
+    // 后续重新 startMusic() 时也能按这个档恢复雨声或夜晚底噪。
+    ambience = kind || null;
     if(!kind) return;
     const c = ensure(); if(!c) return;
     const src = c.createBufferSource();
@@ -221,7 +224,6 @@ const AudioSys = (() => {
       lfo.start();
     }
     ambNodes = {src, gain, lfo};
-    ambience = kind;
   }
 
   function stopAmbience(){
@@ -232,7 +234,9 @@ const AudioSys = (() => {
       ambNodes.gain.disconnect();
     } catch(_) {}
     ambNodes = null;
-    ambience = null;
+    // v0.9.346：ambience 记录的是「当前场景期望的底噪档」，停掉节点时不能清空。
+    // 旧实现在这里把 ambience 置 null，而 stopMusic()（关环境音乐、切主题、回前台重排 BGM）都会先调它；
+    // 随后 startMusic() 再 startAmbience(ambience) 拿到的就是 null，雨声/夜晚底噪被静默丢掉且不再恢复。
   }
 
   // ===== v0.4.10（E2 音频二阶）：曲式引擎 =====
