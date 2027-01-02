@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.336**（总闸默认档 53 步通过，已上线；core 506,293B）。本轮进度见 [当前开发进度](docs/20270102-0840-当前开发进度-豆包.md)；待办见 [下一步待实现](docs/20270102-0840-下一步待实现-豆包.md)；上线记录见 [0.9.335 正式上线记录](docs/20270102-0840-0.9.335正式上线记录-豆包.md)；运维清理见 [线上箱磁盘清理记录](docs/20261229-0934-线上箱磁盘清理-豆包.md)。
+- 当前版本：**v0.9.336**（总闸默认档 53 步通过，已上线；core 506,349B）。本轮进度见 [当前开发进度](docs/20270102-0945-当前开发进度-豆包.md)；待办见 [下一步待实现](docs/20270102-0945-下一步待实现-豆包.md)；上线记录见 [0.9.336 正式上线记录](docs/20270102-0945-0.9.336正式上线记录-豆包.md)；运维清理见 [线上箱磁盘清理记录](docs/20261229-0934-线上箱磁盘清理-豆包.md)。
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2027-01-02 09:45 v0.9.336**：路线选择选完后恢复被压住的偶遇修复。真缺陷：`ui/07_notes_logs_endings.js` `showRouteChoiceModal()` 开头固定 `showScreen('home')` 会把正在停留的偶遇屏切回首页，旧 `handleRouteChoice()` 在 `engine.chooseRoute(route)`、`toast(...)` 后没有调用 `restorePendingUi()`；玩家已进入偶遇屏尚未结算时，第 13 天未选线由 `_ensureRouteChoiceOffered()` 递出路线选择（或剧情 `route_choice` 事件派发），路线弹窗压住偶遇，选完路线后偶遇留在 `pendingInteractions` 且 `visitedEncounters` 已标记不再自然触发（界面无兜底恢复，还阻塞 `_mainChainBusy()` 与空窗引导）。修法：`handleRouteChoice()` 收尾调用 `restorePendingUi()` 恢复被压住的偶遇/其它挂起交互；新增 `playwright/route-choice-resume-pending.spec.js` 1 条（修前反证 1 failed、修后 Chromium 1 passed 5.9s、三内核绑定+新 spec 9 passed、相关回归 15 passed）；core `bundle.0f082d6a.js` 506,349B（+56B，余量 5,651B）；默认档总闸 53 步全过，已发布上线。详见 [上线记录](docs/20270102-0945-0.9.336正式上线记录-豆包.md)。
 
 **2027-01-02 08:40 v0.9.335**：闪回选完后恢复被压住的偶遇修复。真缺陷：`ui/11_contacts_flashbacks.js` 闪回选项点击后的 1800ms 回调只判闪回屏 active 就 `showScreen('home')`；玩家已进入偶遇屏尚未结算时后台 `advanceTime(1)` 触发闪回压住偶遇，选完闪回直接回主屏，偶遇留在 `pendingInteractions` 且 `visitedEncounters` 已标记不再自然触发（界面无兜底恢复，还阻塞 `_mainChainBusy()` 与空窗引导）。修法：1800ms 回调先确认闪回屏仍 active，再调 `restorePendingUi()` 恢复被压住的偶遇/其它挂起交互，没有才回主屏；新增 `playwright/flashback-resume-pending.spec.js` 1 条（修前反证 1 failed、修后 Chromium 1 passed 9.0s、三内核绑定+新 spec 9 passed、相关回归 16 passed）；core `bundle.fd1e729f.js` 506,293B（持平，余量 5,707B）、social 22,423B（+59B）；默认档总闸 53 步全过，已发布上线。详见 [上线记录](docs/20270102-0840-0.9.335正式上线记录-豆包.md)。
 
