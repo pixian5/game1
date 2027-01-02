@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.343**（总闸默认档 53 步通过，已上线；core 507,317B）。本轮进度见 [当前开发进度](docs/20270102-1653-当前开发进度-豆包.md)；待办见 [下一步待实现](docs/20270102-1653-下一步待实现-豆包.md)；上线记录见 [0.9.342 正式上线记录](docs/20270102-1653-0.9.342正式上线记录-豆包.md)；运维清理见 [线上箱磁盘清理记录](docs/20261229-0934-线上箱磁盘清理-豆包.md)。
+- 当前版本：**v0.9.343**（总闸默认档 53 步通过，已上线；core 507,425B）。本轮进度见 [当前开发进度](docs/20270102-1808-当前开发进度-豆包.md)；待办见 [下一步待实现](docs/20270102-1808-下一步待实现-豆包.md)；上线记录见 [0.9.343 正式上线记录](docs/20270102-1808-0.9.343正式上线记录-豆包.md)；运维清理见 [线上箱磁盘清理记录](docs/20261229-0934-线上箱磁盘清理-豆包.md)。
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2027-01-02 18:08 v0.9.343**：梦境每秒兜底 `ensureDreamVisible()` 的避让死选择器修复。真缺陷：旧判断 `document.querySelector('.overlay-screen.open')` 依赖全仓无人添加的 `.open`，恒为 false；照片大图真实激活类是 `#photo-view.screen.overlay-screen.active`，语音信箱详情抽屉是 `#vm-overlay:not([hidden])`。`activeDream` 挂着而 `dreamStart` 事件被吞时，玩家打开照片大图最多 1 秒被 `openDreamScreen()` 切到梦境屏；打开语音抽屉不仅被切走，`showScreen()` 的 v0.9.339 钩子还会 `closeVmDetail(false)` 连带关掉抽屉（去 `role`、停播）。修法：`ui/09_dreams_memories_intel.js` 换为真实可命中的 `#photo-view.active, #player-edit-screen.active, #date-scene-screen.active, #post-moment-screen.active, #vm-overlay:not([hidden])`，覆盖层关闭/离开后下一轮每秒对账再补弹；未泛匹配 `.overlay-screen.active` 以免打乱偶遇/闪回/梦魇/来电既有优先级。探针 `probe-dream-overlay.cjs` 真实 dist 修前照片大图→`dream-screen`、语音抽屉 `drawerHidden:true/drawerHasRole:false` 且→`dream-screen`，修后分别保持 `photo-view` 与 `phone-app` 且抽屉仍开，`ERRS []`。扩展既有 `playwright/dream-recover.spec.js` 新增 2 条（照片/语音抽屉各含「打开期间 1700ms 不抢 + 关闭后 5s 内补弹」），修前 2 failed/2 passed、修后 Chromium 4 passed 35.2s、三内核 12 passed 1.6m；相关 12 spec 中 41 passed，唯一失败 `photo-viewer-a11y:79` 通知计数 2 vs 1 系源码模式新开局收集通知既有基线（与本轮无关、不在总闸）。core `bundle.d4b2d078.js` 507,425B（+108B，余量 4,575B）、其余 chunk 不变；12 项快检全过，默认档总闸 53 步全过，发布链 7/7 已上线。详见 [上线记录](docs/20270102-1808-0.9.343正式上线记录-豆包.md)。
 
 **2027-01-02 16:53 v0.9.342**：结局态存档读档/来电收尾回主屏一组 3 个真实缺陷修复。真缺陷：① 已结局存档挂着来电，接听完 1.5 秒收尾走 `resumeAfterCall()` 无结局判断，`restorePendingUi()` 假后兜底 `showScreen('home')` 掉回主屏（只有拒接分支 v0.9.36 显式回结局屏）；② 同场景漏接的 `callMissed` 监听原在懒加载 social 分块 `ui/11_contacts_flashbacks.js`，监听存在时同样兜底回主屏，social chunk 未加载时监听器未注册、引擎已删 pending 记 missed 写语音但界面卡在 `incoming-call`、`_currentCall` 未清（幽灵来电屏）；③ 已结局档无来电刷新点锁屏解锁，旧 `unlock()` 无条件 `showScreen('home')` 丢结局屏。修法：`ui/05_calls.js` `resumeAfterCall()` 先判 `ended && lastEndingId && screens.ending` → `showScreen('ending'); return true;`，拒接统一走它，`callMissed` 监听迁入 core；`ui/11` 删旧监听；`ui/00_shell.js` `unlock()` 先恢复挂起交互，否则按结局态选 `ending/home` 并二遍 `restorePendingUi()`（锁屏 active 时直接 return false 的坑）。探针 `probe-ending-call.cjs` 修前 A/B/C 全 `home-screen`（B missed+1/vm+1）、修后全 `ending-screen`；真实 dist 禁 `social.js` 探针 `chunkReady:false` 仍 `ending-screen/missed/vm1/errs[]`；扩展既有 `call-priority-reload.spec.js` 新增 1 条覆盖三场景，Chromium 2 passed 17.8s、三内核 6 passed 54.9s、相关 19 spec 31 passed；core `bundle.a46d4e75.js` 507,317B（+406B，余量 4,683B）、social 22,123B（−300B）；默认档总闸 53 步全过，已发布上线。详见 [上线记录](docs/20270102-1653-0.9.342正式上线记录-豆包.md)。
 
