@@ -132,7 +132,12 @@
     // v0.9.1：弹窗改挂 #phone 顶层后，锁屏期间恢复会盖住解锁界面（弹窗 z-index 高于锁屏）。
     // 锁屏阶段先不恢复，解锁时再调用一次即可正常弹出。
     if(document.getElementById('lock-screen')?.classList.contains('active')) return false;
-    const pending = engine.getPendingInteractions?.()[0] || engine.state.pendingInteraction;
+    // v0.9.337：挂起队列原始数组按入队顺序、不是优先级顺序（call:100 > encounter:80 > narrator_choice:70 > route_choice:60）。
+    // 偶遇屏响铃期间刷新，队列为 [encounter, call]；旧实现取原始 [0] 得到 encounter，跳过 call 恢复分支，
+    // 来电屏被偶遇屏盖住但仍在后台 25 秒倒计时，最终直接记成未接来电并留语音。
+    // getPendingInteractions() 会经 InteractionQueue.ensure→syncLegacy 把 state.pendingInteraction 同步为优先级最高项。
+    const pendingList = engine.getPendingInteractions ? engine.getPendingInteractions() : null;
+    const pending = engine.state.pendingInteraction || (pendingList && pendingList[0]);
     // v0.9.333：响铃中的来电有 25 秒未接倒计时，必须先于未结算的梦魇/梦境恢复。
     // 旧顺序先恢复梦魇/梦境，刷新后来电被盖住却仍在后台计时，最终被记成未接来电。
     // 来电接完/挂断后 resumeAfterCall 会再次调用 restorePendingUi，再回到梦魇/梦境。
