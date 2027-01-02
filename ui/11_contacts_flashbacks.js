@@ -154,9 +154,13 @@
       engine.resolveFlashback(currentFlashback.fbId, currentFlashback.choices);
       toast(opt?.shard ? t('收集碎片：{shard}', {shard: opt.shard}) : '回忆结束');
       currentFlashback = null;
-      // v0.9.328：仅当仍停留在闪回屏时才延时回首页；期间若来电抢占，不能把来电屏盖回首页
+      // v0.9.328：仅当仍停留在闪回屏时才延时收尾；期间若来电抢占，不能把来电屏盖回首页
+      // v0.9.335：闪回可能压住未结算偶遇（后台时间推进触发 checkFlashbacks）；旧实现直接 showScreen('home')
+      // 会把偶遇留在 pendingInteractions 且 visitedEncounters 已标记，界面再无入口恢复；先走统一恢复。
       setUiTimeout(()=>{
-        if(screens.flashback && screens.flashback.classList.contains('active')) showScreen('home');
+        if(!(screens.flashback && screens.flashback.classList.contains('active'))) return;
+        if(typeof restorePendingUi === 'function' && restorePendingUi()) return;
+        showScreen('home');
       }, 1800);
       return;
     }
