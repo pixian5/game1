@@ -152,4 +152,7 @@
     if(!opt) return;
     engine.chooseRoute(route);
     toast(t('进入{char}线', {char: window.t(STORY.characters[route]?.name || '真结局')}));
+    // v0.9.336：showRouteChoiceModal 会先 showScreen('home')，可能把未结算的偶遇/闪回/梦境/梦魇等压到后台；
+    // 选完路线后必须走统一恢复入口，否则未结算偶遇会留在 pendingInteractions 且界面再无入口恢复。
+    if(typeof restorePendingUi === 'function') restorePendingUi();
   }
