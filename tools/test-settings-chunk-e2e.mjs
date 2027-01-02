@@ -152,7 +152,74 @@ for (const name of engines) {
     const realErrors = pageErrors.filter(e => !/favicon/i.test(e) && !/sw\.js/i.test(e));
     if (realErrors.length) fails.push(`${name}: 页面脚本报错 ${realErrors[0]}`);
 
-    results.push(`${name}: 偏好 减弱动效=${boot.reduce} 语言=${boot.lang} / 组 ${shape.groups} / input ${shape.inputs} / 音量 ${vol.before}→${vol.after} / chunk ${chunkReqs.filter(u => u.includes('account')).length} 次 / ${((Date.now() - started) / 1000).toFixed(1)}s`);
+    // ---- ③ v0.9.341：chunk 首次加载期间来定时来电，chunk 到达后不能把正在响的来电屏切走 ----
+    // 旧实现 `__neonEnsureApp(app).then(()=>openApp(app))` 不校验加载期间画面是否被来电/弹窗接管，
+    // 慢网首次点 App 时会在 chunk 到达后强行 showScreen(app)：来电屏被切走、25 秒计时继续，玩家漏接。
+    // 用独立 context 并禁用 SW：同浏览器前面场景注册的 SW 会直接从缓存回 chunk，绕过 route 延迟，测不到竞态窗口。
+    const context3 = await browser.newContext({ serviceWorkers: 'block' });
+    const p3 = await context3.newPage();
+    const errs3 = [];
+    p3.on('pageerror', e => errs3.push(String(e)));
+    let chunkRouteHits3 = 0;
+    await p3.route('**/chunks/account.js*', async route => {
+      chunkRouteHits3++;
+      await new Promise(r => setTimeout(r, 1000)); // 模拟慢网：延迟 1 秒返回分块
+      await route.continue();
+    });
+    await p3.goto(`${base}/index.html`, { waitUntil: 'load', timeout: 30000 });
+    await p3.waitForSelector('#lock-screen', { timeout: 30000 });
+    await p3.waitForTimeout(350);
+    await p3.click('#lock-screen');
+    await p3.waitForSelector('#home-screen.active');
+    await p3.waitForTimeout(200);
+    const readyBefore3 = await p3.evaluate(() => (window.__neonIsAppChunkReady ? window.__neonIsAppChunkReady('settings') : 'no-hook'));
+    if (readyBefore3 !== false) fails.push(`${name}: 竞态场景开跑前 account chunk 已就绪（${readyBefore3}），延迟来电未落在加载窗口`);
+    await p3.click('[data-app="settings"]'); // 触发 account chunk 加载，被 route 延迟 1 秒
+    await p3.waitForTimeout(150);
+    const raceCallId = await p3.evaluate(() => {
+      const e = window.__neonEngine;
+      const id = Object.keys(e.story.events || {}).find(k => e.story.events[k] && e.story.events[k].type === 'call');
+      e.triggerCall(id);
+      return id;
+    });
+    await p3.waitForSelector('#incoming-call.active', { timeout: 4000 });
+    await p3.waitForTimeout(1600); // 等延迟的 chunk 到达并跑完旧的 .then 回调（若有）
+    const race = await p3.evaluate(() => {
+      const call = document.getElementById('incoming-call');
+      const accept = call.querySelector('[data-call="accept"]');
+      const r = accept ? accept.getBoundingClientRect() : { width: 0, height: 0 };
+      return {
+        active: document.querySelector('.screen.active')?.id || '',
+        callActive: call.classList.contains('active'),
+        settingsActive: document.getElementById('settings-app').classList.contains('active'),
+        callInert: !!call.closest('[inert]'),
+        acceptClickable: !!accept && !accept.disabled && r.width > 0 && r.height > 0,
+        pendingCalls: (window.__neonEngine.getPendingInteractions?.() || []).filter(x => x.type === 'call').length,
+        settingsReady: window.__neonIsAppChunkReady ? window.__neonIsAppChunkReady('settings') : 'no-hook',
+        chunks: window.__neonChunkState ? Object.keys(window.__neonChunkState) : [],
+      };
+    });
+    if (chunkRouteHits3 < 1) fails.push(`${name}: 延迟分块的 route 未被命中（chunk 请求数为 0，竞态场景未生效）`);
+    if (race.active !== 'incoming-call' || !race.callActive || race.settingsActive
+      || race.callInert || !race.acceptClickable || race.pendingCalls < 1 || race.settingsReady !== true) {
+      fails.push(`${name}: 分块加载期间来电被 chunk 回调抢屏（active=${race.active} callActive=${race.callActive} settingsActive=${race.settingsActive} callInert=${race.callInert} acceptClickable=${race.acceptClickable} pendingCalls=${race.pendingCalls} settingsReady=${race.settingsReady} routeHits=${chunkRouteHits3} call=${raceCallId}）`);
+    } else {
+      // 真实点点挂断，确认来电屏仍可交互并回到主屏，且挂起来电已被清掉
+      await p3.click('#incoming-call [data-call="decline"]');
+      await p3.waitForSelector('#home-screen.active', { timeout: 5000 });
+      const afterDecline = await p3.evaluate(() => ({
+        active: document.querySelector('.screen.active')?.id || '',
+        pendingCalls: (window.__neonEngine.getPendingInteractions?.() || []).filter(x => x.type === 'call').length,
+      }));
+      if (afterDecline.active !== 'home-screen' || afterDecline.pendingCalls !== 0) {
+        fails.push(`${name}: 分块竞态后真实挂断未回到主屏/未清掉来电（active=${afterDecline.active} pendingCalls=${afterDecline.pendingCalls}）`);
+      }
+    }
+    const realErrors3 = errs3.filter(e => !/favicon/i.test(e) && !/sw\.js/i.test(e));
+    if (realErrors3.length) fails.push(`${name}: 分块竞态场景页面脚本报错 ${realErrors3[0]}`);
+    await context3.close();
+
+    results.push(`${name}: 偏好 减弱动效=${boot.reduce} 语言=${boot.lang} / 组 ${shape.groups} / input ${shape.inputs} / 音量 ${vol.before}→${vol.after} / chunk ${chunkReqs.filter(u => u.includes('account')).length} 次 / 分块延迟来电 active=${race.active} ready=${race.settingsReady} hits=${chunkRouteHits3} / ${((Date.now() - started) / 1000).toFixed(1)}s`);
   } catch (error) {
     fails.push(`${name}: 执行异常 ${String(error).split('\n')[0].slice(0, 200)}`);
   } finally {
@@ -167,4 +234,4 @@ if (fails.length) {
   console.error(`✗ 设置屏三内核 e2e 失败（${engines.join('/')}）：${fails.join('；')}`);
   process.exit(1);
 }
-console.log(`✓ 设置屏三内核 e2e 通过（${engines.join(' / ')}：冷启偏好生效、切语言重译、chunk 按需加载、渲染完整、滑块生效落盘）`);
+console.log(`✓ 设置屏三内核 e2e 通过（${engines.join(' / ')}：冷启偏好生效、切语言重译、chunk 按需加载、渲染完整、滑块生效落盘、分块延迟时来电不被抢屏）`);

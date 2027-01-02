@@ -212,11 +212,27 @@
     if(momentReplyBtn){ handleMomentReply(momentReplyBtn.dataset.momentReply); return; }
   });
 
+  // v0.9.341：每次点击 App 的请求序号，连续打开多个 App 时让旧的 chunk 回调失效。
+  let openAppRequestSeq = 0;
   function openApp(app){
     // v0.9.57：dist 把 App UI 拆成路由 chunk。打开前先确保该 App 的 chunk 已执行，
     // 否则 renderXxx 还不存在；chunk 已就绪时这里零开销，直接走原 switch。
     if(window.__neonEnsureApp && window.__neonIsAppChunkReady && !window.__neonIsAppChunkReady(app)){
-      window.__neonEnsureApp(app).then(()=>openApp(app)).catch(error=>{
+      // v0.9.341：chunk 首次加载可能耗时数百毫秒到数秒。期间若来了定时来电（showScreen('incomingCall')）、
+      // 弹出阻塞决策弹窗或玩家又点了别的 App，旧实现 .then(()=>openApp(app)) 仍会强行 showScreen(app)：
+      // 来电屏被切走，来电却仍在后台 25 秒计时，最终变未接来电并留语音。
+      // 用「请求序号 + 切屏代际」双重校验：只有本次仍是最新请求、加载期间没有发生任何切屏、
+      // 且没有阻塞决策弹窗/赠礼弹窗时，chunk 到达后才真正打开 App。
+      const requestSeq = ++openAppRequestSeq;
+      const navEpoch = screenNavEpoch;
+      const stale = ()=> requestSeq !== openAppRequestSeq
+        || navEpoch !== screenNavEpoch
+        || !!document.querySelector('#narrator-choice-modal, #route-choice-modal, #gift-send-modal');
+      window.__neonEnsureApp(app).then(()=>{
+        if(stale()) return;
+        openApp(app);
+      }).catch(error=>{
+        if(requestSeq !== openAppRequestSeq) return;
         console.error('[chunk] 路由加载失败，无法打开 App:', app, error);
         if(typeof toast === 'function') toast('页面资源加载失败，请检查网络后重试');
       });

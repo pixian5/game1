@@ -178,6 +178,9 @@
   }
 
   // ===== 屏幕切换 =====
+  // v0.9.341：全局切屏代际。openApp 等依赖懒加载 chunk 的异步回调靠它判断加载期间画面是否已被来电/弹窗/其它切屏接管，
+  // 避免过期的回调在 chunk 到达后强行 showScreen(app) 把正在响的来电屏盖掉。
+  let screenNavEpoch = 0;
   // v0.9.183：记录每个屏最后聚焦的可交互元素，返回该屏时优先还原（如从 App 返回主屏 → 原 App 图标）
   const lastScreenFocus = new Map();
   // v0.9.183：普通切屏后把焦点移入新屏——已有屏内焦点钩子的场景（照片查看/聊天返回列表等）会被 activeScreen.contains 判定跳过
@@ -211,6 +214,8 @@
     try { activeScreen.focus({ preventScroll: true }); } catch(_) {}
   }
   function showScreen(name){
+    // v0.9.341：每次切屏推进代际，使加载中的 openApp 回调在 chunk 到达后发现自己已过期而放弃切屏（如来电抢占场景）。
+    screenNavEpoch++;
     // v0.7.3：离开当前屏幕即停播留言，避免声音与进度条残留在后台继续走
     // v0.9.57：life chunk 未加载时没有 stopVmPlayback，首屏 showScreen('lock') 不能因此抛错。
     if(typeof stopVmPlayback === 'function') stopVmPlayback();
