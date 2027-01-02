@@ -28,6 +28,10 @@
 
   // 把当前主题颜色变量写入 body，实现真实壁纸切换
   function applyThemeToBody(){
+    // v0.9.345：图标主题此前只改 state 与选中态，首页图标外观从未变化；这里统一写 body 供 style.css 选择器生效
+    const iconTheme = engine.getCurrentIconTheme ? engine.getCurrentIconTheme() : null;
+    // 不能用 data-icon-theme：全局点击委托用 closest('[data-icon-theme]') 识别主题按钮，挂在 body 会吞掉所有点击
+    document.body.dataset.iconSkin = (iconTheme && iconTheme.id) || 'default';
     const t = engine.getCurrentTheme ? engine.getCurrentTheme() : null;
     if(!t) return;
     if(t.bg) document.body.style.setProperty('--bg', t.bg);

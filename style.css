@@ -252,6 +252,21 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--ink
   border:0.5px solid rgba(255,255,255,0.1);
   overflow:hidden;   /* v0.9.250：字号放大后 emoji 字形会溢出盒子压到邻居，裁在圆角内 */
 }
+/* v0.9.345：图标主题真正落地——按 body[data-icon-skin] 切换首页/底栏 App 图标外观（此前切换只改选中态） */
+body[data-icon-skin="outline"] .app-icon .app-emoji{
+  background:transparent;
+  border:1.5px solid rgba(255,255,255,0.78);
+  box-shadow:none;
+  backdrop-filter:none;
+  filter:grayscale(1) contrast(1.15) brightness(1.25);
+}
+body[data-icon-skin="retro"] .app-icon .app-emoji{
+  background:linear-gradient(180deg,#ffe8bc 0%,#d8a15d 55%,#9a6330 100%);
+  border:2px solid #6b431f;
+  box-shadow:inset 0 2px 0 rgba(255,247,224,0.85), inset 0 -3px 5px rgba(77,42,12,0.55), 0 4px 10px rgba(0,0,0,0.45);
+  backdrop-filter:none;
+  filter:sepia(0.35) saturate(1.15) contrast(1.05);
+}
 .app-name{font-size:11px;color:#fff;letter-spacing:0.05em;max-width:100%;overflow-wrap:anywhere;}
 .app-badge{
   position:absolute;top:-2px;right:8px;

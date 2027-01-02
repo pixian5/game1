@@ -145,6 +145,65 @@ test('壁纸/图标主题与观赏策略为按钮：Enter 可切换且重绘后�
   expect(strategyAfter.activeIsTarget).toBe(true);
 });
 
+test('图标主题切换真正应用到首页图标，且读档后保持（v0.9.345）', async ({ page }) => {
+  await bootAll(page);
+  const iconStyle = () => page.evaluate(() => {
+    const el = document.querySelector('.app-grid .app-icon[data-app="messages"] .app-emoji');
+    const cs = getComputedStyle(el);
+    return {
+      attr: document.body.getAttribute('data-icon-skin'),
+      bg: cs.backgroundImage,
+      border: cs.borderTopWidth + ' ' + cs.borderTopColor,
+      shadow: cs.boxShadow,
+      filter: cs.filter,
+    };
+  });
+  const def = await iconStyle();
+  expect(def.attr).toBe('default');
+
+  await page.evaluate(() => window.openApp('themes'));
+  await expect(page.locator('#themes-app')).toHaveClass(/active/);
+  const iconId = await page.evaluate(() => {
+    const cur = window.__neonTest.engine.state.currentIconTheme || 'default';
+    return [...document.querySelectorAll('#themes-content [data-icon-theme]')]
+      .map(b => b.dataset.iconTheme).find(id => id !== cur && window.__neonTest.engine.state.unlockedIconThemes[id]);
+  });
+  await page.click(`#themes-content [data-icon-theme="${iconId}"]`);
+  await page.waitForFunction(id => window.__neonTest.engine.state.currentIconTheme === id, iconId);
+  const outline = await iconStyle();
+  expect(outline.attr).toBe(iconId);
+  expect(outline.filter).not.toBe('none');
+  expect(outline.border).not.toBe(def.border);
+  expect(outline.shadow).not.toBe(def.shadow);
+
+  // 第三套「复古拟物」：解锁后点击，背景与滤镜切换到渐变质感的拟物图标
+  await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    e.state.unlockedIconThemes.retro = true;
+    window.openApp('themes');
+  });
+  await page.click('#themes-content [data-icon-theme="retro"]');
+  await page.waitForFunction(() => window.__neonTest.engine.state.currentIconTheme === 'retro');
+  const retro = await iconStyle();
+  expect(retro.attr).toBe('retro');
+  expect(retro.bg).toContain('gradient');
+  expect(retro.filter).toContain('sepia');
+  expect(retro.bg).not.toBe(outline.bg);
+
+  // 刷新读档后图标主题外观仍保留（不能只在切换当刻生效）
+  await page.evaluate(() => { window.__neonTest.engine.autoSave(true); });
+  await page.reload();
+  await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+  await page.evaluate(() => {
+    window.__neonTest.engine.load('auto');
+    window.afterLoadRefresh();
+  });
+  await page.waitForFunction(() => document.body.getAttribute('data-icon-skin') === 'retro');
+  const reloaded = await iconStyle();
+  expect(reloaded.bg).toContain('gradient');
+  expect(reloaded.filter).toContain('sepia');
+});
+
 test('谜题卡、视角场景/心声选项、可约会场景为按钮：Enter 打开详情，返回焦点归原卡片（v0.9.173）', async ({ page }) => {
   await bootAll(page);
 
