@@ -7,7 +7,7 @@
 游戏本体是纯前端（HTML / CSS / 原生 JS，运行时零依赖、无构建步骤）；账号与云存档是**可选增强**，
 由同仓库的 Node 22 服务提供（内置 `http` + `node:sqlite`，不引入任何运行时 npm 依赖）。
 
-- 当前版本：**v0.9.341**（总闸默认档 53 步通过，已上线；core 506,584B）。本轮进度见 [当前开发进度](docs/20270102-1430-当前开发进度-豆包.md)；待办见 [下一步待实现](docs/20270102-1430-下一步待实现-豆包.md)；上线记录见 [0.9.340 正式上线记录](docs/20270102-1430-0.9.340正式上线记录-豆包.md)；运维清理见 [线上箱磁盘清理记录](docs/20261229-0934-线上箱磁盘清理-豆包.md)。
+- 当前版本：**v0.9.341**（总闸默认档 53 步通过，已上线；core 506,911B）。本轮进度见 [当前开发进度](docs/20270102-1536-当前开发进度-豆包.md)；待办见 [下一步待实现](docs/20270102-1536-下一步待实现-豆包.md)；上线记录见 [0.9.341 正式上线记录](docs/20270102-1536-0.9.341正式上线记录-豆包.md)；运维清理见 [线上箱磁盘清理记录](docs/20261229-0934-线上箱磁盘清理-豆包.md)。
 - 主角：林夏（策展人）｜路线：沈砚之 / 陆辞 / 江屿 / 独行线（真结局）
 - 内容体量：437 个剧情事件 · 17 个结局（含隐藏结局）· 19 件收集品 · 15 个成就 · 3 个谜题 · 16 张塔罗 · 7 套主题（含真实壁纸）· 5 张相册照片 · 4 张角色插画头像 · 3 张氛围壁纸 · 1 张 OG 分享图 · 6 个地点
 
@@ -184,6 +184,8 @@ npm run test:db            # 依赖数据库：账号 API 集成测试（125 项
 > 线上验收用 `node tools/live-check.mjs`（通过 `BASE=<地址>/index.html` 指定目标）。
 
 ## 当前开发进度
+
+**2027-01-02 15:36 v0.9.341**：首次打开 App 的路由 chunk 加载期间来定时来电被旧回调抢屏修复。真缺陷：`ui/01_input_delegate.js` `openApp(app)` 在本次 App 的懒加载分块未就绪时只写 `__neonEnsureApp(app).then(()=>openApp(app))`，不校验加载窗口内发生了什么；玩家在主屏点设置/相册等首次加载的 App，chunk 到达前定时来电已 `showScreen('incomingCall')` 显示来电屏，chunk 到达后旧 `.then` 仍递归 `openApp(app)` → `showScreen(app)` 把来电屏切走，来电仍在后台 25 秒倒计时并最终记未接留语音。修法：`ui/00_shell.js` 新增全局切屏代际 `screenNavEpoch`（`showScreen` 开头自增），`openApp` chunk 分支记录 `openAppRequestSeq` 请求序号与代际，chunk 到达时若请求已被新点击取代、加载期间发生过任何切屏、或存在旁白/路线/赠礼弹窗则直接放弃；强化既有 `tools/test-settings-chunk-e2e.mjs` 第 ③ 段（独立 context 禁 SW、延迟 account chunk 1s、期间 triggerCall，断言来电屏仍最前且按钮可点、真实点挂断回主屏；修前反证 1 failed active=settings-app，修后三内核全过 chromium 11.5s/firefox 13.7s/webkit 13.1s）；core `bundle.4e22ef2e.js` 506,911B（+327B，余量 5,089B）；默认档总闸 53 步全过，已发布上线。详见 [上线记录](docs/20270102-1536-0.9.341正式上线记录-豆包.md)。
 
 **2027-01-02 14:30 v0.9.340**：决策弹窗被来电/浮层屏视觉盖死修复。真缺陷：`ui/04_engine_events.js` 旁白选择弹窗、`ui/07_notes_logs_endings.js` 路线选择弹窗内联 `z-index:160`，低于 `.overlay-screen` 的 185；v0.9.327 在弹窗打开期间遇来电时把 `#incoming-call` 保持 active 并设为 inert、暂停未接倒计时，但来电屏仍绘制在弹窗之上，不透明来电屏盖住整个弹窗；inert 只禁交互不隐藏绘制，Playwright 命中测试跳过 inert 节点导致脚本点击穿透、旧用例假绿，真实玩家只看到一屏接/挂都点不动的死来电屏。修法：两处 `z-index:160` → `191`（高于 `.overlay-screen` 185 与 `.time-adv` 190，仍低于 toast/状态栏 200、赠礼弹窗 1000）；强化既有 `playwright/decision-modal-call-interrupt.spec.js` 补 `modalZ > incomingZ` 断言（修前反证 2 failed、line 47 实收 160；修后 Chromium 2 passed 11.2s、三内核绑定+该 spec 12 passed 44.6s、相关 18 spec 29 passed）；core `bundle.d43a4f17.js` 506,584B（+0B，余量 5,416B）；默认档总闸 53 步全过，已发布上线。详见 [上线记录](docs/20270102-1430-0.9.340正式上线记录-豆包.md)。
 
