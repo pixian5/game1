@@ -268,4 +268,139 @@ test.describe('音频切后台恢复', () => {
     const third = await page.evaluate(() => ({ ...window.__audioMock }));
     expect(third.startedOsc, '先关音效再开环境音乐也必须调度主题 BGM').toBeGreaterThan(0);
   });
+
+  /* v0.9.348：音乐 App 点播曲（currentTrack）独立于“环境音乐/提示音效”开关的状态机回归
+   *
+   * 修前实测（probe-track-state-before.log）：
+   *   A 环境音关 + 雨天档点播曲：activeLoops=1（雨声底噪被点播曲带出来）
+   *   B 点播曲播放中关环境音：下一小节 startedOsc 不再增长（曲目被掐掉，界面仍显示在播）
+   *   C 双关时点播曲：ctorCalls=0 / startedOsc=0（界面在播却完全无声）
+   *   D 点播曲播放中关提示音效：下一小节 startedOsc 不再增长（SFX 开关连带停音乐）
+   * 修后口径：点播曲显式播放独立于两个开关；底噪只跟环境音乐；停环境音/音效不得停曲；
+   * 双关下点播仍出声但 SFX 仍静音。
+   */
+  test('点播曲独立于环境音与音效开关：不冒底噪、关开关不停曲、双关仍可点播（v0.9.348）', async ({ page }) => {
+    await page.addInitScript(mockScript);
+    await page.goto('/index.html');
+    await page.waitForFunction(() => !!window.AudioSys);
+    const snap = () => page.evaluate(() => {
+      const a = window.AudioSys;
+      return { ...window.__audioMock, track: a.playingTrack(), bgm: a.isBgmEnabled(), sound: a.isEnabled() };
+    });
+
+    // ① 环境音关 + 雨天期望档：点播曲应出声，但不得把雨声底噪带出来
+    await page.evaluate(() => { AudioSys.setSound(true); AudioSys.setBgm(false); AudioSys.applyAmbience('rainy'); });
+    await page.mouse.click(210, 400);
+    await page.waitForTimeout(100);
+    await page.evaluate(() => AudioSys.playTrack('xia'));
+    await page.waitForTimeout(250);
+    let s = await snap();
+    expect(s.track, '点播曲应进入播放').toBe('xia');
+    expect(s.startedOsc, '环境音关闭时点播曲仍应调度振荡器音符').toBeGreaterThan(0);
+    expect(s.activeLoops, '环境音关闭时不得冒出雨声/夜晚底噪').toBe(0);
+
+    // ② 环境音开启后正常恢复底噪；再关闭环境音，只停底噪，点播曲继续下一小节
+    await page.evaluate(() => AudioSys.setBgm(true));
+    await page.waitForTimeout(250);
+    expect((await snap()).activeLoops, '环境音开启时应正常启动 1 路底噪').toBe(1);
+    await page.evaluate(() => AudioSys.setBgm(false));
+    await page.waitForTimeout(120);
+    s = await snap();
+    expect(s.activeLoops, '关闭环境音应停掉底噪').toBe(0);
+    expect(s.track, '关闭环境音不得掐掉点播曲').toBe('xia');
+    const oscAtBgmOff = s.startedOsc;
+    await page.waitForTimeout(2050);
+    expect((await snap()).startedOsc, '关闭环境音后点播曲应继续按 1.76s 小节调度新音符').toBeGreaterThan(oscAtBgmOff);
+
+    // ③ 关闭提示音效（环境音仍关）：点播曲继续调度，不能连带静音
+    await page.evaluate(() => AudioSys.setSound(false));
+    await page.waitForTimeout(120);
+    const oscAtSoundOff = (await snap()).startedOsc;
+    await page.waitForTimeout(2050);
+    s = await snap();
+    expect(s.track, '关闭提示音效不得掐掉点播曲').toBe('xia');
+    expect(s.startedOsc, '关闭提示音效后点播曲应继续按小节调度').toBeGreaterThan(oscAtSoundOff);
+
+    // ④ 环境音关闭时手动暂停点播曲：立即清曲目并停调度
+    await page.evaluate(() => AudioSys.playTrack(null));
+    await page.waitForTimeout(120);
+    s = await snap();
+    expect(s.track, '暂停后曲目应清空').toBe(null);
+    const oscAfterStop = s.startedOsc;
+    await page.waitForTimeout(2050);
+    expect((await snap()).startedOsc, '环境音关闭时暂停点播曲后下一小节不得再有新音符').toBe(oscAfterStop);
+
+    // ⑤ 提示音效与环境音双关时显式点播：仍应真正出声，但 SFX 保持静音
+    await page.evaluate(() => { localStorage.setItem('neon_sound', '0'); localStorage.setItem('neon_bgm', '0'); });
+    await page.reload();
+    await page.waitForFunction(() => !!window.AudioSys && !!window.__audioMock);
+    // 浏览器自动播放策略下必须先有首次手势解锁；双关时首次手势本身不应创建 AudioContext
+    await page.mouse.click(210, 400);
+    await page.waitForTimeout(100);
+    expect((await snap()).ctorCalls, '双关时冷启动不应创建 AudioContext').toBe(0);
+    await page.evaluate(() => AudioSys.playTrack('xia'));
+    await page.waitForTimeout(250);
+    s = await snap();
+    expect(s.track, '双关下显式点播曲目仍应保持播放').toBe('xia');
+    expect(s.startedOsc, '双关下显式点播仍必须调度出音符').toBeGreaterThan(0);
+    expect(s.activeLoops, '双关点播也不得启动底噪').toBe(0);
+    const oscBeforeTap = s.startedOsc;
+    await page.evaluate(() => AudioSys.play('tap'));
+    await page.waitForTimeout(80);
+    expect((await snap()).startedOsc, '双关时提示音效 SFX 仍必须静音').toBe(oscBeforeTap);
+  });
+
+  /* v0.9.348：存档里的 music.playing 刷新/读档后必须同步给音频侧
+   *
+   * 修前实测（probe-track-reload-before.log）：点播「夏」并写入自动存档后刷新，
+   * enginePlaying='xia'（音乐 App 显示在播）但 audioTrack=null、首次手势后 startedOsc 仍 0。
+   * 修后：afterLoadRefresh → AudioSys.syncTrack 同步曲目；首次手势解锁后调度音符且不把同曲切换成停止。
+   */
+  test('读档恢复的点播曲刷新后与音频侧同步，首次手势起播且不误切换为停止（v0.9.348）', async ({ page }) => {
+    await page.addInitScript(mockScript);
+    await page.goto('/?debug=1');
+    await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine && !!window.AudioSys && !!window.__audioMock);
+    await page.mouse.click(210, 400);
+    await page.waitForTimeout(100);
+    await page.evaluate(() => {
+      AudioSys.setSound(true);
+      AudioSys.setBgm(false);
+      const e = window.__neonTest.engine;
+      e.state.music.unlocked = ['xia'];
+      e.state.music.playing = 'xia';
+      e.autoSave(true);
+      AudioSys.playTrack('xia');
+    });
+    await page.waitForTimeout(250);
+    let s = await page.evaluate(() => ({
+      ...window.__audioMock,
+      track: AudioSys.playingTrack(),
+      enginePlaying: window.__neonTest.engine.state.music.playing,
+    }));
+    expect(s.track, '存档前点播曲应已起播').toBe('xia');
+    expect(s.startedOsc, '存档前点播曲应有音符').toBeGreaterThan(0);
+
+    await page.reload();
+    await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine && !!window.AudioSys && !!window.__audioMock);
+    await page.waitForTimeout(120);
+    s = await page.evaluate(() => ({
+      ...window.__audioMock,
+      track: AudioSys.playingTrack(),
+      enginePlaying: window.__neonTest.engine.state.music.playing,
+    }));
+    expect(s.enginePlaying, '刷新后存档应恢复正在播放曲目').toBe('xia');
+    expect(s.track, '刷新后音频侧 currentTrack 必须同步到存档曲目').toBe('xia');
+    expect(s.startedOsc, '首次手势解锁前不应偷跑音频节点').toBe(0);
+
+    await page.mouse.click(210, 400);
+    await page.waitForTimeout(250);
+    s = await page.evaluate(() => ({
+      ...window.__audioMock,
+      track: AudioSys.playingTrack(),
+      enginePlaying: window.__neonTest.engine.state.music.playing,
+    }));
+    expect(s.track, '首次手势不得把同曲切换成停止').toBe('xia');
+    expect(s.startedOsc, '刷新后首次手势应真正调度点播曲音符').toBeGreaterThan(0);
+    expect(s.activeLoops, '环境音关闭时恢复点播曲不得带出底噪').toBe(0);
+  });
 });

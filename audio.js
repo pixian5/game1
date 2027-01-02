@@ -51,7 +51,9 @@ const AudioSys = (() => {
   let audioBroken = false;
   function ensure(){
     if(audioBroken) return null;
-    if(!soundOn && !bgmOn) return null;
+    // v0.9.348：音乐 App 点播曲（currentTrack）是玩家显式点播，独立于“提示音效/环境音乐”两个开关；
+    // 旧实现只认 soundOn/bgmOn，双关时点歌界面显示在播却一个节点都建不出来。
+    if(!soundOn && !bgmOn && !currentTrack) return null;
     if(!ctx){
       const AC = window.AudioContext || window.webkitAudioContext;
       if(!AC) return null;
@@ -378,7 +380,9 @@ const AudioSys = (() => {
     // 表现是开关为开、底噪/雨声有，主题 BGM 却永久静音且切主题也不重排。
     if(!ensure()) return;
     scheduleBar();
-    startAmbience(ambience);
+    // v0.9.348：雨声/夜晚底噪属于“环境音乐”层，只在环境音乐开启时启动；
+    // 仅点播音乐 App 曲目且环境音乐关闭时不能把底噪带出来。
+    if(bgmOn) startAmbience(ambience);
   }
 
   // v0.9.269：切后台回来给音频一次重试机会。
@@ -389,7 +393,8 @@ const AudioSys = (() => {
     document.addEventListener('visibilitychange', () => {
       if(document.visibilityState !== 'visible') return;
       if(audioBroken) audioBroken = false;
-      if(bgmOn && unlocked){
+      // v0.9.348：回前台重排同时覆盖音乐 App 点播曲（旧实现只看 bgmOn，点播曲在后台被挂起后不立刻恢复）。
+      if((bgmOn || currentTrack) && unlocked){
         try { startMusic(); } catch(_) {}
       }
     }, { passive: true });
@@ -400,9 +405,21 @@ const AudioSys = (() => {
     document.addEventListener('pointerdown', () => {
       if(unlocked) return;
       unlocked = true;
-      if(bgmOn) startMusic();
+      // v0.9.348：读档恢复的点播曲（currentTrack 已同步）也要在首次手势解锁后起播。
+      if(bgmOn || currentTrack) startMusic();
     }, { once:true, capture:true });
   }
+
+  // v0.9.348：dist 里 audio.js 在首帧后懒加载，到位时读档（init/continueGame）已经完成；
+  // 把存档里的 music.playing 接回 currentTrack，随后首次手势（pointerdown）即可恢复点播曲声音。
+  // 开发模式 audio.js 先于 init 执行，此时 engine 尚未建好/读档，由 afterLoadRefresh() 调 syncTrack() 同步。
+  /* eslint-disable no-undef -- engine 由 ui/00_shell.js 等脚本共享的跨文件全局；此处已用 typeof 守卫，dist 拆包后同样可达 */
+  try {
+    if(typeof engine !== 'undefined' && engine && engine.state && engine.state.music && TRACKS[engine.state.music.playing]){
+      currentTrack = engine.state.music.playing;
+    }
+  } catch(_) {}
+  /* eslint-enable no-undef */
 
   return {
     play(name){ if(soundOn && unlocked && Object.prototype.hasOwnProperty.call(SFX, name)) SFX[name](); },
@@ -414,7 +431,24 @@ const AudioSys = (() => {
     playTrack(trackId){
       if(trackId && Object.prototype.hasOwnProperty.call(TRACKS, trackId) && currentTrack === trackId) trackId = null;
       currentTrack = trackId || null;
-      if(unlocked && (bgmOn || currentTrack)) startMusic();
+      if(unlocked){
+        if(bgmOn || currentTrack) startMusic();
+        // v0.9.348：环境音关闭时停掉点播曲必须立刻停调度/底噪，旧实现要等本小节结束回调才停。
+        else stopMusic();
+      }
+      return currentTrack;
+    },
+    // v0.9.348：读档恢复用——与 playTrack 不同，同一首不切换成停止，强制把音频侧同步到存档的正在播放曲目。
+    syncTrack(trackId){
+      const id = (trackId && Object.prototype.hasOwnProperty.call(TRACKS, trackId)) ? trackId : null;
+      if(currentTrack === id && (id ? !!musicTimer : !musicTimer)) return currentTrack;
+      currentTrack = id;
+      if(unlocked){
+        if(bgmOn || currentTrack) startMusic();
+        else stopMusic();
+      } else {
+        stopMusic();
+      }
       return currentTrack;
     },
     playingTrack(){ return currentTrack; },
@@ -431,12 +465,19 @@ const AudioSys = (() => {
     setSound(on){
       soundOn = !!on;
       try { localStorage.setItem('neon_sound', soundOn ? '1' : '0'); } catch(_) {}
-      if(!soundOn && !bgmOn) stopMusic();
+      // v0.9.348：关“提示音效”只静音 SFX；只要环境音或点播曲还在播，就不能连带停掉音乐。
+      if(!soundOn && !bgmOn && !currentTrack) stopMusic();
     },
     setBgm(on){
       bgmOn = !!on;
       try { localStorage.setItem('neon_bgm', bgmOn ? '1' : '0'); } catch(_) {}
-      if(bgmOn){ unlocked = true; startMusic(); } else stopMusic();
+      if(bgmOn){ unlocked = true; startMusic(); }
+      // v0.9.348：关“环境音乐”只停主题 BGM 与雨声/夜晚底噪，不能把音乐 App 正在播的点播曲连带掐掉；
+      // 点播曲有独立调度，保留当前小节继续播（不重置进度），仅停底噪。
+      else if(currentTrack && unlocked){
+        stopAmbience();
+        if(!musicTimer) startMusic();
+      } else stopMusic();
     },
     // 主题切换时切换环境音音组
     applyTheme(themeId){

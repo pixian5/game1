@@ -371,7 +371,7 @@ const loader = `/* neon-heart v${VERSION} 首屏 chunk 加载器（由 tools/bui
 const audioStub = `/* v${VERSION} AudioSys 首屏桩：真实 audio.js 在首帧后异步加载并覆盖 */
 window.AudioSys = window.AudioSys || {
   __stub: true,
-  play(){}, startVoicemail(){}, stopVoicemail(){}, playTrack(){}, playingTrack(){ return null; },
+  play(){}, startVoicemail(){}, stopVoicemail(){}, playTrack(){}, playingTrack(){ return null; }, syncTrack(){ return null; },
   isEnabled(){ return true; }, setVolume(){}, getVolumes(){ return { master: 1, music: 0.8, sfx: 1 }; },
   isBgmEnabled(){ return false; }, setSound(){}, setBgm(){}, applyTheme(){}, applyAmbience(){}
 };

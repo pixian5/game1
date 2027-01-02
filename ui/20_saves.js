@@ -54,6 +54,12 @@
     updateLockContinueBtn();
     applyThemeToBody();
     applyAmbienceToBody(engine.getCurrentAmbience ? engine.getCurrentAmbience() : null);
+    // v0.9.348：读档/开局/导入后把存档里的 music.playing 强制同步给音频侧（同曲不切换、无曲目会停主题外的点播曲）；
+    // dist 首屏是 AudioSys 桩时 syncTrack 不存在，由懒加载到位的 audio.js 自行从 engine.state 补同步。
+    try {
+      const playingTrack = engine.state && engine.state.music ? engine.state.music.playing : null;
+      if(window.AudioSys && typeof window.AudioSys.syncTrack === 'function') window.AudioSys.syncTrack(playingTrack || null);
+    } catch(_) {}
     // 关闭可能残留的覆盖层，再按存档中的进行中状态恢复。
     currentDateScene = null;
     if(screens.dateScene) screens.dateScene.classList.remove('active');
