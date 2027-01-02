@@ -41,7 +41,11 @@
     // 同夜梦境+梦魇共存时每秒兜底会把梦魇屏顶成梦境屏；答完梦境后 activeNightmare 残留且再无入口恢复。
     if(engine.state && engine.state.activeNightmare) return;
     if(document.querySelector('#nightmare-screen.active, #incoming-call.active')) return;            // 梦魇/来电优先
-    if(document.querySelector('.overlay-screen.open')) return;             // 照片大图 / 语音信箱抽屉优先
+    // v0.9.343：旧判断 `.overlay-screen.open` 是死选择器（全仓从未给任何元素加 open），照片大图实际是
+    // `#photo-view.active`，语音抽屉是 `#vm-overlay:not([hidden])`，旧兜底会在 1 秒内把玩家从大图/留言里切走
+    // （切屏还会连带关掉抽屉）。档案编辑、约会场景、发动态同属正在交互的覆盖屏，先等玩家关闭/离开，
+    // 下一轮每秒对账时再补弹未结算梦境。偶遇/闪回/来电/梦魇的优先级由上面的判断和 restorePendingUi 决定。
+    if(document.querySelector('#photo-view.active, #player-edit-screen.active, #date-scene-screen.active, #post-moment-screen.active, #vm-overlay:not([hidden])')) return;
     const bar = document.getElementById('chat-input-bar');
     if(bar && !bar.hidden) return;                                         // 正在答会话里的选择，先答完
     if(document.querySelector('#narrator-choice-modal, #route-choice-modal, .gift-send-modal, #gift-send-modal')) return;

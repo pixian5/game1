@@ -65,3 +65,87 @@ test('来电界面在时兜底不抢屏', async ({ page }) => {
   expect(res.dreamActiveDuringCall, '来电时不能把梦境盖上去').toBe(false);
   expect(res.dreamActiveAfter, '来电结束后兜底要把梦境弹出来').toBe(true);
 });
+
+/* ===== v0.9.343：梦境兜底不得抢走照片大图 / 语音信箱抽屉 =====
+ * 旧兜底用 `.overlay-screen.open` 判断“照片大图 / 语音信箱抽屉优先”，但全仓从未给任何元素加 `.open`：
+ * 照片大图实际是 `#photo-view.screen.overlay-screen.active`，语音抽屉是 `#vm-overlay:not([hidden])`。
+ * 结果 activeDream 挂着时，玩家点开照片或留言，最多 1 秒就被梦境兜底切走（抽屉还会被连带关闭）。
+ */
+test('照片大图打开时兜底不抢屏，关闭大图后再补弹梦境', async ({ page }) => {
+  await page.goto('/?debug=1');
+  await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+  await page.evaluate(() => { try { localStorage.clear(); } catch (_) {} });
+  await page.click('#lock-screen');
+  await page.waitForSelector('#home-screen.active', { timeout: 10000 });
+
+  await page.evaluate(() => window.openApp('album'));
+  await page.waitForSelector('#album-app.active', { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelector('#album-grid [data-photo]'), null, { timeout: 10000 });
+  const pid = await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    e.state.photos = Object.keys(e.story.photos || {}).map(id => ({ id, ...e.story.photos[id], unlocked: true }));
+    window.renderAlbum();
+    const f = document.querySelector('#album-grid [data-photo]');
+    if (!f) return null;
+    window.viewPhoto(f.dataset.photo);
+    return f.dataset.photo;
+  });
+  expect(pid).toBeTruthy();
+  await expect(page.locator('#photo-view')).toHaveClass(/active/);
+
+  const dreamId = await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    const id = Object.keys(e.story.dreams)[0];
+    delete e.state.resolvedDreams[id];
+    e.state.activeDream = id;
+    return id;
+  });
+  expect(dreamId).toBeTruthy();
+  // 等过两轮 1 秒兜底：照片大图必须保持在前台
+  await page.waitForTimeout(1700);
+  expect(await page.locator('#photo-view').getAttribute('class')).toContain('active');
+  expect(await page.locator('#dream-screen').getAttribute('class') || '').not.toContain('active');
+  expect(await page.evaluate(() => window.__neonTest.engine.state.activeDream)).toBe(dreamId);
+
+  // 关闭大图回相册后，兜底再把梦境补弹出来
+  await page.locator('#photo-view .photo-close').click();
+  await expect(page.locator('#dream-screen')).toHaveClass(/active/, { timeout: 5000 });
+});
+
+test('语音信箱抽屉打开时兜底不抢屏且抽屉不被关闭，关闭抽屉后再补弹梦境', async ({ page }) => {
+  await page.goto('/?debug=1');
+  await page.waitForFunction(() => window.__neonTest && window.__neonTest.engine, null, { timeout: 20000 });
+  await page.evaluate(() => { try { localStorage.clear(); } catch (_) {} });
+  await page.click('#lock-screen');
+  await page.waitForSelector('#home-screen.active', { timeout: 10000 });
+
+  await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    e.state.voicemails = [{ id: 'vm_probe', from: 'shenyan', day: 12, time: '21:40', text: '录给你的第三通留言，还是没说完', heard: false }];
+    window.openApp('phone');
+  });
+  await page.waitForSelector('#phone-app.active', { timeout: 10000 });
+  await page.locator('[data-phone-tab="voicemail"]').click();
+  await expect(page.locator('#voicemail-list [data-vm-open]').first()).toBeVisible({ timeout: 5000 });
+  await page.locator('#voicemail-list [data-vm-open]').first().click();
+  await expect(page.locator('#vm-overlay')).toBeVisible({ timeout: 3000 });
+
+  const dreamId = await page.evaluate(() => {
+    const e = window.__neonTest.engine;
+    const id = Object.keys(e.story.dreams)[0];
+    delete e.state.resolvedDreams[id];
+    e.state.activeDream = id;
+    return id;
+  });
+  expect(dreamId).toBeTruthy();
+  // 等过两轮 1 秒兜底：语音抽屉必须保持打开、电话页仍在前台
+  await page.waitForTimeout(1700);
+  await expect(page.locator('#vm-overlay')).toBeVisible();
+  expect(await page.locator('#dream-screen').getAttribute('class') || '').not.toContain('active');
+  expect(await page.evaluate(() => document.querySelector('.screen.active')?.id)).toBe('phone-app');
+
+  // 关闭抽屉后，兜底再把梦境补弹出来
+  await page.locator('[data-vm-close]').click();
+  await expect(page.locator('#vm-overlay')).toBeHidden();
+  await expect(page.locator('#dream-screen')).toHaveClass(/active/, { timeout: 5000 });
+});
