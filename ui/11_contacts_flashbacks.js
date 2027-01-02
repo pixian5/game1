@@ -178,13 +178,4 @@
   });
 
   // ===== 通话未接提醒 =====
-  engine.on('callMissed', (eventId)=>{
-    if(window._currentCall?.eventId === eventId){
-      window._currentCall = null;
-      if(screens.incomingCall?.classList.contains('active')){
-        // v0.9.328：漏接后也要恢复被来电打断的剧情屏（闪回/梦魇/偶遇等），不能一律丢回首页
-        if(!(typeof restorePendingUi === 'function' && restorePendingUi())) showScreen('home');
-      }
-    }
-    toast('未接来电');
-  });
+  // v0.9.342：callMissed 监听已挪到 core 的 ui/05_calls.js（随来电屏同生共死，不依赖 social chunk 预取是否完成）。

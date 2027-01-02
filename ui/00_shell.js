@@ -819,7 +819,12 @@
   // v0.9.1：锁屏期间 restorePendingUi 不恢复弹窗，解锁后需再调用一次
   function unlock(){
     if(restorePendingUi()) return;
-    showScreen('home');
+    // v0.9.342：读回已结局存档后刷新，启动时 afterLoadRefresh 已在锁屏背后渲染过结局屏；
+    // 玩家点锁屏解锁时旧逻辑直接 showScreen('home')，把结局玩家丢回主屏（结局屏成了一次性展示）。
+    // 与存档 App「读取」/继续游戏 / 来电挂断一致：无更高优先级挂起界面时，已结局直接回结局屏。
+    // 注意必须先 showScreen 把锁屏摘掉，第二遍 restorePendingUi 才能恢复挂起来电/剧情屏（锁屏期间它会直接返回 false）。
+    const endedSave = !!(engine.state && engine.state.ended && engine.state.lastEndingId && screens.ending);
+    showScreen(endedSave ? 'ending' : 'home');
     restorePendingUi();
   }
   $('lock-screen').addEventListener('click', unlock);

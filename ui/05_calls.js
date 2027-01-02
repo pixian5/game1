@@ -118,10 +118,30 @@
   });
 
   // v0.9.328：通话界面收起时先尝试恢复被来电打断的阻塞剧情屏（闪回/梦魇/偶遇等），没有再回首页
+  // v0.9.342：结局态来电收尾统一回结局屏。旧实现只在「拒接」里判 ended，接听完（1.5 秒后）与漏接都走
+  // resumeAfterCall/restorePendingUi 失败回退 showScreen('home')——已结局存档挂着来电时，接完或漏接都会
+  // 被丢回主屏，和拒接/读档行为不一致；把 ended 判定收进统一收尾入口，三种结束方式一致回结局屏。
   function resumeAfterCall(){
+    if(engine.state && engine.state.ended && engine.state.lastEndingId && screens.ending){
+      showScreen('ending');
+      return true;
+    }
     if(typeof restorePendingUi === 'function' && restorePendingUi()) return true;
     return false;
   }
+  // v0.9.342：漏接监听从 social chunk（ui/11）挪回 core：冷启/刷新恢复挂起来电时，social chunk 还没预取完
+  // 或加载失败，25 秒漏接定时器到点后没有人清 _currentCall / 收起来电屏，界面会卡在已漏接的来电页
+  // （引擎已删 pending 并记 missed，玩家仍能点接听/挂断）。通话生命周期监听与来电屏同在 core。
+  engine.on('callMissed', (eventId)=>{
+    if(window._currentCall?.eventId === eventId){
+      window._currentCall = null;
+      if(screens.incomingCall?.classList.contains('active')){
+        // v0.9.328：漏接后也要恢复被来电打断的剧情屏（闪回/梦魇/偶遇等），不能一律丢回首页
+        if(!resumeAfterCall()) showScreen('home');
+      }
+    }
+    toast('未接来电');
+  });
   function handleCallAction(action){
     const call = window._currentCall;
     if(!call) return;
@@ -139,10 +159,8 @@
     } else if(action === 'decline'){
       engine.declineCall(call.eventId);
       window._currentCall = null;
-      // v0.9.36：读回已结局存档时可能还挂着来电，挂断后应回到结局屏而不是主屏。
-      if(engine.state && engine.state.ended && engine.state.lastEndingId){
-        showScreen('ending');
-      } else if(!resumeAfterCall()){
+      // v0.9.36/v0.9.342：读回已结局存档时可能还挂着来电，挂断后回结局屏；统一由 resumeAfterCall 判定。
+      if(!resumeAfterCall()){
         showScreen('home');
       }
       toast('已挂断');
